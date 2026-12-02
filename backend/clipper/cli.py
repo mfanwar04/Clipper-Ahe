@@ -332,6 +332,19 @@ def cmd_bundle(_: argparse.Namespace) -> None:
         os.startfile(out.parent)
 
 
+def _layout_summary(path) -> str:
+    import json
+
+    try:
+        j = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "tidak bisa dibaca"
+    mains = [p for p in j.get("parts", []) if p.get("kind") == "main"]
+    modes = sorted({p.get("mode", "?") for p in mains})
+    two = any(p.get("tracks") for p in mains)
+    return f"{len(mains)} bagian utama, mode {', '.join(modes) or '-'}, 2 orang: {'ya' if two else 'tidak'}"
+
+
 def cmd_label_speaker(_: argparse.Namespace) -> None:
     """Buat halaman web untuk melabeli siapa yang bicara (kiri/kanan), lalu buka di browser."""
     from .speakercheck import write_label_page
@@ -339,7 +352,14 @@ def cmd_label_speaker(_: argparse.Namespace) -> None:
     project = _latest_project()
     page = write_label_page(project.clips_dir, project.source)
     if page is None:
-        raise SystemExit("Belum ada klip 2 orang yang dirender. Jalankan proses-video.bat / render-ulang.bat dulu.")
+        lines = [f"Proyek yang dicek: {project.path.name}"]
+        files = sorted(project.clips_dir.glob("*.reframe.json")) if project.clips_dir.exists() else []
+        if not files:
+            lines.append("Tidak ada file klip (*.reframe.json) di folder clips proyek ini.")
+        for f in files:
+            lines.append(f"  {f.name}: {_layout_summary(f)}")
+        lines.append("Jalankan render-ulang.bat untuk membuat ulang data, atau kirim pesan ini ke Claude.")
+        raise SystemExit("\n".join(lines))
     print(f"Halaman label: {page}")
     if sys.platform == "win32":
         import os
