@@ -27,6 +27,7 @@ File `.bat` lain:
 | `pilih-ulang.bat` | AI memilih ulang klip dari proyek terakhir, lalu render. Tanpa transkripsi ulang. |
 | `render-ulang.bat` | Render ulang klip proyek terakhir dengan pengaturan terbaru. Tanpa AI (gratis). |
 | `bandingkan-transisi.bat` | Render 1 klip dengan 3 gaya transisi hook (dip, flash, cut) untuk dipilih. |
+| `update-ytdlp.bat` | Perbarui pengunduh YouTube (yt-dlp). Jalankan jika unduhan link gagal. |
 | `bersihkan.bat` | Hapus hasil generate untuk menghemat ruang (pilih: klip saja, proyek lama, atau semua). Model, pengaturan, dan API key aman. |
 | `kirim-data.bat` | Kumpulkan data diagnosis proyek terakhir jadi satu ZIP kecil (tanpa video dan API key). |
 | `tes-gpu.bat` | Tes kecepatan transkripsi di GPU/CPU. |

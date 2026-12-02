@@ -160,6 +160,27 @@ def cmd_bench(args: argparse.Namespace) -> None:
         print(f"   Contoh teks: {r['sample']}\n")
 
 
+def cmd_update_ytdlp(_: argparse.Namespace) -> None:
+    """Perbarui yt-dlp ke versi terbaru (sering perlu karena YouTube sering berubah)."""
+    import shutil
+    import subprocess
+
+    import yt_dlp
+
+    before = yt_dlp.version.__version__
+    uv = shutil.which("uv") or str(Path.home() / ".local" / "bin" / ("uv.exe" if sys.platform == "win32" else "uv"))
+    if not Path(uv).exists() and not shutil.which("uv"):
+        raise SystemExit("uv tidak ditemukan. Jalankan setup.bat dulu.")
+    print(f"Versi sekarang: {before}")
+    proc = subprocess.run([uv, "pip", "install", "--python", sys.executable, "-U", "yt-dlp"],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if proc.returncode != 0:
+        raise SystemExit("Gagal memperbarui yt-dlp:\n" + "\n".join(proc.stderr.strip().splitlines()[-8:]))
+    after = subprocess.run([sys.executable, "-c", "import yt_dlp; print(yt_dlp.version.__version__)"],
+                           capture_output=True, text=True).stdout.strip()
+    print(f"Versi setelah diperbarui: {after}" + ("  (sudah yang terbaru)" if after == before else ""))
+
+
 def cmd_set_key(args: argparse.Namespace) -> None:
     settings = Settings.load()
     key = args.key or input(f"Tempel API key {args.provider}: ").strip()
@@ -197,6 +218,9 @@ def cmd_run(args: argparse.Namespace) -> None:
     else:
         clips = project.select(settings, args.hint or "", args.range)
     _print_clips(clips)
+    if not clips:
+        _no_clips_help(project, settings)
+        return
 
     if args.no_render:
         return
@@ -220,6 +244,18 @@ def _latest_project():
     if not found:
         raise SystemExit("Belum ada proyek. Jalankan proses-video.bat dulu.")
     return Project.open(found[-1].parent.name)
+
+
+def _no_clips_help(project, settings) -> None:
+    sel = settings.selection
+    dur = project.info.duration
+    print("\nAI tidak menemukan klip yang memenuhi syarat.")
+    if dur < sel.min_duration + 10:
+        print(f"Video ini hanya {fmt_time(dur)}, sedangkan klip minimal {sel.min_duration:.0f} detik. "
+              "Untuk video pendek (mis. Shorts), pakai mode 3 (Manual) di proses-video.bat "
+              f"dan isi rentang 0:00-{fmt_time(dur)} agar seluruh video diberi hook dan subtitle.")
+    else:
+        print("Coba mode 2 (Arahan) dengan petunjuk topik, atau mode 3 (Manual) dengan rentang menit sendiri.")
 
 
 def cmd_clean(args: argparse.Namespace) -> None:
@@ -304,6 +340,9 @@ def cmd_reselect(args: argparse.Namespace) -> None:
     print("1) Memilih klip (AI)")
     clips = project.select(settings, args.hint or "", args.range)
     _print_clips(clips)
+    if not clips:
+        _no_clips_help(project, settings)
+        return
     print("2) Render")
     for clip in clips:
         t0 = time.time()
@@ -408,6 +447,8 @@ def main(argv: list[str] | None = None) -> None:
     cmp_ = sub.add_parser("compare-transitions", help="render 1 klip dengan 3 gaya transisi")
     cmp_.add_argument("--clip", help="id klip, default: klip pertama yang punya cold open")
     cmp_.set_defaults(func=cmd_compare)
+
+    sub.add_parser("update-ytdlp", help="perbarui yt-dlp").set_defaults(func=cmd_update_ytdlp)
 
     cl = sub.add_parser("clean", help="hapus hasil generate untuk menghemat ruang")
     cl.add_argument("--mode", choices=["clips", "old", "all"])
