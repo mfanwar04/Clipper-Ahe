@@ -14,8 +14,8 @@ dependencies = [
     "openai>=1.60",
     "google-genai>=1.0",
     # library CUDA untuk Whisper di GPU NVIDIA (Windows)
-    "nvidia-cublas-cu12; sys_platform == 'win32'",
-    "nvidia-cudnn-cu12>=9,<10; sys_platform == 'win32'",
+    "nvidia-cublas-cu12; sys_platform == 'win32' and platform_machine == 'AMD64'",
+    "nvidia-cudnn-cu12>=9,<10; sys_platform == 'win32' and platform_machine == 'AMD64'",
 ]
 
 [project.optional-dependencies]
@@ -36,3 +36,10 @@ clipper = ["assets/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.uv]
+# pastikan versi yang dikunci punya paket untuk laptop Windows (dan Linux untuk pengembangan)
+required-environments = [
+    "sys_platform == 'win32' and platform_machine == 'AMD64'",
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
