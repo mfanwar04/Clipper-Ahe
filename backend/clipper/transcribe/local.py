@@ -12,6 +12,9 @@ from ..models import Segment, Transcript, Word
 
 log = logging.getLogger(__name__)
 
+# Windows tanpa Developer Mode tidak mendukung symlink; cache tetap jalan, jadi peringatannya dibisukan
+os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+
 
 def _register_cuda_dlls() -> None:
     """Di Windows, library CUDA dari paket pip nvidia-* perlu didaftarkan agar bisa dimuat."""
