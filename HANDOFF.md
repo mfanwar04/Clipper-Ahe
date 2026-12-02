@@ -36,6 +36,7 @@ Terbukti hanya di sandbox (video uji + rekaman acuan): render teaser/judul/trans
 - Keputusan pengguna: pilih opsi "campuran otomatis" untuk 2 orang; B-roll, kertas sobek, potongan reaksi ditunda ke v2 (sudah di `PLAN.md` bagian 11).
 
 ## Menunggu dari pengguna
+0. **Label pembicara** lewat `label-pembicara.bat` untuk 3-4 klip 2 orang (tempel teksnya ke chat) + `reframe.json` klip yang sama. Lalu jalankan `check-speaker` untuk akurasi nyata, setel ambang di `reframe.merge_signals` pada sebagian klip dan validasi pada klip lain.
 1. Hasil `pilih-ulang.bat` pada video Bu Wiji dengan gaya baru: apakah teaser/judul terasa seperti acuan, bagian mana yang masih beda.
 2. Isi ucapan 8 detik pertama `dr_tirta.mp4` (atau transkrip lewat mode Manual `0:00-1:57` + `kirim-data.bat`) untuk menyetel prompt teaser.
 3. `candidates.json`/`kirim-ke-claude.zip` dan menit kesalahan sorotan 2 orang.

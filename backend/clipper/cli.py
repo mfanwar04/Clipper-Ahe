@@ -318,7 +318,7 @@ def cmd_bundle(_: argparse.Namespace) -> None:
     project = _latest_project()
     out = default_data_dir() / "kirim-ke-claude.zip"
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        for name in ("project.json", "candidates.json", "transcript.json"):
+        for name in ("project.json", "candidates.json", "transcript.json", "labels.txt"):
             f = project.path / name
             if f.exists():
                 z.write(f, name)
@@ -330,6 +330,45 @@ def cmd_bundle(_: argparse.Namespace) -> None:
         import os
 
         os.startfile(out.parent)
+
+
+def cmd_label_speaker(_: argparse.Namespace) -> None:
+    """Buat halaman web untuk melabeli siapa yang bicara (kiri/kanan), lalu buka di browser."""
+    from .speakercheck import write_label_page
+
+    project = _latest_project()
+    page = write_label_page(project.clips_dir, project.source)
+    if page is None:
+        raise SystemExit("Belum ada klip 2 orang yang dirender. Jalankan proses-video.bat / render-ulang.bat dulu.")
+    print(f"Halaman label: {page}")
+    if sys.platform == "win32":
+        import os
+
+        os.startfile(page)
+    else:
+        print("Buka file itu di browser (Chrome/Edge).")
+
+
+def cmd_check_speaker(args: argparse.Namespace) -> None:
+    """Bandingkan label manual dengan hasil deteksi pembicara; cetak akurasi per klip."""
+    from pathlib import Path
+
+    from .speakercheck import evaluate, format_report, load_parts, parse_labels
+
+    if args.reframe:
+        files = [Path(f) for f in args.reframe]
+        labels_path = Path(args.labels)
+    else:
+        project = _latest_project()
+        files = sorted(project.clips_dir.glob("*.reframe.json"))
+        labels_path = Path(args.labels) if args.labels else project.path / "labels.txt"
+    if not labels_path.exists():
+        raise SystemExit(f"File label tidak ada: {labels_path}")
+    labels = parse_labels(labels_path.read_text(encoding="utf-8"))
+    parts = [p for f in files for p in load_parts(f)]
+    print(format_report(evaluate(parts, labels, use_saved=True), "yang dipakai saat render terakhir"))
+    print()
+    print(format_report(evaluate(parts, labels, use_saved=False), "kode saat ini (diputar ulang)"))
 
 
 def cmd_reselect(args: argparse.Namespace) -> None:
@@ -455,6 +494,12 @@ def main(argv: list[str] | None = None) -> None:
     cl.add_argument("--yes", action="store_true", help="lewati konfirmasi")
     cl.set_defaults(func=cmd_clean)
 
+    sub.add_parser("label-speaker", help="halaman web untuk melabeli siapa yang bicara").set_defaults(
+        func=cmd_label_speaker)
+    cs = sub.add_parser("check-speaker", help="hitung akurasi deteksi pembicara dari label manual")
+    cs.add_argument("--labels", help="file label (default: labels.txt di folder proyek terakhir)")
+    cs.add_argument("--reframe", nargs="*", help="file *.reframe.json (default: proyek terakhir)")
+    cs.set_defaults(func=cmd_check_speaker)
     sub.add_parser("bundle", help="kumpulkan data diagnosis untuk Claude").set_defaults(func=cmd_bundle)
 
     rs = sub.add_parser("reselect", help="pilih ulang klip dengan AI dari proyek terakhir, lalu render")

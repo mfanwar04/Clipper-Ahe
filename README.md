@@ -63,3 +63,7 @@ Untuk pengembang: `cd backend && uv sync --extra dev && uv run pytest`.
 - Font Poppins, Anton, Bebas Neue: SIL Open Font License (lihat `backend/clipper/assets/fonts/OFL-*.txt`).
 - Model YuNet (OpenCV Zoo): MIT (lihat `backend/clipper/assets/models/LICENSE-yunet.txt`).
 - Model MediaPipe Face Landmarker: Apache 2.0.
+
+## Cek akurasi sorotan 2 orang (opsional)
+1. Jalankan `label-pembicara.bat`. Halaman web terbuka; tonton klip 2 orang dan tekan **A** (orang kiri bicara), **L** (orang kanan), **S** (tidak ada) setiap kali pembicara berganti. Spasi = putar/jeda, Backspace = batalkan tekan terakhir.
+2. Klik **Salin semua hasil** lalu tempel ke chat Claude (cukup 3-4 klip). Teks itu dipakai untuk menghitung akurasi dan menyetel deteksi.

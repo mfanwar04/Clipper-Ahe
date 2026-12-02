@@ -18,7 +18,8 @@ uv sync --extra dev                              # install (creates backend/.ven
 .venv/bin/python -m pytest -q                    # all tests
 .venv/bin/python -m pytest -q tests/test_hooks.py::test_engineer_picks_best_judged_teaser_and_title   # one test
 .venv/bin/python -m clipper <command>            # CLI; commands: run, reselect, render, bench, transcribe-test,
-                                                 #   compare-transitions, bundle, clean, check, set-key, update-ytdlp
+                                                 #   compare-transitions, bundle, clean, check, set-key, update-ytdlp,
+                                                 #   label-speaker, check-speaker
 ```
 
 Set `CLIPPER_DATA_DIR=<dir>` to keep projects/settings out of `<repo>/data` (use it for any experiment; `data/` is git-ignored). Optional `CLIPPER_FFMPEG` / `CLIPPER_FFPROBE` override binaries (otherwise `tools/ffmpeg/bin`, then PATH).
@@ -37,6 +38,7 @@ Pipeline (`clipper/pipeline.py`, `Project` class; one folder per video under `da
 - **Clip structure** (the reference style is the user's `dr_tirta.mp4` short): `[teaser pieces taken from OUTSIDE the clip] → white flash → big centered title → clip from its start`. Teaser pieces must never come from inside the clip (nothing may be heard twice).
 - **`reframe.py`**: YuNet face detection + MediaPipe `jawOpen` speaker activity on face crops → `CropPlan` (`track`/`switch`/`stack`/`fit`/`center`) → FFmpeg filter strings. `plan_layout` splits a 2-person clip into shots (single speaker for long turns, stacked split screen for rapid exchanges). Sources already shaped like the output use `fit` with no blur.
 - **`render.py`**: builds one `filter_complex` over `Part`s (teaser parts + main shots): per-part crop/zoom, push-in via `zoompan` on teaser, flash/dip/cut at the teaser→main boundary only, audio fades, watermark, `ass` burn-in, then NVENC if available else libx264/x265. `pipeline.render` also snaps clip edges to scene cuts (`media.snap_to_cuts`, so a question-card frame doesn't leak in) and trims faceless/speechless edges (`reframe.dead_edges`).
+- **`speakercheck.py`**: ground-truth tooling for 2-person speaker detection. `label-pembicara.bat` (`clipper label-speaker`) writes `clips/label-pembicara.html` (plays the source video; user presses A/L/S; output text `clip01: kiri 631.2-640.5; kanan ...` in source seconds, pasted into chat). `clipper check-speaker --labels f.txt --reframe *.reframe.json` reports accuracy of the saved choice and of a replay with the current code, so heuristics can be tuned on some clips and validated on others (works from `reframe.json` alone, no video).
 - **`subtitles/`**: engine slot (only `ass` today; a Remotion engine is planned for v2). `placement.py` maps detected faces to output coordinates and `ass.py` places every subtitle phrase and the title in a face-free band; an explicit `margin_v` disables this.
 - **`config.py`**: pydantic `Settings` saved to `data/settings.json` **storing only values the user changed** plus a `version`; an unversioned old file keeps only `api_keys` and `llm`. Change defaults freely — they propagate. Bump `SETTINGS_VERSION` if a default change must override saved values.
 
