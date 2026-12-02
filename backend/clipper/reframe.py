@@ -473,6 +473,20 @@ def _x_expression(segments: list[Segment]) -> str:
     return expr
 
 
+def _fills_frame(info: VideoInfo, out_w: int, out_h: int) -> bool:
+    """True jika video sumber berbentuk sama dengan keluaran (mis. sumber sudah 9:16), tanpa bilah blur."""
+    return abs(info.width / info.height - out_w / out_h) < 0.02
+
+
+def effective_zoom(plan: CropPlan, info: VideoInfo, out_w: int, out_h: int, zoom: float) -> float:
+    """Zoom yang benar-benar diterapkan: tidak untuk layout atas-bawah dan latar blur."""
+    if plan.mode in ("track", "switch", "center"):
+        return zoom
+    if plan.mode == "fit" and _fills_frame(info, out_w, out_h):
+        return zoom
+    return 1.0
+
+
 def build_video_filter(plan: CropPlan, info: VideoInfo, out_w: int, out_h: int,
                        in_label: str = "0:v", out_label: str = "vr", zoom: float = 1.0) -> str:
     """Rantai filter dari video sumber ke frame vertikal berukuran out_w x out_h.
@@ -489,6 +503,15 @@ def build_video_filter(plan: CropPlan, info: VideoInfo, out_w: int, out_h: int,
             f"[s2]crop={w2}:{h2}:{x2}:{y2},scale={out_w}:{out_h - ph}[p2];"
             f"[p1][p2]vstack=inputs=2,setsar=1[{out_label}]"
         )
+    if plan.mode == "fit" and _fills_frame(info, out_w, out_h):
+        # sumber sudah berbentuk sama dengan keluaran: cukup skala (dan zoom bila diminta), tanpa blur
+        z = effective_zoom(plan, info, out_w, out_h, zoom)
+        zoom_part = ""
+        if z > 1.001:
+            zw, zh = _even(out_w * z), _even(out_h * z)
+            zoom_part = (f",scale={zw}:{zh}:flags=lanczos,"
+                         f"crop={out_w}:{out_h}:(iw-{out_w})/2:(ih-{out_h})*0.2")
+        return f"[{in_label}]scale={out_w}:{out_h}{zoom_part},setsar=1[{out_label}]"
     if plan.mode == "fit":
         # video utuh di tengah, latar belakang versi blur dari video yang sama
         return (

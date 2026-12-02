@@ -199,6 +199,7 @@ class Project:
         from .render import Part, output_spec, render_clip
         from .select.sentences import speech_bounds
         from .subtitles import get_engine, words_in_range
+        from .subtitles.placement import face_obstacles
 
         stem = name or clip.id
         info = self.video_info
@@ -221,7 +222,7 @@ class Project:
         ranges.append((clip.start, clip.end, False))
 
         progress(0.0, "Menganalisis wajah")
-        parts, debug, trims = [], [], {}
+        parts, debug, trims, obstacles = [], [], {}, []
         for a, b, is_hook in ranges:
             # jangan melintasi pergantian adegan (mis. frame kartu pertanyaan di tepi klip)
             first_w, last_w = speech_bounds(all_words, a, b)
@@ -241,6 +242,8 @@ class Project:
             plan = plan_reframe(frames, info, settings.export.aspect, settings.reframe, b2 - a2)
             log.info("Reframe %s [%.1f-%.1f]: %s", clip.id, a2, b2, plan.note)
             zoom = settings.hook.punch_in if is_hook else 1.0
+            obstacles += face_obstacles(frames, plan, info, spec.width, spec.height, zoom,
+                                        t_offset=sum(pt.duration for pt in parts))
             parts.append(Part(a2, b2, plan, zoom=zoom))
             debug.append({
                 "start": a2, "end": b2, "hook": is_hook, "mode": plan.mode, "note": plan.note,
@@ -266,12 +269,13 @@ class Project:
                 breaks.append(offset)
             style = settings.subtitle
             if main_plan.mode == "stack" and style.position == "middle":
-                # layout atas-bawah: subtitle di garis tengah agar tidak menutupi wajah
+                # layout atas-bawah: posisi awal di garis tengah (lalu disesuaikan agar bebas wajah)
                 style = style.model_copy(update={"position": "center"})
             hook = settings.hook if clip.hook else settings.hook.model_copy(update={"enabled": False})
             ass_path = get_engine("ass").build(
                 words, total, style, clip.hook, hook, spec.width, spec.height,
-                self.clips_dir / f"{stem}.ass", breaks=breaks[:-1], hook_duration=hook_len)
+                self.clips_dir / f"{stem}.ass", breaks=breaks[:-1], hook_duration=hook_len,
+                obstacles=obstacles)
 
         out = self.clips_dir / f"{stem}.mp4"
         render_clip(self.source, info, parts, spec, ass_path, settings.watermark, out,
