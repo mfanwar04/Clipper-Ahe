@@ -68,46 +68,11 @@ def cmd_bench_one(args: argparse.Namespace) -> None:
         "language": info.language, "sample": " ".join(texts)[:140]}, ensure_ascii=False))
 
 
-def iterate_with_heartbeat(segments, audio_len: float, echo, interval: float = 10.0):
-    """Mengiterasi segmen Whisper sambil mencetak penanda jika satu segmen lama tidak muncul."""
-    import queue
-    import threading
-
-    q: queue.Queue = queue.Queue()
-    done = object()
-
-    def worker() -> None:
-        try:
-            for seg in segments:
-                q.put(seg)
-        except Exception as exc:  # noqa: BLE001
-            q.put(exc)
-        q.put(done)
-
-    threading.Thread(target=worker, daemon=True).start()
-    start = last = time.time()
-    last_pos = 0.0
-    while True:
-        try:
-            item = q.get(timeout=interval)
-        except queue.Empty:
-            echo(f"   ... masih memproses, {time.time() - last:.0f} dtk tanpa kalimat baru "
-                 f"(terakhir di menit {fmt_time(last_pos)} dari {fmt_time(audio_len)})")
-            continue
-        if item is done:
-            return
-        if isinstance(item, Exception):
-            raise item
-        last, last_pos = time.time(), item.end
-        echo(f"[{fmt_time(item.start)}] +{time.time() - start:4.0f}s  {item.text.strip()[:90]}")
-        yield item
-
-
 def cmd_transcribe_test(args: argparse.Namespace) -> None:
     """Transkripsi penuh dengan keluaran detail, untuk mencari bagian audio yang membuat macet."""
     from .config import default_data_dir
     from .media import extract_audio
-    from .transcribe.local import _load_model, load_wav_16k
+    from .transcribe.local import _load_model, iterate_with_heartbeat, load_wav_16k
 
     settings = Settings.load()
     data = default_data_dir()

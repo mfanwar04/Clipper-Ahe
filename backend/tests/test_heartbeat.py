@@ -1,7 +1,7 @@
 import time
 from types import SimpleNamespace
 
-from clipper.cli import iterate_with_heartbeat
+from clipper.transcribe.local import iterate_with_heartbeat
 
 
 def fake_segments():
@@ -28,3 +28,9 @@ def test_heartbeat_propagates_errors():
         assert False, "harus melempar error"
     except RuntimeError as exc:
         assert "rusak" in str(exc)
+
+
+def test_quiet_mode_prints_only_stalls():
+    lines = []
+    list(iterate_with_heartbeat(fake_segments(), 10.0, lines.append, interval=0.1, quiet=True))
+    assert lines and all("masih memproses" in l for l in lines)

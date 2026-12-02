@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import os
 import sys
+import time
 from pathlib import Path
 from typing import Callable
 
@@ -73,6 +74,51 @@ def load_wav_16k(path: Path):
     return np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
 
 
+def fmt_time(t: float) -> str:
+    m, s = divmod(int(max(t, 0)), 60)
+    return f"{m:02d}:{s:02d}"
+
+
+def iterate_with_heartbeat(segments, audio_len: float, echo, interval: float = 10.0,
+                           quiet: bool = False):
+    """Mengiterasi segmen Whisper sambil mencetak penanda jika satu segmen lama tidak muncul.
+
+    quiet=True: hanya cetak penanda macet, tidak mencetak setiap kalimat.
+    """
+    import queue
+    import threading
+
+    q: queue.Queue = queue.Queue()
+    done = object()
+
+    def worker() -> None:
+        try:
+            for seg in segments:
+                q.put(seg)
+        except Exception as exc:  # noqa: BLE001
+            q.put(exc)
+        q.put(done)
+
+    threading.Thread(target=worker, daemon=True).start()
+    start = last = time.time()
+    last_pos = 0.0
+    while True:
+        try:
+            item = q.get(timeout=interval)
+        except queue.Empty:
+            echo(f"   ... masih memproses, {time.time() - last:.0f} dtk tanpa kalimat baru "
+                 f"(terakhir di menit {fmt_time(last_pos)} dari {fmt_time(audio_len)})")
+            continue
+        if item is done:
+            return
+        if isinstance(item, Exception):
+            raise item
+        last, last_pos = time.time(), item.end
+        if not quiet:
+            echo(f"[{fmt_time(item.start)}] +{time.time() - start:4.0f}s  {item.text.strip()[:90]}")
+        yield item
+
+
 def transcribe_local(audio: Path, model_name: str, device: str, language: str | None,
                      progress: Callable[[float, str], None] | None = None,
                      compute_type: str = "auto") -> Transcript:
@@ -89,7 +135,10 @@ def transcribe_local(audio: Path, model_name: str, device: str, language: str | 
     )
     duration = float(info.duration or 0)
     segments: list[Segment] = []
-    for seg in segments_iter:
+    def stalled(line: str) -> None:
+        print("\n" + line.strip(), flush=True)
+
+    for seg in iterate_with_heartbeat(segments_iter, duration, stalled, interval=20.0, quiet=True):
         words = [
             Word(start=float(w.start), end=float(w.end), text=w.word.strip())
             for w in (seg.words or [])
