@@ -46,20 +46,23 @@ class Phrase:
     end: float
 
 
-def group_phrases(words: list[Word], max_words: int, max_gap: float = 0.5) -> list[Phrase]:
+def group_phrases(words: list[Word], max_words: int, max_gap: float = 0.5,
+                  breaks: list[float] | tuple = ()) -> list[Phrase]:
+    """Kelompokkan kata jadi frasa. `breaks`: waktu sambungan potongan, frasa tidak boleh melewatinya."""
     phrases: list[Phrase] = []
     cur: list[Word] = []
     for w in words:
-        if cur and (len(cur) >= max_words or w.start - cur[-1].end > max_gap
+        crosses = any(cur[-1].start < br <= w.start + 1e-6 for br in breaks) if cur else False
+        if cur and (crosses or len(cur) >= max_words or w.start - cur[-1].end > max_gap
                     or cur[-1].text.endswith(END_PUNCT)):
             phrases.append(Phrase(cur, cur[0].start, cur[-1].end))
             cur = []
         cur.append(w)
     if cur:
         phrases.append(Phrase(cur, cur[0].start, cur[-1].end))
-    # tutup celah kecil antar frasa agar subtitle tidak berkedip
+    # tutup celah kecil antar frasa agar subtitle tidak berkedip (kecuali di sambungan potongan)
     for a, b in zip(phrases, phrases[1:]):
-        if b.start - a.end < 0.35:
+        if b.start - a.end < 0.35 and not any(a.end <= br <= b.start + 1e-6 for br in breaks):
             a.end = b.start
     return phrases
 
@@ -68,13 +71,14 @@ class AssEngine:
     name = "ass"
 
     def build(self, words: list[Word], duration: float, style: SubtitleStyle, hook_text: str,
-              hook: HookSettings, out_w: int, out_h: int, out_path: Path) -> Path:
+              hook: HookSettings, out_w: int, out_h: int, out_path: Path,
+              breaks: list[float] | tuple = (), hook_duration: float | None = None) -> Path:
         scale = out_w / 1080  # ukuran relatif terhadap lebar (sama untuk 9:16, 1:1, 4:5)
         lines = [self._header(style, hook, out_w, out_h, scale)]
         if hook.enabled and hook_text.strip():
-            lines.append(self._hook_event(hook_text, hook))
+            lines.append(self._hook_event(hook_text, hook_duration or hook.duration))
         if style.enabled and words:
-            lines.extend(self._events(words, duration, style, out_w, out_h, scale))
+            lines.extend(self._events(words, duration, style, out_w, out_h, scale, breaks))
         out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         return out_path
 
@@ -130,13 +134,13 @@ class AssEngine:
 
     # -- events ---------------------------------------------------------------
 
-    def _hook_event(self, text: str, hook: HookSettings) -> str:
+    def _hook_event(self, text: str, duration: float) -> str:
         text = escape(text.strip())
-        return (f"Dialogue: 2,{ass_time(0)},{ass_time(hook.duration)},Hook,,0,0,0,,"
+        return (f"Dialogue: 2,{ass_time(0)},{ass_time(duration)},Hook,,0,0,0,,"
                 f"{{\\fad(150,250)}}{text}")
 
     def _events(self, words: list[Word], duration: float, style: SubtitleStyle, out_w: int,
-                out_h: int, scale: float) -> list[str]:
+                out_h: int, scale: float, breaks: list[float] | tuple = ()) -> list[str]:
         def fmt(w: Word) -> str:
             t = escape(w.text)
             return t.upper() if style.uppercase else t
@@ -144,7 +148,7 @@ class AssEngine:
         hl = ass_color(style.highlight_color)
         base = ass_color(style.primary_color)
         events: list[str] = []
-        phrases = group_phrases(words, max(1, style.words_per_line))
+        phrases = group_phrases(words, max(1, style.words_per_line), breaks=breaks)
 
         for p in phrases:
             end = min(p.end, duration)

@@ -20,6 +20,18 @@ untuk TikTok, Reels, dan Shorts. Rencana lengkap ada di [PLAN.md](PLAN.md).
 
 Catatan: proses pertama kali akan mengunduh model Whisper (~1,5 GB), jadi lebih lama.
 
+File `.bat` lain:
+
+| File | Gunanya |
+|---|---|
+| `pilih-ulang.bat` | AI memilih ulang klip dari proyek terakhir, lalu render. Tanpa transkripsi ulang. |
+| `render-ulang.bat` | Render ulang klip proyek terakhir dengan pengaturan terbaru. Tanpa AI (gratis). |
+| `tes-gpu.bat` | Tes kecepatan transkripsi di GPU/CPU. |
+| `tes-transkripsi.bat` | Transkripsi dengan tampilan detail (untuk mencari masalah). |
+
+Setiap klip diawali **hook "cold open"**: kalimat paling kuat dari dalam klip diputar dulu
+(2–10 detik), lalu klip diputar dari awal ceritanya.
+
 Semua data (proyek, klip, pengaturan, API key) disimpan di folder `data\`, hanya di laptopmu.
 
 ## Struktur kode

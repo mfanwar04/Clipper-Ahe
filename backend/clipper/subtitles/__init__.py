@@ -14,7 +14,8 @@ class SubtitleEngine(Protocol):
     name: str
 
     def build(self, words: list[Word], duration: float, style: SubtitleStyle, hook_text: str,
-              hook: HookSettings, out_w: int, out_h: int, out_path: Path) -> Path:
+              hook: HookSettings, out_w: int, out_h: int, out_path: Path,
+              breaks: list[float] | tuple = (), hook_duration: float | None = None) -> Path:
         """Tulis berkas subtitle untuk satu klip (waktu relatif terhadap awal klip)."""
         ...
 

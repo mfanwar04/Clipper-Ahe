@@ -98,6 +98,11 @@ class SubtitleStyle(BaseModel):
 
 
 class HookSettings(BaseModel):
+    # cold open: putar kalimat paling kuat dulu, lalu klip dari awal
+    spoken: bool = True
+    # kilatan putih singkat saat pindah dari hook ke awal cerita
+    flash: bool = True
+    # teks hook besar di layar (selama hook diputar, atau `duration` detik jika tanpa cold open)
     enabled: bool = True
     duration: float = 2.5
     font_size: int = 84

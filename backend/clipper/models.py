@@ -47,6 +47,13 @@ class ClipCandidate(BaseModel):
     caption: str = ""
     hashtags: list[str] = Field(default_factory=list)
     source: str = "auto"  # auto | manual | guided
+    # potongan "cold open": diputar di awal sebelum klip dimulai (waktu di video sumber)
+    hook_start: float | None = None
+    hook_end: float | None = None
+
+    @property
+    def has_spoken_hook(self) -> bool:
+        return self.hook_start is not None and self.hook_end is not None and self.hook_end > self.hook_start
 
     @property
     def duration(self) -> float:

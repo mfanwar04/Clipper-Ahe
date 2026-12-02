@@ -5,6 +5,7 @@ tetap dilakukan sepenuhnya oleh FFmpeg (cepat, bisa NVENC).
 """
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import subprocess
@@ -21,6 +22,27 @@ log = logging.getLogger(__name__)
 # bungkam peringatan internal MediaPipe/TensorFlow Lite di layar
 os.environ.setdefault("GLOG_minloglevel", "2")
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
+
+
+@contextlib.contextmanager
+def _quiet_native_stderr():
+    """Library C++ (MediaPipe, OpenCV) menulis peringatan langsung ke stderr; alihkan sementara."""
+    import sys
+
+    try:
+        sys.stderr.flush()
+        saved = os.dup(2)
+    except (OSError, ValueError):
+        yield
+        return
+    devnull = os.open(os.devnull, os.O_WRONLY)
+    try:
+        os.dup2(devnull, 2)
+        yield
+    finally:
+        os.dup2(saved, 2)
+        os.close(saved)
+        os.close(devnull)
 
 MODELS_DIR = Path(__file__).resolve().parent / "assets" / "models"
 ANALYSIS_WIDTH = 960
@@ -70,6 +92,12 @@ def _iter_frames(src: Path, start: float, duration: float, fps: float, info: Vid
 def analyze_faces(src: Path, start: float, end: float, info: VideoInfo,
                   fps: float = 5.0) -> list[FrameFaces]:
     """Deteksi wajah (YuNet, kuat untuk wajah kecil) + bukaan mulut (MediaPipe pada crop wajah)."""
+    with _quiet_native_stderr():
+        return _analyze_faces(src, start, end, info, fps)
+
+
+def _analyze_faces(src: Path, start: float, end: float, info: VideoInfo,
+                   fps: float) -> list[FrameFaces]:
     import cv2
 
     detector = None

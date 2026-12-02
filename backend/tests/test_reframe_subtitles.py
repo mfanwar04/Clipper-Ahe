@@ -89,3 +89,10 @@ def test_ass_engine_writes_all_templates(tmp_path):
         assert "Hook (aneh)" in text  # kurung kurawal di-escape
         assert text.count("Dialogue:") >= 3
         assert "KATA0" in text  # uppercase aktif
+
+
+def test_group_phrases_never_cross_part_boundary():
+    words = [Word(start=i * 0.4, end=i * 0.4 + 0.35, text=f"w{i}") for i in range(6)]
+    phrases = group_phrases(words, max_words=5, breaks=[1.2])  # sambungan di t=1.2 (kata ke-3)
+    assert [w.text for w in phrases[0].words] == ["w0", "w1", "w2"]
+    assert phrases[0].end <= 1.2 + 1e-6

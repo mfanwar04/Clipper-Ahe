@@ -195,7 +195,7 @@ class Project:
     def render(self, clip: ClipCandidate, settings: Settings,
                progress: ProgressFn = _noop) -> Path:
         from .reframe import analyze_faces, plan_reframe
-        from .render import output_spec, render_clip
+        from .render import Part, output_spec, render_clip
         from .subtitles import get_engine, words_in_range
 
         info = self.video_info
@@ -203,19 +203,31 @@ class Project:
         for w in spec.warnings:
             log.warning(w)
         self.clips_dir.mkdir(exist_ok=True)
-        duration = clip.end - clip.start
+
+        # potongan: [cold open] + klip utama
+        ranges = []
+        if settings.hook.spoken and clip.has_spoken_hook:
+            ranges.append((clip.hook_start, clip.hook_end))
+        ranges.append((clip.start, clip.end))
 
         progress(0.0, "Menganalisis wajah")
-        frames = analyze_faces(self.source, clip.start, clip.end, info, settings.reframe.analysis_fps)
-        plan = plan_reframe(frames, info, settings.export.aspect, settings.reframe, duration)
-        log.info("Reframe %s: %s", clip.id, plan.note)
+        parts, debug = [], []
+        for a, b in ranges:
+            frames = analyze_faces(self.source, a, b, info, settings.reframe.analysis_fps)
+            plan = plan_reframe(frames, info, settings.export.aspect, settings.reframe, b - a)
+            log.info("Reframe %s [%.1f-%.1f]: %s", clip.id, a, b, plan.note)
+            parts.append(Part(a, b, plan))
+            debug.append({
+                "start": a, "end": b, "mode": plan.mode, "note": plan.note, **plan.debug,
+                "frames": [{"t": round(f.t, 2), "faces": [
+                    {"x": round(x.cx, 3), "w": round(x.w, 3), "mouth": round(x.mouth, 3)}
+                    for x in f.faces]} for f in frames],
+            })
         (self.clips_dir / f"{clip.id}.reframe.json").write_text(json.dumps({
-            "clip": clip.id, "start": clip.start, "end": clip.end, "mode": plan.mode,
-            "layout": settings.reframe.two_person_layout, "note": plan.note, **plan.debug,
-            "frames": [{"t": round(f.t, 2), "faces": [
-                {"x": round(x.cx, 3), "w": round(x.w, 3), "mouth": round(x.mouth, 3)}
-                for x in f.faces]} for f in frames],
+            "clip": clip.id, "layout": settings.reframe.two_person_layout, "parts": debug,
         }), encoding="utf-8")
+        main_plan = parts[-1].plan
+        total = sum(p.duration for p in parts)
 
         ass_path = None
         transcript = self.load_transcript()
@@ -223,22 +235,33 @@ class Project:
             from .transcribe import apply_replacements
 
             apply_replacements(transcript, settings.transcription.replacements)
+        hook_len = parts[0].duration if len(parts) > 1 else None
         if settings.subtitle.enabled or (settings.hook.enabled and clip.hook):
-            words = words_in_range(transcript.words, clip.start, clip.end) if transcript else []
+            words, breaks, offset = [], [], 0.0
+            for part in parts:
+                if transcript:
+                    for w in words_in_range(transcript.words, part.start, part.end):
+                        words.append(w.model_copy(update={"start": w.start + offset,
+                                                          "end": w.end + offset}))
+                offset += part.duration
+                breaks.append(offset)
             style = settings.subtitle
-            if plan.mode == "stack" and style.position == "middle":
+            if main_plan.mode == "stack" and style.position == "middle":
                 # layout atas-bawah: subtitle di garis tengah agar tidak menutupi wajah
                 style = style.model_copy(update={"position": "center"})
+            hook = settings.hook if clip.hook else settings.hook.model_copy(update={"enabled": False})
             ass_path = get_engine("ass").build(
-                words, duration, style, clip.hook, settings.hook,
-                spec.width, spec.height, self.clips_dir / f"{clip.id}.ass")
+                words, total, style, clip.hook, hook, spec.width, spec.height,
+                self.clips_dir / f"{clip.id}.ass", breaks=breaks[:-1], hook_duration=hook_len)
 
         out = self.clips_dir / f"{clip.id}.mp4"
-        render_clip(self.source, info, clip.start, clip.end, plan, spec, ass_path,
-                    settings.watermark, out, lambda f: progress(0.2 + 0.8 * f, "Merender klip"))
+        render_clip(self.source, info, parts, spec, ass_path, settings.watermark, out,
+                    lambda f: progress(0.2 + 0.8 * f, "Merender klip"), flash=settings.hook.flash)
         meta = clip.model_dump() | {"file": out.name, "encoder": spec.encoder,
                                     "width": spec.width, "height": spec.height,
-                                    "reframe": plan.mode, "warnings": spec.warnings}
+                                    "duration": round(total, 2),
+                                    "cold_open": hook_len is not None,
+                                    "reframe": main_plan.mode, "warnings": spec.warnings}
         (self.clips_dir / f"{clip.id}.json").write_text(
             json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
         progress(1.0, "Selesai")

@@ -71,15 +71,50 @@ def _encoder_args(spec: OutputSpec) -> list[str]:
     return args + ["-pix_fmt", "yuv420p"]
 
 
-def render_clip(src: Path, info: VideoInfo, start: float, end: float, plan: CropPlan,
-                spec: OutputSpec, ass_path: Path | None, watermark: WatermarkSettings,
-                out_path: Path, progress: Callable[[float], None] | None = None) -> Path:
-    duration = end - start
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    inputs = ["-ss", f"{start:.3f}", "-t", f"{duration:.3f}", "-i", str(src)]
+@dataclass
+class Part:
+    """Satu potongan video sumber dengan rencana crop-nya sendiri."""
+    start: float
+    end: float
+    plan: CropPlan
 
-    chain = [build_video_filter(plan, info, spec.width, spec.height, "0:v", "v0")]
-    last = "v0"
+    @property
+    def duration(self) -> float:
+        return self.end - self.start
+
+
+def render_clip(src: Path, info: VideoInfo, parts: list[Part], spec: OutputSpec,
+                ass_path: Path | None, watermark: WatermarkSettings, out_path: Path,
+                progress: Callable[[float], None] | None = None, flash: bool = True) -> Path:
+    """Render satu klip dari satu atau beberapa potongan (mis. cold open + klip utama)."""
+    duration = sum(p.duration for p in parts)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    inputs: list[str] = []
+    chain: list[str] = []
+    for i, part in enumerate(parts):
+        inputs += ["-ss", f"{part.start:.3f}", "-t", f"{part.duration:.3f}", "-i", str(src)]
+        chain.append(build_video_filter(part.plan, info, spec.width, spec.height, f"{i}:v", f"pv{i}"))
+        if info.has_audio:
+            # fade 30 ms di ujung tiap potongan agar sambungan tidak berbunyi "klik"
+            fo = max(part.duration - 0.03, 0)
+            chain.append(f"[{i}:a]aresample=48000,afade=t=in:d=0.03,afade=t=out:st={fo:.3f}:d=0.03[pa{i}]")
+    n = len(parts)
+    if n > 1:
+        pairs = "".join(f"[pv{i}]" + (f"[pa{i}]" if info.has_audio else "") for i in range(n))
+        chain.append(f"{pairs}concat=n={n}:v=1:a={1 if info.has_audio else 0}[vc]"
+                     + ("[ac]" if info.has_audio else ""))
+        last, audio = "vc", "ac"
+        if flash:
+            # kilatan putih singkat di setiap sambungan
+            t = 0.0
+            for part in parts[:-1]:
+                t += part.duration
+                chain.append(f"[{last}]drawbox=x=0:y=0:w=iw:h=ih:color=white@0.85:t=fill:"
+                             f"enable='between(t,{t - 0.04:.3f},{t + 0.08:.3f})'[fl{int(t * 1000)}]")
+                last = f"fl{int(t * 1000)}"
+    else:
+        last, audio = "pv0", "pa0"
+
     if ass_path is not None:
         chain.append(f"[{last}]ass={_filter_path(ass_path)}:fontsdir={_filter_path(FONTS_DIR)}[v1]")
         last = "v1"
@@ -94,7 +129,7 @@ def render_clip(src: Path, info: VideoInfo, start: float, end: float, plan: Crop
             "bottom-left": (f"{m}", f"H-h-{m}"),
             "bottom-right": (f"W-w-{m}", f"H-h-{m}"),
         }[watermark.position]
-        chain.append(f"[1:v]scale={logo_w}:-1,format=rgba,"
+        chain.append(f"[{n}:v]scale={logo_w}:-1,format=rgba,"
                      f"colorchannelmixer=aa={watermark.opacity:.2f}[wm]")
         chain.append(f"[{last}][wm]overlay={pos[0]}:{pos[1]}[v2]")
         last = "v2"
@@ -105,7 +140,7 @@ def render_clip(src: Path, info: VideoInfo, start: float, end: float, plan: Crop
     cmd = [ffmpeg_bin(), "-y", "-v", "error", "-progress", "pipe:1", "-nostats", *inputs,
            "-filter_complex", ";".join(chain), "-map", f"[{last}]"]
     if info.has_audio:
-        cmd += ["-map", "0:a:0", "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
+        cmd += ["-map", f"[{audio}]", "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
     cmd += _encoder_args(spec) + ["-movflags", "+faststart", str(out_path)]
 
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,

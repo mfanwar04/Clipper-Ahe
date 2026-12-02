@@ -212,6 +212,36 @@ def cmd_run(args: argparse.Namespace) -> None:
         os.startfile(project.clips_dir)  # buka folder hasil di Explorer
 
 
+def _latest_project():
+    from .config import default_data_dir
+    from .pipeline import Project
+
+    found = sorted((default_data_dir() / "projects").glob("*/project.json"))
+    if not found:
+        raise SystemExit("Belum ada proyek. Jalankan proses-video.bat dulu.")
+    return Project.open(found[-1].parent.name)
+
+
+def cmd_reselect(args: argparse.Namespace) -> None:
+    """Pilih ulang klip dengan AI dari transkrip yang sudah ada, lalu render (tanpa transkripsi)."""
+    settings = Settings.load()
+    project = _latest_project()
+    print("Proyek:", project.info.id)
+    print("1) Memilih klip (AI)")
+    clips = project.select(settings, args.hint or "", args.range)
+    _print_clips(clips)
+    print("2) Render")
+    for clip in clips:
+        t0 = time.time()
+        out = project.render(clip, settings, _progress)
+        print(f"   {clip.id} -> {out.name} ({time.time() - t0:.0f} detik)")
+    print(f"\nSelesai. Klip tersimpan di: {project.clips_dir}")
+    if sys.platform == "win32":
+        import os
+
+        os.startfile(project.clips_dir)
+
+
 def cmd_render(args: argparse.Namespace) -> None:
     from .pipeline import Project
 
@@ -244,6 +274,9 @@ def _print_clips(clips) -> None:
     for c in clips:
         print(f"   [{c.id}] {fmt_time(c.start)}-{fmt_time(c.end)} ({c.duration:.0f}s) "
               f"skor {c.score}: {c.title}")
+        if c.has_spoken_hook:
+            print(f"          hook pembuka: {fmt_time(c.hook_start)}-{fmt_time(c.hook_end)} "
+                  f"({c.hook_end - c.hook_start:.1f}s)")
         if c.reason:
             print(f"          {c.reason}")
 
@@ -292,6 +325,11 @@ def main(argv: list[str] | None = None) -> None:
     run.add_argument("--limit", type=int, help="render hanya N klip teratas")
     run.add_argument("--no-render", action="store_true")
     run.set_defaults(func=cmd_run)
+
+    rs = sub.add_parser("reselect", help="pilih ulang klip dengan AI dari proyek terakhir, lalu render")
+    rs.add_argument("--hint")
+    rs.add_argument("--range", type=_range)
+    rs.set_defaults(func=cmd_reselect)
 
     render = sub.add_parser("render", help="render ulang klip dari proyek yang ada")
     render.add_argument("project", nargs="?", help="default: proyek terakhir")
