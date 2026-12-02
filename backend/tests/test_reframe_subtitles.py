@@ -1,0 +1,91 @@
+import numpy as np
+
+from clipper.config import HookSettings, ReframeSettings, SubtitleStyle
+from clipper.media import VideoInfo
+from clipper.models import Word
+from clipper.reframe import (Face, FrameFaces, Segment, _x_expression, pick_speakers,
+                             plan_reframe)
+from clipper.subtitles import words_in_range
+from clipper.subtitles.ass import AssEngine, ass_color, ass_time, group_phrases
+
+INFO = VideoInfo(width=1920, height=1080, fps=30, duration=60, has_audio=True)
+
+
+def test_pick_speakers_switches_after_min_shot():
+    times = [i * 0.2 for i in range(50)]  # 10 detik
+    rng = np.random.default_rng(0)
+    mouth = np.zeros((50, 2))
+    mouth[:25, 0] = rng.uniform(0, 0.6, 25)  # orang 0 bicara 0-5 detik
+    mouth[25:, 1] = rng.uniform(0, 0.6, 25)  # orang 1 bicara 5-10 detik
+    seen = np.ones((50, 2), dtype=bool)
+    sp = pick_speakers(mouth, seen, times, min_shot=1.5)
+    assert sp[5] == 0 and sp[-1] == 1
+    switches = sum(1 for a, b in zip(sp, sp[1:]) if a != b)
+    assert switches == 1
+
+
+def test_plan_single_person_tracks_face():
+    frames = [FrameFaces(t=i * 0.2, faces=[Face(cx=0.3 + i * 0.005, cy=0.4, w=0.1, h=0.18, mouth=0.1)])
+              for i in range(50)]
+    plan = plan_reframe(frames, INFO, "9:16", ReframeSettings(), 10.0)
+    assert plan.mode == "track"
+    assert plan.crop_w == 608 and plan.crop_h == 1080
+    # kamera bergerak ke kanan mengikuti wajah
+    assert plan.segments[-1].x1 > plan.segments[0].x0
+
+
+def test_plan_two_people_stack_and_switch():
+    frames = [FrameFaces(t=i * 0.2, faces=[Face(0.25, 0.4, 0.1, 0.18, 0.1),
+                                           Face(0.75, 0.4, 0.1, 0.18, 0.1)]) for i in range(50)]
+    stack = plan_reframe(frames, INFO, "9:16", ReframeSettings(two_person_layout="stack"), 10)
+    assert stack.mode == "stack" and len(stack.panels) == 2
+    assert stack.panels[0][0] < stack.panels[1][0]
+    switch = plan_reframe(frames, INFO, "9:16", ReframeSettings(two_person_layout="switch"), 10)
+    assert switch.mode == "switch"
+
+
+def test_plan_no_faces_and_vertical_source():
+    empty = [FrameFaces(t=i * 0.2, faces=[]) for i in range(20)]
+    assert plan_reframe(empty, INFO, "9:16", ReframeSettings(), 4).mode == "fit"
+    assert plan_reframe(empty, INFO, "9:16", ReframeSettings(no_face_fallback="center"), 4).mode == "center"
+    vertical = VideoInfo(width=1080, height=1920, fps=30, duration=10, has_audio=True)
+    assert plan_reframe(empty, vertical, "9:16", ReframeSettings(), 4).mode == "fit"
+
+
+def test_x_expression_piecewise():
+    expr = _x_expression([Segment(0, 2, 100, 100), Segment(2, 4, 100, 300), Segment(4, 6, 700, 700)])
+    assert expr.startswith("if(lt(t,2.000),100.0,")
+    assert "700.0" in expr
+
+
+def test_ass_helpers():
+    assert ass_color("#FFD400") == "&H0000D4FF"
+    assert ass_time(65.5) == "0:01:05.50"
+
+
+def test_words_in_range_shifts_times():
+    words = [Word(start=9.0, end=9.5, text="a"), Word(start=10.2, end=10.6, text="b"),
+             Word(start=30, end=31, text="c")]
+    out = words_in_range(words, 10.0, 20.0)
+    assert [w.text for w in out] == ["b"]
+    assert abs(out[0].start - 0.2) < 1e-9
+
+
+def test_group_phrases_respects_limits():
+    words = [Word(start=i * 0.4, end=i * 0.4 + 0.3, text=f"w{i}") for i in range(7)]
+    words[3].text = "akhir."
+    phrases = group_phrases(words, max_words=3)
+    assert [len(p.words) for p in phrases] == [3, 1, 3]
+
+
+def test_ass_engine_writes_all_templates(tmp_path):
+    words = [Word(start=i * 0.5, end=i * 0.5 + 0.4, text=f"kata{i}") for i in range(8)]
+    for tpl in ("karaoke", "pop", "highlight", "minimal", "slide"):
+        style = SubtitleStyle(template=tpl)
+        out = AssEngine().build(words, 4.0, style, "Hook {aneh}", HookSettings(enabled=True),
+                                1080, 1920, tmp_path / f"{tpl}.ass")
+        text = out.read_text(encoding="utf-8")
+        assert "PlayResY: 1920" in text
+        assert "Hook (aneh)" in text  # kurung kurawal di-escape
+        assert text.count("Dialogue:") >= 3
+        assert "KATA0" in text  # uppercase aktif

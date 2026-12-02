@@ -1,0 +1,434 @@
+"""Reframe 16:9 -> vertikal: face-tracking 1 orang, gantian pembicara atau atas-bawah untuk 2 orang.
+
+Hasil analisis berupa rencana crop yang diterjemahkan menjadi filter FFmpeg, sehingga render
+tetap dilakukan sepenuhnya oleh FFmpeg (cepat, bisa NVENC).
+"""
+from __future__ import annotations
+
+import logging
+import subprocess
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+from .config import ReframeSettings
+from .media import VideoInfo, ffmpeg_bin
+
+log = logging.getLogger(__name__)
+
+MODELS_DIR = Path(__file__).resolve().parent / "assets" / "models"
+ANALYSIS_WIDTH = 960
+
+
+# ---------------------------------------------------------------------------
+# Analisis wajah
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Face:
+    cx: float  # pusat x (0..1 relatif lebar frame)
+    cy: float  # pusat y (0..1)
+    w: float   # lebar wajah (0..1)
+    h: float
+    mouth: float  # keterbukaan mulut (0..1)
+
+
+@dataclass
+class FrameFaces:
+    t: float
+    faces: list[Face]
+
+
+def _iter_frames(src: Path, start: float, duration: float, fps: float, info: VideoInfo):
+    w = ANALYSIS_WIDTH
+    h = int(round(info.height * w / info.width / 2)) * 2
+    cmd = [
+        ffmpeg_bin(), "-v", "error", "-ss", f"{start:.3f}", "-t", f"{duration:.3f}", "-i", str(src),
+        "-vf", f"fps={fps},scale={w}:{h}", "-f", "rawvideo", "-pix_fmt", "bgr24", "-",
+    ]
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    frame_bytes = w * h * 3
+    n = 0
+    try:
+        while True:
+            buf = proc.stdout.read(frame_bytes)
+            if len(buf) < frame_bytes:
+                break
+            yield n / fps, np.frombuffer(buf, np.uint8).reshape(h, w, 3)
+            n += 1
+    finally:
+        proc.stdout.close()
+        proc.wait()
+
+
+def analyze_faces(src: Path, start: float, end: float, info: VideoInfo,
+                  fps: float = 5.0) -> list[FrameFaces]:
+    """Deteksi wajah (YuNet, kuat untuk wajah kecil) + bukaan mulut (MediaPipe pada crop wajah)."""
+    import cv2
+
+    detector = None
+    mouth_reader = _MouthReader()
+    results: list[FrameFaces] = []
+    try:
+        for t, frame in _iter_frames(src, start, end - start, fps, info):
+            h, w = frame.shape[:2]
+            if detector is None:
+                detector = cv2.FaceDetectorYN.create(
+                    str(MODELS_DIR / "face_detection_yunet_2023mar.onnx"), "", (w, h),
+                    score_threshold=0.75, nms_threshold=0.3, top_k=20)
+            _, dets = detector.detect(frame)  # frame dalam format BGR
+            faces = []
+            for d in (dets if dets is not None else []):
+                x, y, fw, fh = (float(v) for v in d[:4])
+                if fw / w < 0.03:  # abaikan wajah sangat kecil (penonton, poster, dll.)
+                    continue
+                faces.append(Face(cx=(x + fw / 2) / w, cy=(y + fh / 2) / h, w=fw / w, h=fh / h,
+                                  mouth=mouth_reader.read(frame, x, y, fw, fh)))
+            faces.sort(key=lambda f: -f.w)
+            results.append(FrameFaces(t=t, faces=faces[:3]))
+    finally:
+        mouth_reader.close()
+    return results
+
+
+class _MouthReader:
+    """Membaca skor 'jawOpen' dari crop wajah memakai MediaPipe FaceLandmarker."""
+
+    def __init__(self) -> None:
+        self._landmarker = None
+        self._failed = False
+
+    def _get(self):
+        if self._landmarker is None and not self._failed:
+            try:
+                from mediapipe.tasks import python as mp_python
+                from mediapipe.tasks.python import vision
+
+                options = vision.FaceLandmarkerOptions(
+                    base_options=mp_python.BaseOptions(
+                        model_asset_path=str(MODELS_DIR / "face_landmarker.task")),
+                    running_mode=vision.RunningMode.IMAGE,
+                    num_faces=1,
+                    min_face_detection_confidence=0.3,
+                    output_face_blendshapes=True,
+                )
+                self._landmarker = vision.FaceLandmarker.create_from_options(options)
+            except Exception as exc:  # tanpa MediaPipe: tetap jalan, hanya tanpa deteksi pembicara
+                log.warning("MediaPipe tidak tersedia, deteksi pembicara dimatikan: %s", exc)
+                self._failed = True
+        return self._landmarker
+
+    def read(self, frame_bgr: np.ndarray, x: float, y: float, w: float, h: float) -> float:
+        landmarker = self._get()
+        if landmarker is None:
+            return 0.0
+        import cv2
+        import mediapipe as mp
+
+        H, W = frame_bgr.shape[:2]
+        size = max(w, h) * 1.8
+        cx, cy = x + w / 2, y + h / 2
+        x0, y0 = int(max(cx - size / 2, 0)), int(max(cy - size / 2, 0))
+        x1, y1 = int(min(cx + size / 2, W)), int(min(cy + size / 2, H))
+        if x1 - x0 < 16 or y1 - y0 < 16:
+            return 0.0
+        crop = cv2.resize(frame_bgr[y0:y1, x0:x1], (256, 256))
+        rgb = np.ascontiguousarray(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB))
+        res = landmarker.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb))
+        if not res.face_blendshapes:
+            return 0.0
+        for b in res.face_blendshapes[0]:
+            if b.category_name == "jawOpen":
+                return float(b.score)
+        return 0.0
+
+    def close(self) -> None:
+        if self._landmarker is not None:
+            self._landmarker.close()
+
+
+# ---------------------------------------------------------------------------
+# Rencana crop
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Segment:
+    """Potongan waktu dengan posisi crop bergerak linear dari x0 ke x1 (piksel sumber)."""
+    t0: float
+    t1: float
+    x0: float
+    x1: float
+
+
+@dataclass
+class CropPlan:
+    mode: str  # track | switch | stack | fit | center
+    crop_w: int = 0
+    crop_h: int = 0
+    y: int = 0
+    segments: list[Segment] = field(default_factory=list)
+    # untuk mode stack: dua crop statis (x, y, w, h)
+    panels: list[tuple[int, int, int, int]] = field(default_factory=list)
+    note: str = ""
+
+
+def _even(v: float) -> int:
+    return max(2, int(round(v / 2)) * 2)
+
+
+def _ratio(aspect: str) -> float:
+    a, b = aspect.split(":")
+    return float(a) / float(b)
+
+
+def plan_reframe(frames: list[FrameFaces], info: VideoInfo, aspect: str,
+                 settings: ReframeSettings, duration: float) -> CropPlan:
+    target = _ratio(aspect)
+    src_ratio = info.width / info.height
+    if src_ratio <= target * 1.02:
+        return CropPlan(mode="fit", note="Sumber sudah vertikal/sempit, tidak perlu crop.")
+
+    crop_h = _even(info.height)
+    crop_w = _even(info.height * target)
+    with_faces = [f for f in frames if f.faces]
+    if len(with_faces) < max(2, 0.15 * len(frames)):
+        mode = "fit" if settings.no_face_fallback == "blur" else "center"
+        return CropPlan(mode=mode, crop_w=crop_w, crop_h=crop_h,
+                        segments=[Segment(0, duration, (info.width - crop_w) / 2, (info.width - crop_w) / 2)],
+                        note="Wajah tidak terdeteksi.")
+
+    two_share = sum(1 for f in frames if len(f.faces) >= 2) / len(frames)
+    tracks = _cluster_tracks(frames) if two_share >= 0.35 else None
+
+    if tracks is not None:
+        if settings.two_person_layout == "stack":
+            return _plan_stack(tracks, info, aspect)
+        segs = _plan_switch(frames, tracks, info, crop_w, duration, settings.min_shot_seconds)
+        return CropPlan(mode="switch", crop_w=crop_w, crop_h=crop_h, segments=segs,
+                        note="2 orang: gantian pembicara.")
+
+    segs = _plan_track(frames, info, crop_w, duration)
+    return CropPlan(mode="track", crop_w=crop_w, crop_h=crop_h, segments=segs,
+                    note="1 orang: mengikuti wajah.")
+
+
+def _cluster_tracks(frames: list[FrameFaces]) -> list[float] | None:
+    """Kelompokkan wajah menjadi 2 orang berdasarkan posisi x (k-means 1 dimensi)."""
+    xs = np.array([f.cx for fr in frames for f in fr.faces])
+    if len(xs) < 4:
+        return None
+    c = np.array([np.percentile(xs, 20), np.percentile(xs, 80)])
+    for _ in range(20):
+        labels = np.abs(xs[:, None] - c[None, :]).argmin(axis=1)
+        new = np.array([xs[labels == k].mean() if np.any(labels == k) else c[k] for k in range(2)])
+        if np.allclose(new, c):
+            break
+        c = new
+    if abs(c[1] - c[0]) < 0.15:  # terlalu dekat: sebenarnya 1 orang
+        return None
+    return sorted(c.tolist())
+
+
+def _assign(face: Face, tracks: list[float]) -> int:
+    return int(np.argmin([abs(face.cx - t) for t in tracks]))
+
+
+def _plan_track(frames: list[FrameFaces], info: VideoInfo, crop_w: int,
+                duration: float) -> list[Segment]:
+    W = info.width
+    # posisi target: wajah terbesar, isi kekosongan dengan nilai terakhir
+    times, targets = [], []
+    last = None
+    for fr in frames:
+        if fr.faces:
+            face = max(fr.faces, key=lambda f: f.w)
+            if last is not None and len(fr.faces) > 1:
+                # utamakan wajah yang dekat dengan posisi sebelumnya agar tidak loncat
+                face = min(fr.faces, key=lambda f: abs(f.cx - last) - f.w)
+            last = face.cx
+        if last is not None:
+            times.append(fr.t)
+            targets.append(last)
+    if not targets:
+        x = (W - crop_w) / 2
+        return [Segment(0, duration, x, x)]
+
+    return _smooth_segments(times, targets, W, crop_w, 0.0, duration)
+
+
+def _smooth_segments(times: list[float], targets: list[float], W: int, crop_w: int,
+                     t_start: float, t_end: float) -> list[Segment]:
+    """Jalur kamera halus untuk satu shot: median filter + deadzone, lalu disederhanakan."""
+    arr = np.array(targets)
+    k = 2
+    med = np.array([np.median(arr[max(0, i - k): i + k + 1]) for i in range(len(arr))])
+
+    # kamera dengan "deadzone": hanya bergerak jika wajah keluar zona tengah
+    dead = 0.035
+    cam = med[0]
+    cams = []
+    for v in med:
+        diff = v - cam
+        if abs(diff) > dead:
+            cam += (diff - np.sign(diff) * dead) * 0.6
+        cams.append(cam)
+
+    pts = [(t, _clamp_x(c * W - crop_w / 2, W, crop_w)) for t, c in zip(times, cams)]
+    pts = [(t_start, pts[0][1])] + pts + [(t_end, pts[-1][1])]
+    pts = _simplify(pts, tolerance=6.0)
+    return [Segment(a[0], b[0], a[1], b[1]) for a, b in zip(pts, pts[1:]) if b[0] > a[0]]
+
+
+def _plan_switch(frames: list[FrameFaces], tracks: list[float], info: VideoInfo, crop_w: int,
+                 duration: float, min_shot: float) -> list[Segment]:
+    W = info.width
+    n = len(frames)
+    mouth = np.zeros((n, 2))
+    seen = np.zeros((n, 2), dtype=bool)
+    pos = np.array([[tracks[0], tracks[1]]] * n, dtype=float)
+    for i, fr in enumerate(frames):
+        for f in fr.faces:
+            k = _assign(f, tracks)
+            if not seen[i, k] or f.mouth > mouth[i, k]:
+                pos[i, k] = f.cx
+            mouth[i, k] = max(mouth[i, k], f.mouth)
+            seen[i, k] = True
+    # isi posisi yang hilang dengan posisi terakhir yang terlihat
+    for k in range(2):
+        last = tracks[k]
+        for i in range(n):
+            if seen[i, k]:
+                last = pos[i, k]
+            else:
+                pos[i, k] = last
+
+    times = [fr.t for fr in frames]
+    speaker = pick_speakers(mouth, seen, times, min_shot)
+
+    # pecah menjadi shot (potongan per pembicara), tiap shot mengikuti wajah pembicaranya
+    segs: list[Segment] = []
+    i0 = 0
+    for i in range(1, n + 1):
+        if i == n or speaker[i] != speaker[i0]:
+            k = speaker[i0]
+            t_start = 0.0 if i0 == 0 else times[i0]
+            t_end = duration if i == n else times[i]
+            segs += _smooth_segments(times[i0:i], list(pos[i0:i, k]), W, crop_w, t_start, t_end)
+            i0 = i
+    return segs
+
+
+def pick_speakers(mouth: np.ndarray, seen: np.ndarray, times: list[float],
+                  min_shot: float) -> list[int]:
+    """Tentukan siapa yang bicara per sampel berdasarkan gerakan mulut, dengan jeda minimal per shot."""
+    n = len(times)
+    if n == 0:
+        return []
+    # aktivitas = variasi bukaan mulut dalam jendela ±0.6 detik
+    step = (times[1] - times[0]) if n > 1 else 0.2
+    half = max(1, int(round(0.6 / step)))
+    activity = np.zeros_like(mouth)
+    for i in range(n):
+        lo, hi = max(0, i - half), min(n, i + half + 1)
+        window = mouth[lo:hi]
+        activity[i] = window.std(axis=0) + 0.3 * window.mean(axis=0)
+    activity[~seen] = 0.0
+
+    current = int(np.argmax(activity[: max(1, half * 2)].sum(axis=0)))
+    shot_start = times[0]
+    challenger_since: float | None = None
+    out = []
+    for i in range(n):
+        other = 1 - current
+        dominant = activity[i, other] > activity[i, current] * 1.3 + 0.01
+        if dominant:
+            if challenger_since is None:
+                challenger_since = times[i]
+            if times[i] - shot_start >= min_shot and times[i] - challenger_since >= 0.4:
+                current = other
+                shot_start = times[i]
+                challenger_since = None
+        else:
+            challenger_since = None
+        out.append(current)
+    return out
+
+
+def _plan_stack(tracks: list[float], info: VideoInfo, aspect: str) -> CropPlan:
+    W, H = info.width, info.height
+    panel_ratio = _ratio(aspect) * 2  # setiap panel setengah tinggi output
+    crop_h = min(H, (W / 2) / panel_ratio)
+    crop_w = crop_h * panel_ratio
+    crop_w, crop_h = _even(crop_w), _even(crop_h)
+    y = _even((H - crop_h) * 0.35)  # wajah biasanya di sepertiga atas
+    panels = [(_even(_clamp_x(t * W - crop_w / 2, W, crop_w)), y, crop_w, crop_h) for t in tracks]
+    return CropPlan(mode="stack", panels=panels, note="2 orang: atas-bawah.")
+
+
+def _clamp_x(x: float, W: int, crop_w: int) -> float:
+    return float(min(max(x, 0.0), W - crop_w))
+
+
+def _simplify(pts: list[tuple[float, float]], tolerance: float) -> list[tuple[float, float]]:
+    """Ramer–Douglas–Peucker: kurangi titik kunci agar ekspresi FFmpeg tetap pendek."""
+    if len(pts) < 3:
+        return pts
+    (t0, x0), (t1, x1) = pts[0], pts[-1]
+    best, idx = 0.0, 0
+    for i in range(1, len(pts) - 1):
+        t, x = pts[i]
+        expected = x0 + (x1 - x0) * ((t - t0) / (t1 - t0) if t1 > t0 else 0)
+        d = abs(x - expected)
+        if d > best:
+            best, idx = d, i
+    if best <= tolerance:
+        return [pts[0], pts[-1]]
+    left = _simplify(pts[: idx + 1], tolerance)
+    right = _simplify(pts[idx:], tolerance)
+    return left[:-1] + right
+
+
+# ---------------------------------------------------------------------------
+# Filter FFmpeg
+# ---------------------------------------------------------------------------
+
+def _x_expression(segments: list[Segment]) -> str:
+    def lerp(s: Segment) -> str:
+        if abs(s.x1 - s.x0) < 0.5 or s.t1 <= s.t0:
+            return f"{s.x0:.1f}"
+        return f"({s.x0:.1f}+({s.x1 - s.x0:.1f})*(t-{s.t0:.3f})/{s.t1 - s.t0:.3f})"
+
+    segments = segments[:200]
+    expr = lerp(segments[-1])
+    for s in reversed(segments[:-1]):
+        expr = f"if(lt(t,{s.t1:.3f}),{lerp(s)},{expr})"
+    return expr
+
+
+def build_video_filter(plan: CropPlan, info: VideoInfo, out_w: int, out_h: int,
+                       in_label: str = "0:v", out_label: str = "vr") -> str:
+    """Rantai filter dari video sumber ke frame vertikal berukuran out_w x out_h."""
+    if plan.mode == "stack":
+        (x1, y1, w1, h1), (x2, y2, w2, h2) = plan.panels
+        ph = _even(out_h / 2)
+        return (
+            f"[{in_label}]split=2[s1][s2];"
+            f"[s1]crop={w1}:{h1}:{x1}:{y1},scale={out_w}:{ph}[p1];"
+            f"[s2]crop={w2}:{h2}:{x2}:{y2},scale={out_w}:{out_h - ph}[p2];"
+            f"[p1][p2]vstack=inputs=2,setsar=1[{out_label}]"
+        )
+    if plan.mode == "fit":
+        # video utuh di tengah, latar belakang versi blur dari video yang sama
+        return (
+            f"[{in_label}]split=2[bg][fg];"
+            f"[bg]scale={out_w}:{out_h}:force_original_aspect_ratio=increase,"
+            f"crop={out_w}:{out_h},boxblur=20:2[bgb];"
+            f"[fg]scale={out_w}:{out_h}:force_original_aspect_ratio=decrease[fgs];"
+            f"[bgb][fgs]overlay=(W-w)/2:(H-h)/2,setsar=1[{out_label}]"
+        )
+    x = _x_expression(plan.segments) if plan.segments else f"{(info.width - plan.crop_w) / 2:.1f}"
+    return (
+        f"[{in_label}]crop=w={plan.crop_w}:h={plan.crop_h}:x='{x}':y={plan.y},"
+        f"scale={out_w}:{out_h},setsar=1[{out_label}]"
+    )

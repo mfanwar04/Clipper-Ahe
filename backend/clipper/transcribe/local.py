@@ -1,0 +1,80 @@
+"""Transkripsi lokal memakai faster-whisper (GPU NVIDIA jika ada, kalau tidak CPU)."""
+from __future__ import annotations
+
+import logging
+import os
+import sys
+from pathlib import Path
+from typing import Callable
+
+from ..config import default_data_dir
+from ..models import Segment, Transcript, Word
+
+log = logging.getLogger(__name__)
+
+
+def _register_cuda_dlls() -> None:
+    """Di Windows, library CUDA dari paket pip nvidia-* perlu didaftarkan agar bisa dimuat."""
+    if sys.platform != "win32":
+        return
+    try:
+        import nvidia  # type: ignore
+    except ImportError:
+        return
+    for base in getattr(nvidia, "__path__", []):
+        for sub in Path(base).iterdir():
+            bin_dir = sub / "bin"
+            if bin_dir.is_dir():
+                os.add_dll_directory(str(bin_dir))
+                os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
+
+
+def _load_model(model_name: str, device: str):
+    from faster_whisper import WhisperModel
+
+    _register_cuda_dlls()
+    root = str(default_data_dir() / "models" / "whisper")
+    attempts = []
+    if device in ("auto", "cuda"):
+        # int8_float16 muat di GPU 4 GB (GTX 1650)
+        attempts.append(("cuda", "int8_float16"))
+    if device in ("auto", "cpu"):
+        attempts.append(("cpu", "int8"))
+    last_error: Exception | None = None
+    for dev, compute in attempts:
+        try:
+            model = WhisperModel(model_name, device=dev, compute_type=compute, download_root=root)
+            log.info("Whisper %s dimuat di %s (%s)", model_name, dev, compute)
+            return model, dev
+        except Exception as exc:  # CUDA tidak tersedia, driver lama, dll.
+            log.warning("Gagal memuat Whisper di %s: %s", dev, exc)
+            last_error = exc
+    raise RuntimeError(f"Tidak bisa memuat model Whisper: {last_error}")
+
+
+def transcribe_local(audio: Path, model_name: str, device: str, language: str | None,
+                     progress: Callable[[float, str], None] | None = None) -> Transcript:
+    if progress:
+        progress(0.0, "Memuat model Whisper (unduhan pertama bisa beberapa menit)")
+    model, used_device = _load_model(model_name, device)
+    segments_iter, info = model.transcribe(
+        str(audio),
+        language=language,
+        word_timestamps=True,
+        vad_filter=True,
+        beam_size=5,
+        condition_on_previous_text=False,  # mengurangi halusinasi berulang
+    )
+    duration = float(info.duration or 0)
+    segments: list[Segment] = []
+    for seg in segments_iter:
+        words = [
+            Word(start=float(w.start), end=float(w.end), text=w.word.strip())
+            for w in (seg.words or [])
+            if w.word.strip()
+        ]
+        segments.append(Segment(start=float(seg.start), end=float(seg.end),
+                                text=seg.text.strip(), words=words))
+        if progress and duration:
+            progress(min(seg.end / duration, 1.0), f"Transkripsi ({used_device.upper()})")
+    return Transcript(language=info.language or (language or ""), duration=duration, segments=segments)
