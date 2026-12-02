@@ -432,11 +432,14 @@ def cmd_render(args: argparse.Namespace) -> None:
     if args.clips:
         wanted = set(args.clips.split(","))
         clips = [c for c in clips if c.id in wanted]
+    if not clips:
+        _no_clips_help(project, settings)
+        return
     for clip in clips:
         out = project.render(clip, settings, _progress)
         print(f"   {clip.id} -> {out}")
     print(f"\nSelesai. Klip tersimpan di: {project.clips_dir}")
-    if sys.platform == "win32":
+    if sys.platform == "win32" and project.clips_dir.exists():
         import os
 
         os.startfile(project.clips_dir)
