@@ -210,3 +210,18 @@ def test_camera_cut_motion_does_not_cause_false_switch():
     seen = np.ones((n, 2), dtype=bool)
     sp = pick_speakers(mouth, seen, times, min_shot=1.5, motion=motion)
     assert set(sp) == {0}
+
+
+def test_restless_dead_person_does_not_steal_spotlight_while_other_speaks():
+    # Kasus nyata clip01 657: orang kanan (MediaPipe mati) banyak bergerak; orang kiri bicara terus.
+    n = 100
+    times = [i * 0.2 for i in range(n)]
+    rng = np.random.default_rng(3)
+    mouth = np.zeros((n, 2))
+    mouth[:, 0] = rng.uniform(0, 0.5, n)
+    motion = np.zeros((n, 2))
+    motion[:, 0] = rng.uniform(0, 0.03, n)
+    motion[:, 1] = rng.uniform(0.08, 0.2, n)      # gerak dasar tinggi tanpa bicara
+    seen = np.ones((n, 2), dtype=bool)
+    sp = pick_speakers(mouth, seen, times, min_shot=1.5, motion=motion)
+    assert np.mean(sp) < 0.1

@@ -489,13 +489,20 @@ def merge_signals(mouth: np.ndarray, seen: np.ndarray, motion: np.ndarray | None
     diskalakan agar sebanding dengan orang yang bacaan MediaPipe-nya normal."""
     act = _activity(mouth, half)
     if motion is not None and motion.any():
-        mact = _activity(suppress_cut_motion(motion, seen), half)
         alive = [k for k in range(2) if np.percentile(mouth[seen[:, k], k], 95) > 0.03] if seen.any() else []
         if len(alive) == 1:  # persis satu orang bacaannya hidup; yang lain dianggap mati
             ref, dead = alive[0], 1 - alive[0]
-            if seen[:, dead].sum() >= 5 and mact[seen[:, ref], ref].mean() > 1e-6:
-                scale = act[seen[:, ref], ref].mean() / mact[seen[:, ref], ref].mean()
-                act[:, dead] = mact[:, dead] * scale
+            if seen[:, dead].sum() >= 5 and seen[:, ref].sum() >= 5:
+                # gerak dikurangi garis dasar orang itu sendiri (ada yang memang gelisah/banyak bergerak)
+                base = np.percentile(motion[seen[:, dead], dead], 25)
+                mact_dead = _activity(np.clip(suppress_cut_motion(motion, seen) - base, 0, None), half)[:, dead]
+                mact_ref = _activity(suppress_cut_motion(motion, seen), half)[seen[:, ref], ref].mean()
+                if mact_ref > 1e-6:
+                    scale = act[seen[:, ref], ref].mean() / mact_ref
+                    cand = mact_dead * scale
+                    # orang yang bacaan mulutnya mati hanya boleh menang saat lawannya sedang diam
+                    quiet = act[:, ref] < 0.5 * np.median(act[seen[:, ref], ref])
+                    act[:, dead] = np.where(quiet, cand, 0.0)
     act[~seen] = 0.0
     return act
 
