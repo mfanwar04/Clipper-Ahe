@@ -1,0 +1,54 @@
+# HANDOFF — status proyek untuk sesi berikutnya
+
+Terakhir diperbarui: 2026-12-02. Cabang kerja: `claude/magical-fermat-wsq4xo` (belum di-merge ke `main`, belum ada PR; jangan buat PR kecuali pengguna meminta).
+Baca juga: `CLAUDE.md` (cara kerja dan arsitektur), `PLAN.md` (keputusan produk yang sudah disepakati), `README.md` (cara pakai untuk pengguna).
+
+## Konteks singkat
+App lokal Windows untuk membuat klip vertikal dari video panjang. Pengguna adalah CMO AHE (bimbel), **bukan programmer**, bekerja lewat file `.bat` dan screenshot. Laptop: Windows 11, GTX 1650 4 GB, RAM 16 GB, folder aplikasi `D:\Clipper-Ahe-claude-magical-fermat-wsq4xo`. Cara pengguna memperbarui kode: unduh ZIP cabang
+`https://github.com/mfanwar04/clipper-ahe/archive/refs/heads/claude/magical-fermat-wsq4xo.zip`
+lalu **timpa hanya folder `backend\clipper`** (dan taruh `.bat` baru di folder utama). Repo sudah public.
+
+## Status per tahap (PLAN.md bagian 9)
+- **Tahap 1 (pipeline inti): selesai dan dipakai pengguna.** Transkripsi, pemilihan klip (Auto/Arahan/Manual), reframe, subtitle, render, export. Lihat bagian "Terbukti" di bawah.
+- **Tahap 2 (UI web FastAPI + React): BELUM dimulai.** Berikutnya.
+- Tahap 3 (editor + timeline waveform), 4 (pengaturan/preset/export lengkap di UI), 5 (installer + tombol update app): belum.
+
+## Terbukti vs belum
+Terbukti di laptop pengguna: `setup.bat`, Whisper di GPU (`cuda int8_float16`, video 13 menit selesai ±81 dtk), `proses-video.bat`/Auto dengan Claude, render klip, `tes-gpu.bat`, `tes-transkripsi.bat`.
+Terbukti hanya di sandbox (video uji + rekaman acuan): render teaser/judul/transisi, tata letak campuran, penempatan teks menghindari wajah, snapping ke pergantian adegan, `bersihkan`, `bundle`. 60 test lulus.
+**Belum teruji dengan data nyata:**
+1. Kualitas pilihan teaser dan judul oleh AI (prompt di `select/hooks.py`). Sandbox tidak punya kunci API.
+2. Gaya baru (teaser montase + judul + layout campuran) belum dijalankan pengguna di video Bu Wiji.
+3. Unduhan YouTube lewat yt-dlp (YouTube diblokir di sandbox; pengguna mengunduh manual). Kemungkinan perlu runtime JS (deno) untuk yt-dlp terbaru; belum diuji.
+4. NVENC (`h264_nvenc`): hasil `check` di laptop pengguna belum pernah dilaporkan.
+
+## Masukan pengguna yang masih relevan
+- Referensi gaya: `dr_tirta.mp4` (Shorts vertikal). Pembuka = montase cepat 1–2,5 dtk (pembicara + reaksi, foto B-roll, kilatan putih, kertas sobek), judul besar kapital putih berstroke merah di tengah (±8,4–11 dtk), lalu percakapan; layar terbelah atas-bawah saat saling sahut; tanpa subtitle kata per kata; kalimat pembuka tidak diulang. Pengguna ingin hasil app seperti ini (penempatan hook, pemilihan hook, transisi).
+- Nilai pengguna untuk klip video Bu Wiji (versi lama): clip01 7, clip02 8,5, clip03 7, clip04 9, clip05 5, clip06 6, clip07 6. Hook lama dianggap "aneh" saat transisi ke konteks penuh; clip04 membawa frame kartu pertanyaan (sudah diperbaiki lewat snapping ke cut).
+- Masalah **belum terselesaikan**: di klip 2 orang, sorotan kadang ke orang yang salah (bukan yang sedang bicara). Menunggu `clipXX.reframe.json` dari klip itu (lewat `kirim-data.bat`). Deteksi pembicara sekarang hanya `jawOpen` MediaPipe; ide cadangan: gerak mulut berbasis selisih piksel, atau korelasi dengan energi audio.
+- Kata brand "AHE" salah dengar (AAH/AH/AHI/AE); sudah ada kamus koreksi di `TranscriptionSettings.replacements`.
+- Subtitle harus tetap ada tapi bisa dimatikan (keputusan 3), warna stroke judul bisa diganti (tanya kode warna AHE), semua opsi export ala CapCut, UI wajib responsif dan mudah (pakai skill desain UI/UX saat tahap 2).
+- Keputusan pengguna: pilih opsi "campuran otomatis" untuk 2 orang; B-roll, kertas sobek, potongan reaksi ditunda ke v2 (sudah di `PLAN.md` bagian 11).
+
+## Menunggu dari pengguna
+1. Hasil `pilih-ulang.bat` pada video Bu Wiji dengan gaya baru: apakah teaser/judul terasa seperti acuan, bagian mana yang masih beda.
+2. Isi ucapan 8 detik pertama `dr_tirta.mp4` (atau transkrip lewat mode Manual `0:00-1:57` + `kirim-data.bat`) untuk menyetel prompt teaser.
+3. `candidates.json`/`kirim-ke-claude.zip` dan menit kesalahan sorotan 2 orang.
+4. Warna brand AHE untuk garis tepi judul.
+
+## Langkah berikutnya yang disarankan
+1. Dengarkan hasil pengguna di atas, setel prompt `hooks.py` dan `GEN_PROMPT` bila teaser kurang kuat.
+2. Perbaiki deteksi pembicara begitu data tersedia.
+3. Mulai **tahap 2**: backend FastAPI (job queue satu per satu, endpoint upload/link, status progres, daftar kandidat, render, putar klip) + frontend React yang sudah di-build disimpan di repo (laptop tidak butuh Node.js). Panggil skill UI/UX dulu. `Project` di `pipeline.py` sudah memisahkan langkah sehingga bisa dipanggil dari API tanpa mengubah logika.
+4. Tahap 5: tombol "Update app" (unduh ZIP/`git pull` dari repo public) dan "Update yt-dlp" (`clipper update-ytdlp` sudah ada).
+
+## Jebakan yang sudah pernah terjadi
+- Lockfile `uv` harus punya wheel Windows untuk semua paket CUDA (`required-environments` di `pyproject.toml`).
+- Jangan beri `faster-whisper` path file (PyAV 19 error); pakai array dari `load_wav_16k`.
+- `settings.json` lama menyimpan semua nilai bawaan lama; sekarang hanya perubahan pengguna yang disimpan, dengan `version`.
+- Path ber-kutip dari "Copy as path" menutup jendela `.bat`; semua `.bat` sekarang membuang kutip.
+- Run pertama `proses-video.bat` pernah macet di transkripsi 26,5% (GPU 0%); **penyebabnya tidak pernah ditemukan** (tes `tes-gpu.bat` dan `tes-transkripsi.bat` terpisah lancar, run berikutnya juga lancar). Dugaan yang belum terbukti: pengguna mengklik di jendela konsol; pengguna diminta tidak mengklik di dalam jendela. Heartbeat "masih memproses" sekarang dicetak jika ada stall.
+- Jika `render` menghasilkan nol klip karena video pendek (Shorts < 40 dtk), sarankan mode Manual.
+
+## Kebersihan sandbox
+Folder `data/`, `tools/`, video, dan `.venv` tidak di-commit. Sandbox cloud bersifat sementara: pasang ulang dengan `cd backend && uv sync --extra dev` dan `apt-get install -y libegl1 libgles2`.
