@@ -75,7 +75,7 @@ def test_ass_uses_face_free_positions_and_hook_becomes_obstacle(tmp_path):
     face = [Obstacle(0, 5, 0.58, 0.80)]
     for tpl in ("karaoke", "pop", "highlight", "minimal", "slide"):
         out = AssEngine().build(WORDS, 3.0, SubtitleStyle(template=tpl), "Hook uji", HookSettings(),
-                                1080, 1920, tmp_path / f"{tpl}.ass", hook_duration=2.0, obstacles=list(face))
+                                1080, 1920, tmp_path / f"{tpl}.ass", title_start=0.0, obstacles=list(face))
         text = out.read_text(encoding="utf-8")
         assert "\\an5" in text
         found = __import__("re").findall(r"\\pos\(540,(\d+)\)|\\move\(540,\d+,540,(\d+),", text)
@@ -89,7 +89,17 @@ def test_ass_uses_face_free_positions_and_hook_becomes_obstacle(tmp_path):
 def test_ass_legacy_layout_without_obstacles_or_with_manual_margin(tmp_path):
     out = AssEngine().build(WORDS, 3.0, SubtitleStyle(), "Hook", HookSettings(), 1080, 1920,
                             tmp_path / "a.ass")
-    assert "\\pos(" not in out.read_text(encoding="utf-8")
+    subs = [l for l in out.read_text(encoding="utf-8").splitlines() if l.startswith("Dialogue: 0")]
+    assert subs and all("\\pos(" not in l for l in subs)  # subtitle tanpa penempatan khusus
     out2 = AssEngine().build(WORDS, 3.0, SubtitleStyle(margin_v=200), "", HookSettings(), 1080, 1920,
                              tmp_path / "b.ass", obstacles=[Obstacle(0, 5, 0.6, 0.8)])
-    assert "\\pos(" not in out2.read_text(encoding="utf-8")  # margin manual dihormati
+    subs2 = [l for l in out2.read_text(encoding="utf-8").splitlines() if l.startswith("Dialogue: 0")]
+    assert subs2 and all("\\pos(" not in l for l in subs2)  # margin manual dihormati
+
+
+def test_title_appears_after_teaser_centered_and_uppercase(tmp_path):
+    out = AssEngine().build(WORDS, 8.0, SubtitleStyle(), "finish 14 besar dengan coach AI", HookSettings(),
+                            1080, 1920, tmp_path / "t.ass", title_start=4.2, obstacles=[])
+    title = next(l for l in out.read_text(encoding="utf-8").splitlines() if l.startswith("Dialogue: 2"))
+    assert title.startswith("Dialogue: 2,0:00:04.20,0:00:06.80,Hook")
+    assert "FINISH 14 BESAR DENGAN COACH AI" in title and "\\pos(540,960)" in title

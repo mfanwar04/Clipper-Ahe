@@ -195,7 +195,7 @@ class Project:
     def render(self, clip: ClipCandidate, settings: Settings, progress: ProgressFn = _noop,
                name: str | None = None) -> Path:
         from .media import snap_to_cuts
-        from .reframe import FrameFaces, analyze_faces, dead_edges, plan_reframe
+        from .reframe import FrameFaces, analyze_faces, dead_edges, plan_layout, plan_reframe
         from .render import Part, output_spec, render_clip
         from .select.sentences import speech_bounds
         from .subtitles import get_engine, words_in_range
@@ -214,80 +214,90 @@ class Project:
 
             apply_replacements(transcript, settings.transcription.replacements)
         all_words = transcript.words if transcript else []
-
-        # potongan: [cold open] + klip utama
-        ranges = []
-        if settings.hook.spoken and clip.has_spoken_hook:
-            ranges.append((clip.hook_start, clip.hook_end, True))
-        ranges.append((clip.start, clip.end, False))
+        aspect = settings.export.aspect
+        # teaser selalu satu orang di layar (seperti montase di video acuan)
+        single = settings.reframe.model_copy(
+            update={"two_person_layout": "switch"} if settings.reframe.two_person_layout == "auto" else {})
 
         progress(0.0, "Menganalisis wajah")
-        parts, debug, trims, obstacles = [], [], {}, []
-        for a, b, is_hook in ranges:
-            # jangan melintasi pergantian adegan (mis. frame kartu pertanyaan di tepi klip)
-            first_w, last_w = speech_bounds(all_words, a, b)
-            a2, b2 = snap_to_cuts(self.source, a, b, first_w, last_w, info.fps)
-            frames = analyze_faces(self.source, a2, b2, info, settings.reframe.analysis_fps)
-            if not is_hook:
-                # pangkas tepi tanpa wajah dan tanpa ucapan (kartu judul/pertanyaan yang memudar masuk)
-                speech = [(w.start - a2, w.end - a2) for w in all_words if a2 <= w.start <= b2]
-                head, tail = dead_edges(frames, speech, b2 - a2)
-                if head or tail:
-                    frames = [FrameFaces(t=f.t - head, faces=f.faces) for f in frames
-                              if head <= f.t <= (b2 - a2) - tail]
-                    a2, b2 = a2 + head, b2 - tail
-                    trims["dead_edges"] = [round(head, 2), round(tail, 2)]
-            if (a2, b2) != (a, b):
-                trims["snapped_" + ("hook" if is_hook else "clip")] = [round(a2 - a, 3), round(b2 - b, 3)]
-            plan = plan_reframe(frames, info, settings.export.aspect, settings.reframe, b2 - a2)
-            log.info("Reframe %s [%.1f-%.1f]: %s", clip.id, a2, b2, plan.note)
-            zoom = settings.hook.punch_in if is_hook else 1.0
-            obstacles += face_obstacles(frames, plan, info, spec.width, spec.height, zoom,
+        parts: list[Part] = []
+        debug, trims, obstacles = [], {}, []
+
+        def add(part: Part, frames, label: str) -> None:
+            nonlocal obstacles
+            zoom_for_faces = 1.0 + part.push if part.push else part.zoom
+            obstacles += face_obstacles(frames, part.plan, info, spec.width, spec.height, zoom_for_faces,
                                         t_offset=sum(pt.duration for pt in parts))
-            parts.append(Part(a2, b2, plan, zoom=zoom))
+            parts.append(part)
             debug.append({
-                "start": a2, "end": b2, "hook": is_hook, "mode": plan.mode, "note": plan.note,
-                **plan.debug,
+                "kind": part.kind, "start": part.start, "end": part.end, "mode": part.plan.mode,
+                "note": part.plan.note, **part.plan.debug,
                 "frames": [{"t": round(f.t, 2), "faces": [
-                    {"x": round(x.cx, 3), "w": round(x.w, 3), "mouth": round(x.mouth, 3)}
+                    {"x": round(x.cx, 3), "y": round(x.cy, 3), "w": round(x.w, 3), "mouth": round(x.mouth, 3)}
                     for x in f.faces]} for f in frames],
             })
+
+        # --- teaser: potongan dari luar klip, montase cepat ---------------------------------
+        if settings.hook.spoken and clip.has_teaser:
+            for k, (a, b) in enumerate(clip.teaser):
+                fw, lw = speech_bounds(all_words, a, b)
+                a2, b2 = snap_to_cuts(self.source, a, b, fw, lw, info.fps)
+                frames = analyze_faces(self.source, a2, b2, info, settings.reframe.analysis_fps)
+                plan = plan_reframe(frames, info, aspect, single, b2 - a2)
+                add(Part(a2, b2, plan, push=max(settings.hook.punch_in - 1.0, 0.0), kind="teaser"),
+                    frames, f"teaser{k}")
+
+        # --- klip utama ------------------------------------------------------------------------
+        a, b = clip.start, clip.end
+        fw, lw = speech_bounds(all_words, a, b)
+        a2, b2 = snap_to_cuts(self.source, a, b, fw, lw, info.fps)
+        frames = analyze_faces(self.source, a2, b2, info, settings.reframe.analysis_fps)
+        speech = [(w.start - a2, w.end - a2) for w in all_words if a2 <= w.start <= b2]
+        head, tail = dead_edges(frames, speech, b2 - a2)
+        if head or tail:
+            frames = [FrameFaces(t=f.t - head, faces=f.faces) for f in frames if head <= f.t <= (b2 - a2) - tail]
+            a2, b2 = a2 + head, b2 - tail
+            trims["dead_edges"] = [round(head, 2), round(tail, 2)]
+        if (a2, b2) != (a, b):
+            trims["snapped_clip"] = [round(a2 - a, 3), round(b2 - b, 3)]
+        title_start = sum(pt.duration for pt in parts)
+        for n, (s0, s1, plan) in enumerate(plan_layout(frames, info, aspect, settings.reframe, b2 - a2)):
+            sub = [FrameFaces(t=f.t - s0, faces=f.faces) for f in frames if s0 <= f.t < s1]
+            add(Part(a2 + s0, a2 + s1, plan, kind="main", contiguous=n > 0), sub, f"main{n}")
         (self.clips_dir / f"{stem}.reframe.json").write_text(json.dumps({
             "clip": clip.id, "layout": settings.reframe.two_person_layout, "parts": debug,
         }), encoding="utf-8")
-        main_plan = parts[-1].plan
-        total = sum(p.duration for p in parts)
+        total = sum(pt.duration for pt in parts)
 
+        # --- subtitle + judul ----------------------------------------------------------------
         ass_path = None
-        hook_len = parts[0].duration if len(parts) > 1 else None
         if settings.subtitle.enabled or (settings.hook.enabled and clip.hook):
             words, breaks, offset = [], [], 0.0
-            for part in parts:
+            for i, part in enumerate(parts):
+                if i and not part.contiguous:
+                    breaks.append(offset)  # frasa subtitle tidak melewati sambungan teaser/klip
                 for w in words_in_range(all_words, part.start, part.end):
                     words.append(w.model_copy(update={"start": w.start + offset, "end": w.end + offset}))
                 offset += part.duration
-                breaks.append(offset)
-            style = settings.subtitle
-            if main_plan.mode == "stack" and style.position == "middle":
-                # layout atas-bawah: posisi awal di garis tengah (lalu disesuaikan agar bebas wajah)
-                style = style.model_copy(update={"position": "center"})
             hook = settings.hook if clip.hook else settings.hook.model_copy(update={"enabled": False})
             ass_path = get_engine("ass").build(
-                words, total, style, clip.hook, hook, spec.width, spec.height,
-                self.clips_dir / f"{stem}.ass", breaks=breaks[:-1], hook_duration=hook_len,
+                words, total, settings.subtitle, clip.hook, hook, spec.width, spec.height,
+                self.clips_dir / f"{stem}.ass", breaks=breaks, title_start=title_start,
                 obstacles=obstacles)
 
         out = self.clips_dir / f"{stem}.mp4"
         render_clip(self.source, info, parts, spec, ass_path, settings.watermark, out,
                     lambda f: progress(0.2 + 0.8 * f, "Merender klip"),
                     transition=settings.hook.transition)
+        modes = sorted({pt.plan.mode for pt in parts if pt.kind == "main"})
         meta = clip.model_dump() | {"file": out.name, "encoder": spec.encoder,
                                     "width": spec.width, "height": spec.height,
                                     "duration": round(total, 2),
-                                    "cold_open": hook_len is not None,
+                                    "teaser_seconds": round(title_start, 2),
                                     "transition": settings.hook.transition,
-                                    "trims": trims,
-                                    "reframe": main_plan.mode, "warnings": spec.warnings}
+                                    "trims": trims, "reframe": "+".join(modes),
+                                    "shots": sum(1 for pt in parts if pt.kind == "main"),
+                                    "warnings": spec.warnings}
         (self.clips_dir / f"{stem}.json").write_text(
             json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
         progress(1.0, "Selesai")

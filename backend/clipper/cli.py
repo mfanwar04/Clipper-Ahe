@@ -292,9 +292,9 @@ def cmd_compare(args: argparse.Namespace) -> None:
     """Render satu klip dengan 3 gaya transisi agar pengguna bisa memilih yang paling disukai."""
     project = _latest_project()
     settings = Settings.load()
-    clips = [c for c in project.load_candidates() if c.has_spoken_hook]
+    clips = [c for c in project.load_candidates() if c.has_teaser]
     if not clips:
-        raise SystemExit("Belum ada klip dengan cold open. Jalankan pilih-ulang.bat dulu.")
+        raise SystemExit("Belum ada klip dengan teaser. Jalankan pilih-ulang.bat dulu.")
     clip = next((c for c in clips if c.id == args.clip), clips[0]) if args.clip else clips[0]
     print(f"Klip: {clip.id}  hook: {clip.hook_text[:70]}")
     for style in ("dip", "flash", "cut"):
@@ -387,14 +387,14 @@ def _print_clips(clips) -> None:
     for c in clips:
         print(f"   [{c.id}] {fmt_time(c.start)}-{fmt_time(c.end)} ({c.duration:.0f}s) "
               f"skor {c.score}: {c.title}")
-        if c.has_spoken_hook:
-            print(f"          HOOK {fmt_time(c.hook_start)}-{fmt_time(c.hook_end)} "
-                  f"({c.hook_end - c.hook_start:.1f}s, juri {c.hook_score:.0f}/10): "
-                  f"\"{c.hook_text[:80]}\"")
-            if c.hook:
-                print(f"          teks layar: {c.hook}")
+        if c.has_teaser:
+            where = ", ".join(f"{fmt_time(a)}" for a, _ in c.teaser)
+            print(f"          TEASER {len(c.teaser)} potongan dari menit {where} "
+                  f"({c.teaser_duration:.1f}s, juri {c.hook_score:.0f}/10): \"{c.hook_text[:90]}\"")
         elif c.hook_note:
             print(f"          {c.hook_note}")
+        if c.hook:
+            print(f"          JUDUL: {c.hook.upper()}")
         if c.reason:
             print(f"          {c.reason}")
 

@@ -280,6 +280,59 @@ def plan_reframe(frames: list[FrameFaces], info: VideoInfo, aspect: str,
                     note="1 orang: mengikuti wajah.")
 
 
+def exchange_windows(times: list[float], speaker: list[int], duration: float,
+                     max_turn: float = 3.5, pad: float = 1.0, min_stack: float = 4.0,
+                     min_single: float = 3.0) -> list[tuple[float, float]]:
+    """Rentang waktu "saling sahut" (giliran bicara pendek) yang cocok ditampilkan atas-bawah."""
+    switches = [times[i] for i in range(1, len(speaker)) if speaker[i] != speaker[i - 1]]
+    raw = [(a - pad, b + pad) for a, b in zip(switches, switches[1:]) if b - a <= max_turn]
+    merged: list[list[float]] = []
+    for a, b in sorted(raw):
+        a, b = max(a, 0.0), min(b, duration)
+        if merged and a - merged[-1][1] < min_single:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    out = [(a, b) for a, b in merged if b - a >= min_stack]
+    # potongan satu orang yang terlalu pendek di awal/akhir ikut digabung
+    out = [((0.0 if a < min_single else a), (duration if duration - b < min_single else b)) for a, b in out]
+    return out
+
+
+def plan_layout(frames: list[FrameFaces], info: VideoInfo, aspect: str, settings: ReframeSettings,
+                duration: float) -> list[tuple[float, float, CropPlan]]:
+    """Daftar shot (awal, akhir, rencana crop) relatif terhadap awal rentang.
+
+    Mode "auto" (2 orang): satu orang di layar saat bicara panjang, atas-bawah saat saling sahut.
+    Mode lain: satu shot untuk seluruh rentang.
+    """
+    if settings.two_person_layout != "auto":
+        return [(0.0, duration, plan_reframe(frames, info, aspect, settings, duration))]
+    single = settings.model_copy(update={"two_person_layout": "switch"})
+    base = plan_reframe(frames, info, aspect, single, duration)
+    if base.mode != "switch" or "speaker" not in base.debug:
+        return [(0.0, duration, base)]
+    windows = exchange_windows([f.t for f in frames], base.debug["speaker"], duration)
+    if not windows:
+        return [(0.0, duration, base)]
+    stack = settings.model_copy(update={"two_person_layout": "stack"})
+    bounds: list[tuple[float, float, bool]] = []
+    t = 0.0
+    for a, b in windows:
+        if a > t:
+            bounds.append((t, a, False))
+        bounds.append((a, b, True))
+        t = b
+    if t < duration:
+        bounds.append((t, duration, False))
+    shots = []
+    for a, b, is_stack in bounds:
+        sub = [FrameFaces(t=f.t - a, faces=f.faces) for f in frames if a <= f.t < b]
+        plan = plan_reframe(sub, info, aspect, stack if is_stack else single, b - a)
+        shots.append((a, b, plan))
+    return shots
+
+
 def _cluster_tracks(frames: list[FrameFaces]) -> list[float] | None:
     """Kelompokkan wajah menjadi 2 orang berdasarkan posisi x (k-means 1 dimensi)."""
     xs = np.array([f.cx for fr in frames for f in fr.faces])

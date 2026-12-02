@@ -33,12 +33,13 @@ File `.bat` lain:
 | `tes-gpu.bat` | Tes kecepatan transkripsi di GPU/CPU. |
 | `tes-transkripsi.bat` | Transkripsi dengan tampilan detail (untuk mencari masalah). |
 
-Setiap klip bisa diawali **hook "cold open"**: kalimat paling kuat dari dalam klip diputar dulu
-(2–8 detik), lalu klip diputar dari awal ceritanya. Hook dipilih tiga tahap: AI menyusun kandidat,
-kode menolak yang cacat (diawali kata sambung, rujukan tak jelas, terlalu dekat awal klip, terpotong),
-lalu "juri dingin" (panggilan AI terpisah yang hanya melihat teks hook tanpa konteks) menilai 1–10.
-Skor di bawah 7 berarti klip tampil tanpa cold open. Potongan dibuat di batas kata, dan tidak
-melintasi pergantian adegan (mis. frame kartu pertanyaan).
+Gaya pembuka meniru video acuan (`dr_tirta.mp4`):
+**teaser** (montase 1–3 potongan ucapan pendek dari bagian lain video, potong cepat dengan zoom pelan)
+→ kilatan putih → **JUDUL besar** di tengah (kapital putih, garis tepi merah) → klip dari awal.
+Tidak ada kalimat yang terdengar dua kali. Teaser dipilih tiga tahap (penyusun AI, validator, dan
+"juri dingin" tanpa konteks; skor < 7 berarti judul saja). Untuk 2 orang, tata letak otomatis:
+satu orang di layar saat bicara panjang, atas-bawah saat saling sahut. Subtitle dan judul selalu
+ditempatkan di area yang tidak menutupi wajah.
 
 Semua data (proyek, klip, pengaturan, API key) disimpan di folder `data\`, hanya di laptopmu.
 

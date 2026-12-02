@@ -107,6 +107,11 @@ menjadi klip pendek vertikal 30–90 detik untuk TikTok, Reels, dan Shorts.
 
 ## 11. Backlog v2
 
+Dari analisis video acuan `dr_tirta.mp4` (belum dibuat di v1):
+- Transisi "kertas sobek" dan tekstur kertas pada shot pembuka (butuh aset efek).
+- Foto/B-roll yang muncul di atas shot sesuai topik ucapan (butuh pustaka gambar).
+- Potongan reaksi lawan bicara (cutaway saat tertawa/kaget) untuk rekaman lebar dua orang.
+
 - Subtitle motion graphic penuh (Remotion). Catatan: butuh Node.js + Chromium, render lebih lambat,
   dan cek lisensi (gratis hanya untuk perusahaan kecil; cek ketentuan terbaru di situs Remotion).
 - Musik latar.

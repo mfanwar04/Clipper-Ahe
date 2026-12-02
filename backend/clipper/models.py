@@ -47,17 +47,21 @@ class ClipCandidate(BaseModel):
     caption: str = ""
     hashtags: list[str] = Field(default_factory=list)
     source: str = "auto"  # auto | manual | guided
-    # potongan "cold open": diputar di awal sebelum klip dimulai (waktu di video sumber)
-    hook_start: float | None = None
-    hook_end: float | None = None
-    hook_text: str = ""    # kalimat yang diucapkan di cold open
+    # TEASER: potongan [awal, akhir] dari luar klip, diputar berurutan sebelum klip (waktu video sumber).
+    # `hook` = JUDUL besar yang tampil setelah teaser.
+    teaser: list[list[float]] = Field(default_factory=list)
+    hook_text: str = ""    # isi ucapan teaser
     hook_type: str = ""    # claim | open_loop | emotion | pain_point | contrarian | number
     hook_score: float = 0  # skor "juri dingin" 1-10
-    hook_note: str = ""    # catatan juri / alasan tanpa hook
+    hook_note: str = ""    # catatan juri / alasan tanpa teaser
 
     @property
-    def has_spoken_hook(self) -> bool:
-        return self.hook_start is not None and self.hook_end is not None and self.hook_end > self.hook_start
+    def has_teaser(self) -> bool:
+        return any(b > a for a, b in self.teaser)
+
+    @property
+    def teaser_duration(self) -> float:
+        return sum(max(b - a, 0.0) for a, b in self.teaser)
 
     @property
     def duration(self) -> float:

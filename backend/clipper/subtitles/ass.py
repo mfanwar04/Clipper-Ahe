@@ -73,15 +73,18 @@ class AssEngine:
 
     def build(self, words: list[Word], duration: float, style: SubtitleStyle, hook_text: str,
               hook: HookSettings, out_w: int, out_h: int, out_path: Path,
-              breaks: list[float] | tuple = (), hook_duration: float | None = None,
+              breaks: list[float] | tuple = (), title_start: float = 0.0,
               obstacles: list[Obstacle] | None = None) -> Path:
-        """obstacles: area wajah di layar. Jika diberikan, teks ditempatkan di pita yang bebas wajah."""
+        """Judul (hook_text) tampil mulai `title_start` selama hook.duration detik.
+
+        obstacles: area wajah di layar. Jika diberikan, teks ditempatkan di pita yang bebas wajah.
+        """
         scale = out_w / 1080  # ukuran relatif terhadap lebar (sama untuk 9:16, 1:1, 4:5)
         obstacles = list(obstacles) if obstacles is not None else None
         lines = [self._header(style, hook, out_w, out_h, scale)]
-        if hook.enabled and hook_text.strip():
-            lines.append(self._hook_event(hook_text, hook_duration or hook.duration, hook, out_w, out_h,
-                                          obstacles))
+        if hook.enabled and hook_text.strip() and title_start < duration:
+            lines.append(self._title_event(hook_text, title_start, min(hook.duration, duration - title_start),
+                                           hook, out_w, out_h, scale, obstacles))
         if style.enabled and words:
             lines.extend(self._events(words, duration, style, out_w, out_h, scale, breaks, obstacles))
         out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -109,6 +112,8 @@ class AssEngine:
         outline = ass_color(style.outline_color)
         shadow_col = ass_color("#000000", 0x80)
         hook_size = int(hook.font_size * scale)
+        # judul dibungkus sempit (±60% lebar) menjadi 2-4 baris, seperti video acuan
+        title_lr = int(out_w * 0.2)
         fields = ("Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
                   "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
                   "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding")
@@ -116,9 +121,9 @@ class AssEngine:
                f"100,100,0,0,1,{style.outline_width * scale:.1f},{style.shadow * scale:.1f},{align},"
                f"{margin_lr},{margin_lr},{margin_v},1")
         hook_style = (f"Style: Hook,{style.font},{hook_size},{ass_color(hook.color)},"
-                      f"{ass_color(hook.color)},{ass_color(hook.box_color)},{ass_color(hook.box_color)},"
-                      f"-1,0,0,0,100,100,0,0,3,{18 * scale:.1f},0,8,{margin_lr},{margin_lr},"
-                      f"{int(out_h * 0.12)},1")
+                      f"{ass_color(hook.color)},{ass_color(hook.outline_color)},{ass_color('#000000', 0x90)},"
+                      f"-1,0,0,0,100,100,0,0,1,{8 * scale:.1f},{2 * scale:.1f},5,{title_lr},{title_lr},"
+                      f"0,1")
         return "\n".join([
             "[Script Info]",
             "ScriptType: v4.00+",
@@ -139,18 +144,21 @@ class AssEngine:
 
     # -- events ---------------------------------------------------------------
 
-    def _hook_event(self, text: str, duration: float, hook: HookSettings | None = None, out_w: int = 1080,
-                    out_h: int = 1920, obstacles: list[Obstacle] | None = None) -> str:
-        text = escape(text.strip())
-        pos = ""
-        if obstacles is not None and hook is not None:
-            half = 0.065  # kotak teks hook bisa 2 baris
-            c = choose_band(obstacles, 0.0, duration, preferred=0.15, half=half, lo=0.06, hi=0.62)
-            # subtitle harus menghindari kotak hook selama hook tampil
-            obstacles.append(Obstacle(0.0, duration, c - half, c + half))
-            pos = f"\\an5\\pos({out_w // 2},{int(c * out_h)})"
-        return (f"Dialogue: 2,{ass_time(0)},{ass_time(duration)},Hook,,0,0,0,,"
-                f"{{{pos}\\fad(150,250)}}{text}")
+    def _title_event(self, text: str, start: float, duration: float, hook: HookSettings, out_w: int,
+                     out_h: int, scale: float, obstacles: list[Obstacle] | None) -> str:
+        """JUDUL besar di tengah (gaya video acuan): kapital putih, garis tepi tebal, muncul dengan pop."""
+        if duration <= 0.05:
+            return ""
+        text = escape(text.strip()).upper()
+        c = 0.5
+        if obstacles is not None:
+            half = 0.10  # judul 2-4 baris
+            c = choose_band(obstacles, start, start + duration, preferred=0.5, half=half, lo=0.22, hi=0.74)
+            obstacles.append(Obstacle(start, start + duration, c - half, c + half))  # subtitle menghindar
+        pos = f"\\an5\\pos({out_w // 2},{int(c * out_h)})"
+        pop = "\\fscx70\\fscy70\\t(0,120,\\fscx108\\fscy108)\\t(120,200,\\fscx100\\fscy100)"
+        return (f"Dialogue: 2,{ass_time(start)},{ass_time(start + duration)},Hook,,0,0,0,,"
+                f"{{{pos}{pop}\\fad(0,180)}}{text}")
 
     # pusat vertikal (0..1) tiap pilihan posisi, dipakai sebagai posisi awal penempatan bebas-wajah
     _PREFERRED = {"bottom": 0.80, "middle": 0.665, "center": 0.50, "top": 0.175}

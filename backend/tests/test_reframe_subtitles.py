@@ -86,7 +86,7 @@ def test_ass_engine_writes_all_templates(tmp_path):
                                 1080, 1920, tmp_path / f"{tpl}.ass")
         text = out.read_text(encoding="utf-8")
         assert "PlayResY: 1920" in text
-        assert "Hook (aneh)" in text  # kurung kurawal di-escape
+        assert "HOOK (ANEH)" in text  # kurung kurawal di-escape, judul huruf besar
         assert text.count("Dialogue:") >= 3
         assert "KATA0" in text  # uppercase aktif
 
@@ -127,3 +127,53 @@ def test_dead_edges_trims_tail_and_ignores_short_gaps():
     assert head == 0.0 and 2.0 < tail <= 2.5
     # jeda tanpa wajah hanya 0.4 dtk -> tidak dipangkas
     assert dead_edges(_frames([0] * 2 + [1] * 48), [], 10.0) == (0.0, 0.0)
+
+
+def test_exchange_windows_finds_rapid_turns_only():
+    from clipper.reframe import exchange_windows
+
+    times = [i * 0.2 for i in range(150)]  # 30 dtk
+    # 0-12 dtk orang 0 monolog, 12-22 dtk saling sahut tiap 2 dtk, 22-30 orang 1 monolog
+    speaker = []
+    for t in times:
+        if t < 12:
+            speaker.append(0)
+        elif t < 22:
+            speaker.append(int((t - 12) // 2) % 2)
+        else:
+            speaker.append(1)
+    wins = exchange_windows(times, speaker, 30.0)
+    assert len(wins) == 1
+    a, b = wins[0]
+    assert 9 <= a <= 13 and 20 <= b <= 24
+
+
+def test_plan_layout_mixes_single_and_stack():
+    from clipper.reframe import plan_layout
+
+    frames = []
+    for i in range(150):
+        t = i * 0.2
+        if t < 12:
+            m = (0.4 if i % 2 else 0.0, 0.0)
+        elif t < 22:
+            who = int((t - 12) // 2) % 2
+            m = ((0.4 if i % 2 else 0.0), 0.0) if who == 0 else (0.0, (0.4 if i % 2 else 0.0))
+        else:
+            m = (0.0, 0.4 if i % 2 else 0.0)
+        frames.append(FrameFaces(t=t, faces=[Face(0.25, 0.4, 0.1, 0.18, m[0]), Face(0.75, 0.4, 0.1, 0.18, m[1])]))
+    shots = plan_layout(frames, INFO, "9:16", ReframeSettings(), 30.0)
+    modes = [p.mode for _, _, p in shots]
+    assert "stack" in modes and "switch" in modes
+    assert shots[0][0] == 0.0 and abs(shots[-1][1] - 30.0) < 1e-6
+    assert all(abs(b1 - a2) < 1e-6 for (_, b1, _), (a2, _, _) in zip(shots, shots[1:]))
+
+
+def test_plan_layout_single_shot_for_fixed_modes():
+    from clipper.reframe import plan_layout
+
+    frames = [FrameFaces(t=i * 0.2, faces=[Face(0.25, 0.4, 0.1, 0.18, 0.1), Face(0.75, 0.4, 0.1, 0.18, 0.1)])
+              for i in range(50)]
+    for layout, mode in (("switch", "switch"), ("stack", "stack")):
+        shots = plan_layout(frames, INFO, "9:16", ReframeSettings(two_person_layout=layout), 10.0)
+        assert len(shots) == 1 and shots[0][2].mode == mode

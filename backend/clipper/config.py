@@ -70,8 +70,10 @@ class SelectionSettings(BaseModel):
 
 
 class ReframeSettings(BaseModel):
-    # layout untuk video berisi 2 orang
-    two_person_layout: Literal["switch", "stack"] = "switch"
+    # layout untuk video berisi 2 orang:
+    #   auto   = satu orang di layar saat bicara panjang, atas-bawah saat saling sahut (seperti video acuan)
+    #   switch = selalu satu orang (gantian), stack = selalu atas-bawah
+    two_person_layout: Literal["auto", "switch", "stack"] = "auto"
     # jeda minimal sebelum kamera boleh pindah pembicara (detik)
     min_shot_seconds: float = 1.5
     # sampel analisis wajah per detik
@@ -98,22 +100,22 @@ class SubtitleStyle(BaseModel):
 
 
 class HookSettings(BaseModel):
-    # cold open: putar kalimat paling kuat dulu, lalu klip dari awal
+    # TEASER: montase 1-3 potongan pendek dari LUAR rentang klip, diputar sebelum klip.
+    # Tidak ada kalimat yang terdengar dua kali (pelajaran dari video acuan).
     spoken: bool = True
-    # hanya pakai hook jika skor "juri dingin" (1-10) minimal segini; kalau tidak, tanpa cold open
+    # teaser hanya dipakai jika skor "juri dingin" (1-10) minimal segini
     min_score: int = 7
-    # hook harus berada minimal sekian detik setelah awal klip (agar tidak terdengar dua kali berdekatan)
-    min_distance: float = 10.0
-    # perbesar gambar saat hook diputar supaya sambungan terlihat disengaja (1.0 = mati)
+    max_pieces: int = 3
+    # zoom pelan (push-in) selama teaser: 1.12 = membesar sampai 112% (1.0 = mati)
     punch_in: float = 1.12
-    # dip = memudar lewat putih, flash = kilatan putih, cut = potong langsung
-    transition: Literal["dip", "flash", "cut"] = "dip"
-    # teks hook besar di layar (selama hook diputar, atau `duration` detik jika tanpa cold open)
+    # perpindahan dari teaser ke klip: flash = kilatan putih, dip = memudar lewat putih, cut = langsung
+    transition: Literal["dip", "flash", "cut"] = "flash"
+    # JUDUL besar di tengah layar, muncul tepat setelah teaser (atau di awal jika tanpa teaser)
     enabled: bool = True
-    duration: float = 2.5
-    font_size: int = 84
+    duration: float = 2.6
+    font_size: int = 80
     color: str = "#FFFFFF"
-    box_color: str = "#E1306C"
+    outline_color: str = "#E53935"
 
 
 class WatermarkSettings(BaseModel):
