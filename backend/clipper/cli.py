@@ -246,6 +246,41 @@ def _latest_project():
     return Project.open(found[-1].parent.name)
 
 
+def _clip_files(project_dir) -> list:
+    return sorted((project_dir / "clips").glob("*.reframe.json"))
+
+
+def _pick_project(name: str | None = None):
+    """Pilih proyek: --project (nama/sebagian nama) atau menu bernomor. Enter = proyek terbaru yang punya klip."""
+    from .config import default_data_dir
+    from .pipeline import Project
+
+    root = default_data_dir() / "projects"
+    dirs = sorted(p.parent for p in root.glob("*/project.json"))
+    if not dirs:
+        raise SystemExit("Belum ada proyek. Jalankan proses-video.bat dulu.")
+    if name:
+        hits = [d for d in dirs if d.name == name] or [d for d in dirs if name.lower() in d.name.lower()]
+        if len(hits) != 1:
+            raise SystemExit(f"Nama proyek '{name}' " + ("tidak ditemukan." if not hits else
+                             "cocok dengan lebih dari satu proyek:\n  " + "\n  ".join(d.name for d in hits)))
+        return Project.open(hits[0].name)
+    with_clips = [d for d in dirs if _clip_files(d)]
+    default = with_clips[-1] if with_clips else dirs[-1]
+    if len(dirs) == 1 or not sys.stdin.isatty():
+        return Project.open(default.name)
+    print("Pilih proyek:")
+    for i, d in enumerate(dirs, 1):
+        two = sum("ya" in _layout_summary(f).rsplit("2 orang:", 1)[-1] for f in _clip_files(d))
+        print(f"  {i}. {d.name}  ({len(_clip_files(d))} klip, {two} klip 2 orang)")
+    ans = input(f"Nomor proyek (Enter = {dirs.index(default) + 1}): ").strip().strip('"')
+    if not ans:
+        return Project.open(default.name)
+    if not ans.isdigit() or not 1 <= int(ans) <= len(dirs):
+        raise SystemExit(f"Pilihan tidak valid: {ans}")
+    return Project.open(dirs[int(ans) - 1].name)
+
+
 def _no_clips_help(project, settings) -> None:
     sel = settings.selection
     dur = project.info.duration
@@ -345,11 +380,11 @@ def _layout_summary(path) -> str:
     return f"{len(mains)} bagian utama, mode {', '.join(modes) or '-'}, 2 orang: {'ya' if two else 'tidak'}"
 
 
-def cmd_label_speaker(_: argparse.Namespace) -> None:
+def cmd_label_speaker(args: argparse.Namespace) -> None:
     """Buat halaman web untuk melabeli siapa yang bicara (kiri/kanan), lalu buka di browser."""
     from .speakercheck import write_label_page
 
-    project = _latest_project()
+    project = _pick_project(args.project)
     page = write_label_page(project.clips_dir, project.source)
     if page is None:
         lines = [f"Proyek yang dicek: {project.path.name}"]
@@ -379,7 +414,7 @@ def cmd_check_speaker(args: argparse.Namespace) -> None:
         files = [Path(f) for f in args.reframe]
         labels_path = Path(args.labels)
     else:
-        project = _latest_project()
+        project = _pick_project(args.project)
         files = sorted(project.clips_dir.glob("*.reframe.json"))
         labels_path = Path(args.labels) if args.labels else project.path / "labels.txt"
     if not labels_path.exists():
@@ -517,9 +552,11 @@ def main(argv: list[str] | None = None) -> None:
     cl.add_argument("--yes", action="store_true", help="lewati konfirmasi")
     cl.set_defaults(func=cmd_clean)
 
-    sub.add_parser("label-speaker", help="halaman web untuk melabeli siapa yang bicara").set_defaults(
-        func=cmd_label_speaker)
+    ls = sub.add_parser("label-speaker", help="halaman web untuk melabeli siapa yang bicara")
+    ls.add_argument("--project", help="nama proyek (atau sebagian namanya); tanpa ini muncul menu pilihan")
+    ls.set_defaults(func=cmd_label_speaker)
     cs = sub.add_parser("check-speaker", help="hitung akurasi deteksi pembicara dari label manual")
+    cs.add_argument("--project", help="nama proyek (atau sebagian namanya); tanpa ini muncul menu pilihan")
     cs.add_argument("--labels", help="file label (default: labels.txt di folder proyek terakhir)")
     cs.add_argument("--reframe", nargs="*", help="file *.reframe.json (default: proyek terakhir)")
     cs.set_defaults(func=cmd_check_speaker)
