@@ -3,6 +3,11 @@
 Terakhir diperbarui: 2026-12-02. Cabang kerja: `claude/magical-fermat-wsq4xo` (belum di-merge ke `main`, belum ada PR; jangan buat PR kecuali pengguna meminta).
 Baca juga: `CLAUDE.md` (cara kerja dan arsitektur), `PLAN.md` (keputusan produk yang sudah disepakati), `README.md` (cara pakai untuk pengguna).
 
+## Cara memulai sesi baru
+Kalimat pembuka yang disarankan untuk pengguna: *"Lanjutkan di cabang claude/magical-fermat-wsq4xo. Baca HANDOFF.md dan CLAUDE.md dulu."*
+Jika sesi baru dimulai dari `main`, ia hanya akan melihat commit awal: pindah dulu dengan `git fetch origin claude/magical-fermat-wsq4xo && git checkout claude/magical-fermat-wsq4xo`.
+Pengguna sempat bertanya soal pull request ke `main`: sudah dijelaskan fungsinya, tetapi **belum diminta dibuat**. Buat hanya jika diminta, lalu pengguna sendiri yang menekan Merge.
+
 ## Konteks singkat
 App lokal Windows untuk membuat klip vertikal dari video panjang. Pengguna adalah CMO AHE (bimbel), **bukan programmer**, bekerja lewat file `.bat` dan screenshot. Laptop: Windows 11, GTX 1650 4 GB, RAM 16 GB, folder aplikasi `D:\Clipper-Ahe-claude-magical-fermat-wsq4xo`. Cara pengguna memperbarui kode: unduh ZIP cabang
 `https://github.com/mfanwar04/clipper-ahe/archive/refs/heads/claude/magical-fermat-wsq4xo.zip`
