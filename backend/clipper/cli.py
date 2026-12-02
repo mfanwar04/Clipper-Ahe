@@ -222,6 +222,36 @@ def _latest_project():
     return Project.open(found[-1].parent.name)
 
 
+def cmd_clean(args: argparse.Namespace) -> None:
+    from .cleanup import clean, human, usage
+    from .config import default_data_dir
+
+    data = default_data_dir()
+    rows = usage(data)
+    if not rows:
+        print("Belum ada proyek. Tidak ada yang perlu dibersihkan.")
+        return
+    print(f"{'Proyek':52} {'Klip':>9} {'Video sumber':>13} {'Lainnya':>9}")
+    for r in rows:
+        print(f"{r.name[:52]:52} {human(r.clips):>9} {human(r.source):>13} {human(r.other):>9}")
+    print(f"\nTotal: {human(sum(r.total for r in rows))}   (model Whisper, pengaturan, dan API key tidak disentuh)\n")
+    mode = args.mode
+    if not mode:
+        print("Pilih yang dihapus:")
+        print("  1. Hasil klip saja, semua proyek (video sumber & transkrip dipertahankan, render-ulang tetap bisa)")
+        print("  2. Semua proyek lama, sisakan proyek terakhir")
+        print("  3. SEMUA proyek, termasuk video sumber")
+        print("  0. Batal")
+        mode = {"1": "clips", "2": "old", "3": "all"}.get(input("Ketik nomor: ").strip())
+        if not mode:
+            print("Dibatalkan, tidak ada yang dihapus.")
+            return
+    if not args.yes and input(f"Yakin hapus ({mode})? Ketik YA lalu Enter: ").strip() != "YA":
+        print("Dibatalkan, tidak ada yang dihapus.")
+        return
+    print(f"Selesai. Ruang dibebaskan: {human(clean(data, mode))}")
+
+
 def cmd_compare(args: argparse.Namespace) -> None:
     """Render satu klip dengan 3 gaya transisi agar pengguna bisa memilih yang paling disukai."""
     project = _latest_project()
@@ -378,6 +408,11 @@ def main(argv: list[str] | None = None) -> None:
     cmp_ = sub.add_parser("compare-transitions", help="render 1 klip dengan 3 gaya transisi")
     cmp_.add_argument("--clip", help="id klip, default: klip pertama yang punya cold open")
     cmp_.set_defaults(func=cmd_compare)
+
+    cl = sub.add_parser("clean", help="hapus hasil generate untuk menghemat ruang")
+    cl.add_argument("--mode", choices=["clips", "old", "all"])
+    cl.add_argument("--yes", action="store_true", help="lewati konfirmasi")
+    cl.set_defaults(func=cmd_clean)
 
     sub.add_parser("bundle", help="kumpulkan data diagnosis untuk Claude").set_defaults(func=cmd_bundle)
 
