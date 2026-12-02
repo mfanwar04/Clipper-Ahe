@@ -209,9 +209,20 @@ class Project:
         frames = analyze_faces(self.source, clip.start, clip.end, info, settings.reframe.analysis_fps)
         plan = plan_reframe(frames, info, settings.export.aspect, settings.reframe, duration)
         log.info("Reframe %s: %s", clip.id, plan.note)
+        (self.clips_dir / f"{clip.id}.reframe.json").write_text(json.dumps({
+            "clip": clip.id, "start": clip.start, "end": clip.end, "mode": plan.mode,
+            "layout": settings.reframe.two_person_layout, "note": plan.note, **plan.debug,
+            "frames": [{"t": round(f.t, 2), "faces": [
+                {"x": round(x.cx, 3), "w": round(x.w, 3), "mouth": round(x.mouth, 3)}
+                for x in f.faces]} for f in frames],
+        }), encoding="utf-8")
 
         ass_path = None
         transcript = self.load_transcript()
+        if transcript:  # koreksi kata berlaku juga untuk transkrip lama
+            from .transcribe import apply_replacements
+
+            apply_replacements(transcript, settings.transcription.replacements)
         if settings.subtitle.enabled or (settings.hook.enabled and clip.hook):
             words = words_in_range(transcript.words, clip.start, clip.end) if transcript else []
             style = settings.subtitle

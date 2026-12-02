@@ -6,6 +6,7 @@ tetap dilakukan sepenuhnya oleh FFmpeg (cepat, bisa NVENC).
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -16,6 +17,10 @@ from .config import ReframeSettings
 from .media import VideoInfo, ffmpeg_bin
 
 log = logging.getLogger(__name__)
+
+# bungkam peringatan internal MediaPipe/TensorFlow Lite di layar
+os.environ.setdefault("GLOG_minloglevel", "2")
+os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
 
 MODELS_DIR = Path(__file__).resolve().parent / "assets" / "models"
 ANALYSIS_WIDTH = 960
@@ -171,6 +176,8 @@ class CropPlan:
     # untuk mode stack: dua crop statis (x, y, w, h)
     panels: list[tuple[int, int, int, int]] = field(default_factory=list)
     note: str = ""
+    # data untuk diagnosis (disimpan ke berkas .reframe.json)
+    debug: dict = field(default_factory=dict)
 
 
 def _even(v: float) -> int:
@@ -204,9 +211,10 @@ def plan_reframe(frames: list[FrameFaces], info: VideoInfo, aspect: str,
     if tracks is not None:
         if settings.two_person_layout == "stack":
             return _plan_stack(tracks, info, aspect)
-        segs = _plan_switch(frames, tracks, info, crop_w, duration, settings.min_shot_seconds)
+        segs, speaker = _plan_switch(frames, tracks, info, crop_w, duration, settings.min_shot_seconds)
         return CropPlan(mode="switch", crop_w=crop_w, crop_h=crop_h, segments=segs,
-                        note="2 orang: gantian pembicara.")
+                        note="2 orang: gantian pembicara.",
+                        debug={"tracks": tracks, "speaker": [int(k) for k in speaker]})
 
     segs = _plan_track(frames, info, crop_w, duration)
     return CropPlan(mode="track", crop_w=crop_w, crop_h=crop_h, segments=segs,
@@ -281,7 +289,7 @@ def _smooth_segments(times: list[float], targets: list[float], W: int, crop_w: i
 
 
 def _plan_switch(frames: list[FrameFaces], tracks: list[float], info: VideoInfo, crop_w: int,
-                 duration: float, min_shot: float) -> list[Segment]:
+                 duration: float, min_shot: float) -> tuple[list[Segment], list[int]]:
     W = info.width
     n = len(frames)
     mouth = np.zeros((n, 2))
@@ -316,7 +324,7 @@ def _plan_switch(frames: list[FrameFaces], tracks: list[float], info: VideoInfo,
             t_end = duration if i == n else times[i]
             segs += _smooth_segments(times[i0:i], list(pos[i0:i, k]), W, crop_w, t_start, t_end)
             i0 = i
-    return segs
+    return segs, speaker
 
 
 def pick_speakers(mouth: np.ndarray, seen: np.ndarray, times: list[float],

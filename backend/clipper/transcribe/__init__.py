@@ -1,6 +1,7 @@
 """Transkripsi audio menjadi teks dengan timestamp per kata."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Callable
 
@@ -11,8 +12,31 @@ from ..models import Transcript
 ProgressFn = Callable[[float, str], None]
 
 
+def apply_replacements(transcript: Transcript, replacements: dict[str, str]) -> Transcript:
+    """Ganti kata yang sering salah dengar (mis. nama brand). Cocok persis per kata utuh."""
+    if not replacements:
+        return transcript
+    pattern = re.compile(
+        r"(?<!\w)(" + "|".join(re.escape(k) for k in sorted(replacements, key=len, reverse=True)) + r")(?!\w)")
+
+    def fix(text: str) -> str:
+        return pattern.sub(lambda m: replacements[m.group(1)], text)
+
+    for seg in transcript.segments:
+        seg.text = fix(seg.text)
+        for w in seg.words:
+            w.text = fix(w.text)
+    return transcript
+
+
 def transcribe(video: Path, work_dir: Path, settings: Settings,
                progress: ProgressFn | None = None) -> Transcript:
+    return apply_replacements(_transcribe(video, work_dir, settings, progress),
+                              settings.transcription.replacements)
+
+
+def _transcribe(video: Path, work_dir: Path, settings: Settings,
+                progress: ProgressFn | None = None) -> Transcript:
     cfg = settings.transcription
     language = cfg.language or None
     if cfg.engine == "local":

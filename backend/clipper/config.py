@@ -28,6 +28,11 @@ class TranscriptionSettings(BaseModel):
     groq_model: str = "whisper-large-v3-turbo"
     # kosong = deteksi otomatis (id/en)
     language: str = ""
+    # koreksi kata hasil transkripsi (cocok persis, huruf besar/kecil dibedakan).
+    # Untuk nama brand yang sering salah dengar.
+    replacements: dict[str, str] = Field(default_factory=lambda: {
+        "AAH": "AHE", "AH": "AHE", "AHI": "AHE", "AE": "AHE", "Ahe": "AHE", "Ahi": "AHE",
+    })
 
 
 class LLMSettings(BaseModel):
@@ -80,11 +85,11 @@ class SubtitleStyle(BaseModel):
     template: Literal["karaoke", "pop", "highlight", "minimal", "slide"] = "pop"
     font: str = "Poppins"
     bold: bool = True
-    font_size: int = 72  # pada lebar output 1080
+    font_size: int = 96  # pada lebar output 1080
     primary_color: str = "#FFFFFF"
     highlight_color: str = "#FFD400"
     outline_color: str = "#000000"
-    outline_width: float = 5.0
+    outline_width: float = 6.0
     shadow: float = 0.0
     position: Literal["bottom", "middle", "center", "top"] = "middle"
     margin_v: int = 0  # 0 = otomatis
@@ -93,7 +98,7 @@ class SubtitleStyle(BaseModel):
 
 
 class HookSettings(BaseModel):
-    enabled: bool = False
+    enabled: bool = True
     duration: float = 2.5
     font_size: int = 84
     color: str = "#FFFFFF"
@@ -120,7 +125,11 @@ class ExportSettings(BaseModel):
     encoder: Literal["auto", "gpu", "cpu"] = "auto"
 
 
+SETTINGS_VERSION = 2
+
+
 class Settings(BaseModel):
+    version: int = SETTINGS_VERSION
     transcription: TranscriptionSettings = Field(default_factory=TranscriptionSettings)
     llm: LLMSettings = Field(default_factory=LLMSettings)
     api_keys: ApiKeys = Field(default_factory=ApiKeys)
@@ -134,15 +143,22 @@ class Settings(BaseModel):
     @classmethod
     def load(cls, data_dir: Path | None = None) -> "Settings":
         path = (data_dir or default_data_dir()) / "settings.json"
-        if path.exists():
-            return cls.model_validate_json(path.read_text(encoding="utf-8"))
-        return cls()
+        if not path.exists():
+            return cls()
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if raw.get("version") != SETTINGS_VERSION:
+            # berkas lama menyimpan SEMUA nilai bawaan lama; hanya API key dan pilihan AI yang dipertahankan
+            raw = {k: raw[k] for k in ("api_keys", "llm") if k in raw}
+        return cls.model_validate(raw)
 
     def save(self, data_dir: Path | None = None) -> Path:
         d = data_dir or default_data_dir()
         d.mkdir(parents=True, exist_ok=True)
         path = d / "settings.json"
-        path.write_text(json.dumps(self.model_dump(), indent=2, ensure_ascii=False), encoding="utf-8")
+        # hanya nilai yang diubah pengguna yang disimpan, agar perbaikan default ikut berlaku
+        data = self.model_dump(exclude_defaults=True)
+        data["version"] = SETTINGS_VERSION
+        path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
         return path
 
     def api_key(self, name: str) -> str:

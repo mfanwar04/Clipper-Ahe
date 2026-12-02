@@ -215,8 +215,17 @@ def cmd_run(args: argparse.Namespace) -> None:
 def cmd_render(args: argparse.Namespace) -> None:
     from .pipeline import Project
 
+    from .config import default_data_dir
+
     settings = Settings.load()
-    project = Project.open(args.project)
+    if args.project:
+        project = Project.open(args.project)
+    else:  # default: proyek terakhir
+        found = sorted((default_data_dir() / "projects").glob("*/project.json"))
+        if not found:
+            raise SystemExit("Belum ada proyek. Jalankan proses-video.bat dulu.")
+        project = Project.open(found[-1].parent.name)
+    print("Proyek:", project.info.id)
     clips = project.load_candidates()
     if args.clips:
         wanted = set(args.clips.split(","))
@@ -224,6 +233,11 @@ def cmd_render(args: argparse.Namespace) -> None:
     for clip in clips:
         out = project.render(clip, settings, _progress)
         print(f"   {clip.id} -> {out}")
+    print(f"\nSelesai. Klip tersimpan di: {project.clips_dir}")
+    if sys.platform == "win32":
+        import os
+
+        os.startfile(project.clips_dir)
 
 
 def _print_clips(clips) -> None:
@@ -280,7 +294,7 @@ def main(argv: list[str] | None = None) -> None:
     run.set_defaults(func=cmd_run)
 
     render = sub.add_parser("render", help="render ulang klip dari proyek yang ada")
-    render.add_argument("project")
+    render.add_argument("project", nargs="?", help="default: proyek terakhir")
     render.add_argument("--clips", help="daftar id dipisah koma, mis. clip01,clip03")
     render.set_defaults(func=cmd_render)
 
