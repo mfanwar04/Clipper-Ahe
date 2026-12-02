@@ -195,3 +195,18 @@ def test_pick_speakers_falls_back_to_motion_when_one_mediapipe_reading_is_dead()
     sp = pick_speakers(mouth, seen, times, min_shot=1.5, motion=motion)
     assert sp[10] == 0 and sp[-1] == 1
     assert sum(1 for a, b in zip(sp, sp[1:]) if a != b) == 1
+
+
+def test_camera_cut_motion_does_not_cause_false_switch():
+    n = 100
+    times = [i * 0.2 for i in range(n)]
+    rng = np.random.default_rng(2)
+    mouth = np.zeros((n, 2))
+    mouth[:, 0] = rng.uniform(0, 0.5, n)          # orang kiri bicara terus
+    motion = rng.uniform(0, 0.002, (n, 2))
+    motion[:, 0] = rng.uniform(0, 0.03, n)
+    for c in (30, 31, 60, 61, 62):                # potongan kamera: kedua wajah "bergerak" hebat
+        motion[c] = 0.4
+    seen = np.ones((n, 2), dtype=bool)
+    sp = pick_speakers(mouth, seen, times, min_shot=1.5, motion=motion)
+    assert set(sp) == {0}

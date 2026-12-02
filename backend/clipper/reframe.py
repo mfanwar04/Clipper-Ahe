@@ -468,6 +468,20 @@ def _activity(signal: np.ndarray, half: int) -> np.ndarray:
     return act
 
 
+def suppress_cut_motion(motion: np.ndarray, seen: np.ndarray) -> np.ndarray:
+    """Potongan kamera/guncangan membuat gerak piksel melonjak pada KEDUA orang sekaligus, sedangkan
+    orang bicara hanya menggerakkan satu mulut. Sampel seperti itu dinolkan (beserta tetangganya)."""
+    out = motion.copy()
+    both = seen.all(axis=1)
+    if both.sum() < 5:
+        return out
+    floor = np.median(motion[both]) * 4 + 0.01
+    cut = both & (motion.min(axis=1) > floor)
+    cut = cut | np.roll(cut, 1) | np.roll(cut, -1)
+    out[cut] = 0.0
+    return out
+
+
 def merge_signals(mouth: np.ndarray, seen: np.ndarray, motion: np.ndarray | None,
                   half: int) -> np.ndarray:
     """Aktivitas bicara per orang. MediaPipe kadang gagal total pada satu wajah (kecil/miring):
@@ -475,7 +489,7 @@ def merge_signals(mouth: np.ndarray, seen: np.ndarray, motion: np.ndarray | None
     diskalakan agar sebanding dengan orang yang bacaan MediaPipe-nya normal."""
     act = _activity(mouth, half)
     if motion is not None and motion.any():
-        mact = _activity(motion, half)
+        mact = _activity(suppress_cut_motion(motion, seen), half)
         alive = [k for k in range(2) if np.percentile(mouth[seen[:, k], k], 95) > 0.03] if seen.any() else []
         if len(alive) == 1:  # persis satu orang bacaannya hidup; yang lain dianggap mati
             ref, dead = alive[0], 1 - alive[0]
