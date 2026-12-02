@@ -5,6 +5,7 @@ import argparse
 import logging
 import sys
 import time
+from pathlib import Path
 
 from .config import Settings
 from .select.sentences import fmt_time, parse_time
@@ -36,6 +37,85 @@ def cmd_check(_: argparse.Namespace) -> None:
         print("GPU CUDA   :", ctranslate2.get_cuda_device_count(), "perangkat")
     except Exception as exc:  # noqa: BLE001
         print("GPU CUDA   : tidak terdeteksi", exc)
+
+
+BENCH_CONFIGS = [
+    ("cuda", "int8_float16"),
+    ("cuda", "int8"),
+    ("cuda", "float32"),
+    ("cpu", "int8"),
+]
+
+
+def cmd_bench_one(args: argparse.Namespace) -> None:
+    """Dijalankan sebagai proses terpisah oleh `bench` agar macet bisa dibatalkan."""
+    import json
+
+    from .transcribe.local import _load_model, load_wav_16k
+
+    audio = load_wav_16k(Path(args.wav))
+    t0 = time.time()
+    model, label = _load_model(args.model, args.device, args.compute)
+    load_s = time.time() - t0
+    t0 = time.time()
+    segs, info = model.transcribe(audio, language=args.language or None, beam_size=5,
+                                  word_timestamps=True, vad_filter=True,
+                                  condition_on_previous_text=False)
+    texts = [s.text.strip() for s in segs]
+    print("RESULT " + json.dumps({
+        "label": label, "load_s": round(load_s, 1), "run_s": round(time.time() - t0, 1),
+        "audio_s": round(len(audio) / 16000, 1), "segments": len(texts),
+        "language": info.language, "sample": " ".join(texts)[:140]}, ensure_ascii=False))
+
+
+def cmd_bench(args: argparse.Namespace) -> None:
+    """Tes kecepatan Whisper: tiap mode hitung dijalankan terpisah dengan batas waktu."""
+    import json
+    import subprocess
+
+    from .config import default_data_dir
+    from .media import extract_audio
+
+    settings = Settings.load()
+    projects = sorted((default_data_dir() / "projects").glob("*/project.json"))
+    if args.video:
+        src = Path(args.video.strip('"'))
+    elif projects:
+        proj = projects[-1].parent
+        src = next(proj.glob("source.*"))
+    else:
+        raise SystemExit("Belum ada video. Jalankan proses-video.bat dulu, atau beri path video.")
+    wav = default_data_dir() / "bench.wav"
+    wav.parent.mkdir(parents=True, exist_ok=True)
+    print(f"Video uji: {src.name}")
+    from .media import ffmpeg_bin, run as run_cmd
+
+    run_cmd([ffmpeg_bin(), "-y", "-v", "error", "-i", str(src), "-t", str(args.seconds), "-vn",
+             "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(wav)])
+    print(f"Audio uji: {args.seconds} detik pertama. Batas waktu per mode: {args.timeout} detik.\n")
+    for device, compute in BENCH_CONFIGS:
+        print(f"== {device} / {compute} ==", flush=True)
+        t0 = time.time()
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-m", "clipper", "bench-one", str(wav), "--device", device,
+                 "--compute", compute, "--model", settings.transcription.local_model],
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=args.timeout)
+        except subprocess.TimeoutExpired:
+            print(f"   MACET (tidak selesai dalam {args.timeout} detik)\n")
+            continue
+        line = next((l for l in proc.stdout.splitlines() if l.startswith("RESULT ")), None)
+        if proc.returncode != 0 or not line:
+            err = (proc.stderr.strip().splitlines() or ["(tanpa pesan)"])[-1]
+            print(f"   GAGAL: {err[:150]}\n")
+            continue
+        r = json.loads(line[7:])
+        speed = r["audio_s"] / r["run_s"] if r["run_s"] else 0
+        print(f"   OK  muat model {r['load_s']} dtk, transkripsi {r['run_s']} dtk "
+              f"({speed:.1f}x lebih cepat dari durasi audio), {r['segments']} segmen, "
+              f"bahasa {r['language']}")
+        print(f"   Contoh teks: {r['sample']}\n")
 
 
 def cmd_set_key(args: argparse.Namespace) -> None:
@@ -118,6 +198,20 @@ def main(argv: list[str] | None = None) -> None:
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("check", help="cek FFmpeg, NVENC, dan GPU").set_defaults(func=cmd_check)
+
+    bench = sub.add_parser("bench", help="tes kecepatan transkripsi di GPU/CPU")
+    bench.add_argument("video", nargs="?", help="default: video proyek terakhir")
+    bench.add_argument("--seconds", type=int, default=60)
+    bench.add_argument("--timeout", type=int, default=240)
+    bench.set_defaults(func=cmd_bench)
+
+    one = sub.add_parser("bench-one")
+    one.add_argument("wav")
+    one.add_argument("--device", default="cuda")
+    one.add_argument("--compute", default="int8_float16")
+    one.add_argument("--model", default="large-v3-turbo")
+    one.add_argument("--language", default="")
+    one.set_defaults(func=cmd_bench_one)
 
     key = sub.add_parser("set-key", help="simpan API key")
     key.add_argument("provider", choices=["anthropic", "openai", "gemini", "groq"])

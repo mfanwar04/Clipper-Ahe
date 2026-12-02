@@ -19,7 +19,8 @@ def transcribe(video: Path, work_dir: Path, settings: Settings,
         from .local import transcribe_local
 
         audio = extract_audio(video, work_dir / "audio.wav")
-        return transcribe_local(audio, cfg.local_model, cfg.device, language, progress)
+        return transcribe_local(audio, cfg.local_model, cfg.device, language, progress,
+                                cfg.compute_type)
 
     from .api import transcribe_api
 

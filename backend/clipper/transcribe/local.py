@@ -32,7 +32,7 @@ def _register_cuda_dlls() -> None:
                 os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
 
 
-def _load_model(model_name: str, device: str):
+def _load_model(model_name: str, device: str, compute_type: str = "auto"):
     from faster_whisper import WhisperModel
 
     _register_cuda_dlls()
@@ -40,15 +40,16 @@ def _load_model(model_name: str, device: str):
     attempts = []
     if device in ("auto", "cuda"):
         # int8_float16 muat di GPU 4 GB (GTX 1650)
-        attempts.append(("cuda", "int8_float16"))
+        attempts.append(("cuda", "int8_float16" if compute_type == "auto" else compute_type))
     if device in ("auto", "cpu"):
-        attempts.append(("cpu", "int8"))
+        cpu_compute = compute_type if compute_type in ("int8", "float32") else "int8"
+        attempts.append(("cpu", cpu_compute))
     last_error: Exception | None = None
     for dev, compute in attempts:
         try:
             model = WhisperModel(model_name, device=dev, compute_type=compute, download_root=root)
             log.info("Whisper %s dimuat di %s (%s)", model_name, dev, compute)
-            return model, dev
+            return model, f"{dev}/{compute}"
         except Exception as exc:  # CUDA tidak tersedia, driver lama, dll.
             log.warning("Gagal memuat Whisper di %s: %s", dev, exc)
             last_error = exc
@@ -73,10 +74,11 @@ def load_wav_16k(path: Path):
 
 
 def transcribe_local(audio: Path, model_name: str, device: str, language: str | None,
-                     progress: Callable[[float, str], None] | None = None) -> Transcript:
+                     progress: Callable[[float, str], None] | None = None,
+                     compute_type: str = "auto") -> Transcript:
     if progress:
-        progress(0.0, "Memuat model Whisper (unduhan pertama bisa beberapa menit)")
-    model, used_device = _load_model(model_name, device)
+        progress(0.0, "Memuat model Whisper")
+    model, used_device = _load_model(model_name, device, compute_type)
     segments_iter, info = model.transcribe(
         load_wav_16k(audio),
         language=language,
@@ -97,4 +99,5 @@ def transcribe_local(audio: Path, model_name: str, device: str, language: str | 
                                 text=seg.text.strip(), words=words))
         if progress and duration:
             progress(min(seg.end / duration, 1.0), f"Transkripsi ({used_device.upper()})")
+        log.info("[%.0f-%.0f] %s", seg.start, seg.end, seg.text.strip()[:70])
     return Transcript(language=info.language or (language or ""), duration=duration, segments=segments)

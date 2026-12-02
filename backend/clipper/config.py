@@ -22,6 +22,8 @@ class TranscriptionSettings(BaseModel):
     local_model: str = "large-v3-turbo"
     # "auto" = pakai GPU jika ada, kalau tidak CPU
     device: Literal["auto", "cuda", "cpu"] = "auto"
+    # mode hitung Whisper; "auto" = pilihan bawaan app. Ganti jika GPU bermasalah (lihat tes-gpu.bat)
+    compute_type: Literal["auto", "int8_float16", "int8", "float16", "float32"] = "auto"
     openai_model: str = "whisper-1"
     groq_model: str = "whisper-large-v3-turbo"
     # kosong = deteksi otomatis (id/en)
