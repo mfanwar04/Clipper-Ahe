@@ -55,13 +55,30 @@ def _load_model(model_name: str, device: str):
     raise RuntimeError(f"Tidak bisa memuat model Whisper: {last_error}")
 
 
+def load_wav_16k(path: Path):
+    """Baca WAV mono 16 kHz (hasil ekstrak FFmpeg) menjadi array float32.
+
+    Dilakukan sendiri agar faster-whisper tidak memakai PyAV, yang versi barunya
+    tidak cocok dengan pemanggilan di faster-whisper.
+    """
+    import wave
+
+    import numpy as np
+
+    with wave.open(str(path), "rb") as wf:
+        if wf.getframerate() != 16000 or wf.getnchannels() != 1 or wf.getsampwidth() != 2:
+            raise RuntimeError("Audio harus WAV mono 16 kHz 16-bit.")
+        raw = wf.readframes(wf.getnframes())
+    return np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+
+
 def transcribe_local(audio: Path, model_name: str, device: str, language: str | None,
                      progress: Callable[[float, str], None] | None = None) -> Transcript:
     if progress:
         progress(0.0, "Memuat model Whisper (unduhan pertama bisa beberapa menit)")
     model, used_device = _load_model(model_name, device)
     segments_iter, info = model.transcribe(
-        str(audio),
+        load_wav_16k(audio),
         language=language,
         word_timestamps=True,
         vad_filter=True,
