@@ -68,6 +68,83 @@ def cmd_bench_one(args: argparse.Namespace) -> None:
         "language": info.language, "sample": " ".join(texts)[:140]}, ensure_ascii=False))
 
 
+def iterate_with_heartbeat(segments, audio_len: float, echo, interval: float = 10.0):
+    """Mengiterasi segmen Whisper sambil mencetak penanda jika satu segmen lama tidak muncul."""
+    import queue
+    import threading
+
+    q: queue.Queue = queue.Queue()
+    done = object()
+
+    def worker() -> None:
+        try:
+            for seg in segments:
+                q.put(seg)
+        except Exception as exc:  # noqa: BLE001
+            q.put(exc)
+        q.put(done)
+
+    threading.Thread(target=worker, daemon=True).start()
+    start = last = time.time()
+    last_pos = 0.0
+    while True:
+        try:
+            item = q.get(timeout=interval)
+        except queue.Empty:
+            echo(f"   ... masih memproses, {time.time() - last:.0f} dtk tanpa kalimat baru "
+                 f"(terakhir di menit {fmt_time(last_pos)} dari {fmt_time(audio_len)})")
+            continue
+        if item is done:
+            return
+        if isinstance(item, Exception):
+            raise item
+        last, last_pos = time.time(), item.end
+        echo(f"[{fmt_time(item.start)}] +{time.time() - start:4.0f}s  {item.text.strip()[:90]}")
+        yield item
+
+
+def cmd_transcribe_test(args: argparse.Namespace) -> None:
+    """Transkripsi penuh dengan keluaran detail, untuk mencari bagian audio yang membuat macet."""
+    from .config import default_data_dir
+    from .media import extract_audio
+    from .transcribe.local import _load_model, load_wav_16k
+
+    settings = Settings.load()
+    data = default_data_dir()
+    if args.video:
+        src = Path(args.video.strip('"'))
+    else:
+        projects = sorted((data / "projects").glob("*/project.json"))
+        if not projects:
+            raise SystemExit("Belum ada video. Beri path video.")
+        src = next(projects[-1].parent.glob("source.*"))
+    data.mkdir(parents=True, exist_ok=True)
+    log_path = data / "transcribe-test.log"
+    log = open(log_path, "w", encoding="utf-8")
+
+    def echo(line: str) -> None:
+        print(line, flush=True)
+        log.write(line + "\n")
+        log.flush()
+
+    echo(f"Video: {src.name}")
+    wav = extract_audio(src, data / "transcribe-test.wav")
+    audio = load_wav_16k(wav)
+    offset = max(args.start, 0)
+    audio = audio[int(offset * 16000):]
+    total = len(audio) / 16000
+    echo(f"Audio: {fmt_time(total)} (mulai dari menit {fmt_time(offset)})")
+    cfg = settings.transcription
+    t0 = time.time()
+    model, label = _load_model(cfg.local_model, cfg.device, cfg.compute_type)
+    echo(f"Model dimuat di {label} ({time.time() - t0:.0f} dtk)\n")
+    segs, info = model.transcribe(audio, language=cfg.language or None, beam_size=5,
+                                  word_timestamps=True, vad_filter=not args.no_vad,
+                                  condition_on_previous_text=False)
+    count = sum(1 for _ in iterate_with_heartbeat(segs, total, echo))
+    echo(f"\nSELESAI: {count} segmen dalam {time.time() - t0:.0f} dtk. Log: {log_path}")
+
+
 def cmd_bench(args: argparse.Namespace) -> None:
     """Tes kecepatan Whisper: tiap mode hitung dijalankan terpisah dengan batas waktu."""
     import json
@@ -204,6 +281,12 @@ def main(argv: list[str] | None = None) -> None:
     bench.add_argument("--seconds", type=int, default=60)
     bench.add_argument("--timeout", type=int, default=240)
     bench.set_defaults(func=cmd_bench)
+
+    tt = sub.add_parser("transcribe-test", help="transkripsi penuh dengan keluaran detail")
+    tt.add_argument("video", nargs="?")
+    tt.add_argument("--start", type=float, default=0.0, help="mulai dari detik ke-N")
+    tt.add_argument("--no-vad", action="store_true", help="matikan filter suara (VAD)")
+    tt.set_defaults(func=cmd_transcribe_test)
 
     one = sub.add_parser("bench-one")
     one.add_argument("wav")
