@@ -177,3 +177,21 @@ def test_plan_layout_single_shot_for_fixed_modes():
     for layout, mode in (("switch", "switch"), ("stack", "stack")):
         shots = plan_layout(frames, INFO, "9:16", ReframeSettings(two_person_layout=layout), 10.0)
         assert len(shots) == 1 and shots[0][2].mode == mode
+
+
+def test_pick_speakers_falls_back_to_motion_when_one_mediapipe_reading_is_dead():
+    # Kasus nyata: bacaan jawOpen orang kanan terkunci ~0 padahal ia bicara (wajah kecil/miring).
+    n = 100  # 20 detik @5 fps
+    times = [i * 0.2 for i in range(n)]
+    rng = np.random.default_rng(1)
+    mouth = np.zeros((n, 2))
+    motion = rng.uniform(0, 0.002, (n, 2))  # derau kecil pada orang yang diam
+    mouth[:50, 0] = rng.uniform(0, 0.5, 50)       # orang kiri bicara 0-10 dtk (MediaPipe hidup)
+    motion[:50, 0] = rng.uniform(0, 0.03, 50)
+    motion[50:, 1] = rng.uniform(0, 0.03, 50)     # orang kanan bicara 10-20 dtk, hanya terlihat dari gerak
+    seen = np.ones((n, 2), dtype=bool)
+    without = pick_speakers(mouth, seen, times, min_shot=1.5)
+    assert set(without) == {0}  # tanpa cadangan: sorotan tidak pernah pindah
+    sp = pick_speakers(mouth, seen, times, min_shot=1.5, motion=motion)
+    assert sp[10] == 0 and sp[-1] == 1
+    assert sum(1 for a, b in zip(sp, sp[1:]) if a != b) == 1

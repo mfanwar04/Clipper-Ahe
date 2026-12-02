@@ -233,7 +233,8 @@ class Project:
                 "kind": part.kind, "start": part.start, "end": part.end, "mode": part.plan.mode,
                 "note": part.plan.note, **part.plan.debug,
                 "frames": [{"t": round(f.t, 2), "faces": [
-                    {"x": round(x.cx, 3), "y": round(x.cy, 3), "w": round(x.w, 3), "mouth": round(x.mouth, 3)}
+                    {"x": round(x.cx, 3), "y": round(x.cy, 3), "w": round(x.w, 3), "mouth": round(x.mouth, 3),
+                     "motion": round(x.motion, 4)}
                     for x in f.faces]} for f in frames],
             })
 

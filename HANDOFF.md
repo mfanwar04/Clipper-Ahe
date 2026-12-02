@@ -30,7 +30,7 @@ Terbukti hanya di sandbox (video uji + rekaman acuan): render teaser/judul/trans
 ## Masukan pengguna yang masih relevan
 - Referensi gaya: `dr_tirta.mp4` (Shorts vertikal). Pembuka = montase cepat 1–2,5 dtk (pembicara + reaksi, foto B-roll, kilatan putih, kertas sobek), judul besar kapital putih berstroke merah di tengah (±8,4–11 dtk), lalu percakapan; layar terbelah atas-bawah saat saling sahut; tanpa subtitle kata per kata; kalimat pembuka tidak diulang. Pengguna ingin hasil app seperti ini (penempatan hook, pemilihan hook, transisi).
 - Nilai pengguna untuk klip video Bu Wiji (versi lama): clip01 7, clip02 8,5, clip03 7, clip04 9, clip05 5, clip06 6, clip07 6. Hook lama dianggap "aneh" saat transisi ke konteks penuh; clip04 membawa frame kartu pertanyaan (sudah diperbaiki lewat snapping ke cut).
-- Masalah **belum terselesaikan**: di klip 2 orang, sorotan kadang ke orang yang salah (bukan yang sedang bicara). Menunggu `clipXX.reframe.json` dari klip itu (lewat `kirim-data.bat`). Deteksi pembicara sekarang hanya `jawOpen` MediaPipe; ide cadangan: gerak mulut berbasis selisih piksel, atau korelasi dengan energi audio.
+- Sorotan 2 orang salah: **penyebab ditemukan** dari `reframe.json` clip01/02/03/04/07. Bacaan `jawOpen` MediaPipe untuk orang di kanan terkunci ~0,000 di semua klip (wajah kecil/miring gagal terbaca), sehingga sorotan hampir tidak pernah pindah (0 pergantian di 5 dari 6 bagian). Perbaikan (belum diuji di video nyata): `Face.motion` = gerak piksel area mulut; `merge_signals`/`pick_speakers` memakainya hanya untuk orang yang bacaan MediaPipe-nya mati (p95 < 0,03) dan menskalakannya ke orang yang hidup. Perlu dicek pengguna: jalankan `render-ulang.bat` lalu lihat apakah sorotan sekarang berpindah ke yang bicara; kirim `reframe.json` baru (kini memuat `motion`) bila masih salah. Cadangan berikutnya: korelasi dengan energi audio.
 - Kata brand "AHE" salah dengar (AAH/AH/AHI/AE); sudah ada kamus koreksi di `TranscriptionSettings.replacements`.
 - Subtitle harus tetap ada tapi bisa dimatikan (keputusan 3), warna stroke judul bisa diganti (tanya kode warna AHE), semua opsi export ala CapCut, UI wajib responsif dan mudah (pakai skill desain UI/UX saat tahap 2).
 - Keputusan pengguna: pilih opsi "campuran otomatis" untuk 2 orang; B-roll, kertas sobek, potongan reaksi ditunda ke v2 (sudah di `PLAN.md` bagian 11).
@@ -43,7 +43,7 @@ Terbukti hanya di sandbox (video uji + rekaman acuan): render teaser/judul/trans
 
 ## Langkah berikutnya yang disarankan
 1. Dengarkan hasil pengguna di atas, setel prompt `hooks.py` dan `GEN_PROMPT` bila teaser kurang kuat.
-2. Perbaiki deteksi pembicara begitu data tersedia.
+2. Verifikasi perbaikan deteksi pembicara (gerak piksel mulut) di video nyata.
 3. Mulai **tahap 2**: backend FastAPI (job queue satu per satu, endpoint upload/link, status progres, daftar kandidat, render, putar klip) + frontend React yang sudah di-build disimpan di repo (laptop tidak butuh Node.js). Panggil skill UI/UX dulu. `Project` di `pipeline.py` sudah memisahkan langkah sehingga bisa dipanggil dari API tanpa mengubah logika.
 4. Tahap 5: tombol "Update app" (unduh ZIP/`git pull` dari repo public) dan "Update yt-dlp" (`clipper update-ytdlp` sudah ada).
 

@@ -59,6 +59,7 @@ class Face:
     w: float   # lebar wajah (0..1)
     h: float
     mouth: float  # keterbukaan mulut (0..1)
+    motion: float = 0.0  # gerak piksel di area mulut vs frame sebelumnya (cadangan bila MediaPipe gagal)
 
 
 @dataclass
@@ -103,9 +104,11 @@ def _analyze_faces(src: Path, start: float, end: float, info: VideoInfo,
     detector = None
     mouth_reader = _MouthReader()
     results: list[FrameFaces] = []
+    prev_gray = None
     try:
         for t, frame in _iter_frames(src, start, end - start, fps, info):
             h, w = frame.shape[:2]
+            gray = cv2.GaussianBlur(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (3, 3), 0).astype(np.float32)
             if detector is None:
                 detector = cv2.FaceDetectorYN.create(
                     str(MODELS_DIR / "face_detection_yunet_2023mar.onnx"), "", (w, h),
@@ -117,12 +120,27 @@ def _analyze_faces(src: Path, start: float, end: float, info: VideoInfo,
                 if fw / w < 0.03:  # abaikan wajah sangat kecil (penonton, poster, dll.)
                     continue
                 faces.append(Face(cx=(x + fw / 2) / w, cy=(y + fh / 2) / h, w=fw / w, h=fh / h,
-                                  mouth=mouth_reader.read(frame, x, y, fw, fh)))
+                                  mouth=mouth_reader.read(frame, x, y, fw, fh),
+                                  motion=mouth_motion(prev_gray, gray, x, y, fw, fh)))
             faces.sort(key=lambda f: -f.w)
             results.append(FrameFaces(t=t, faces=faces[:3]))
+            prev_gray = gray
     finally:
         mouth_reader.close()
     return results
+
+
+def mouth_motion(prev: np.ndarray | None, cur: np.ndarray, x: float, y: float, w: float, h: float) -> float:
+    """Selisih rata-rata piksel di area mulut (bagian bawah wajah) antar dua frame, skala 0..1.
+    Tidak butuh MediaPipe, jadi tetap bekerja untuk wajah kecil/miring yang gagal terbaca."""
+    if prev is None or prev.shape != cur.shape:
+        return 0.0
+    H, W = cur.shape
+    x0, x1 = int(max(x + 0.2 * w, 0)), int(min(x + 0.8 * w, W))
+    y0, y1 = int(max(y + 0.6 * h, 0)), int(min(y + 1.05 * h, H))
+    if x1 - x0 < 3 or y1 - y0 < 3:
+        return 0.0
+    return float(np.abs(cur[y0:y1, x0:x1] - prev[y0:y1, x0:x1]).mean() / 255.0)
 
 
 class _MouthReader:
@@ -405,6 +423,7 @@ def _plan_switch(frames: list[FrameFaces], tracks: list[float], info: VideoInfo,
     W = info.width
     n = len(frames)
     mouth = np.zeros((n, 2))
+    motion = np.zeros((n, 2))
     seen = np.zeros((n, 2), dtype=bool)
     pos = np.array([[tracks[0], tracks[1]]] * n, dtype=float)
     for i, fr in enumerate(frames):
@@ -413,6 +432,7 @@ def _plan_switch(frames: list[FrameFaces], tracks: list[float], info: VideoInfo,
             if not seen[i, k] or f.mouth > mouth[i, k]:
                 pos[i, k] = f.cx
             mouth[i, k] = max(mouth[i, k], f.mouth)
+            motion[i, k] = max(motion[i, k], f.motion)
             seen[i, k] = True
     # isi posisi yang hilang dengan posisi terakhir yang terlihat
     for k in range(2):
@@ -424,7 +444,7 @@ def _plan_switch(frames: list[FrameFaces], tracks: list[float], info: VideoInfo,
                 pos[i, k] = last
 
     times = [fr.t for fr in frames]
-    speaker = pick_speakers(mouth, seen, times, min_shot)
+    speaker = pick_speakers(mouth, seen, times, min_shot, motion)
 
     # pecah menjadi shot (potongan per pembicara), tiap shot mengikuti wajah pembicaranya
     segs: list[Segment] = []
@@ -439,21 +459,42 @@ def _plan_switch(frames: list[FrameFaces], tracks: list[float], info: VideoInfo,
     return segs, speaker
 
 
+def _activity(signal: np.ndarray, half: int) -> np.ndarray:
+    n = len(signal)
+    act = np.zeros_like(signal)
+    for i in range(n):
+        window = signal[max(0, i - half): min(n, i + half + 1)]
+        act[i] = window.std(axis=0) + 0.3 * window.mean(axis=0)
+    return act
+
+
+def merge_signals(mouth: np.ndarray, seen: np.ndarray, motion: np.ndarray | None,
+                  half: int) -> np.ndarray:
+    """Aktivitas bicara per orang. MediaPipe kadang gagal total pada satu wajah (kecil/miring):
+    bacaannya terkunci ~0 padahal orangnya bicara. Untuk orang seperti itu pakai gerak piksel mulut,
+    diskalakan agar sebanding dengan orang yang bacaan MediaPipe-nya normal."""
+    act = _activity(mouth, half)
+    if motion is not None and motion.any():
+        mact = _activity(motion, half)
+        alive = [k for k in range(2) if np.percentile(mouth[seen[:, k], k], 95) > 0.03] if seen.any() else []
+        if len(alive) == 1:  # persis satu orang bacaannya hidup; yang lain dianggap mati
+            ref, dead = alive[0], 1 - alive[0]
+            if seen[:, dead].sum() >= 5 and mact[seen[:, ref], ref].mean() > 1e-6:
+                scale = act[seen[:, ref], ref].mean() / mact[seen[:, ref], ref].mean()
+                act[:, dead] = mact[:, dead] * scale
+    act[~seen] = 0.0
+    return act
+
+
 def pick_speakers(mouth: np.ndarray, seen: np.ndarray, times: list[float],
-                  min_shot: float) -> list[int]:
+                  min_shot: float, motion: np.ndarray | None = None) -> list[int]:
     """Tentukan siapa yang bicara per sampel berdasarkan gerakan mulut, dengan jeda minimal per shot."""
     n = len(times)
     if n == 0:
         return []
-    # aktivitas = variasi bukaan mulut dalam jendela ±0.6 detik
     step = (times[1] - times[0]) if n > 1 else 0.2
     half = max(1, int(round(0.6 / step)))
-    activity = np.zeros_like(mouth)
-    for i in range(n):
-        lo, hi = max(0, i - half), min(n, i + half + 1)
-        window = mouth[lo:hi]
-        activity[i] = window.std(axis=0) + 0.3 * window.mean(axis=0)
-    activity[~seen] = 0.0
+    activity = merge_signals(mouth, seen, motion, half)
 
     current = int(np.argmax(activity[: max(1, half * 2)].sum(axis=0)))
     shot_start = times[0]
