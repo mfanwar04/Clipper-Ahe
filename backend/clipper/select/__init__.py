@@ -4,24 +4,16 @@ from __future__ import annotations
 import logging
 
 from ..config import Settings
-from ..models import ClipCandidate, Sentence, Transcript
+from ..models import ClipCandidate, Sentence, Transcript, Word
+from .common import LANG_NAMES, language_rule
+from .hooks import engineer_hooks
 from .llm import LLMError, complete_json
-from .sentences import build_sentences, fmt_time, format_for_llm, snap_range
+from .sentences import build_sentences, fmt_time, format_for_llm, pad_range, snap_range
 
 log = logging.getLogger(__name__)
 
-PAD_START = 0.1
-PAD_END = 0.35
-
-LANG_NAMES = {"id": "Bahasa Indonesia", "en": "English"}
-
-HOOK_MIN, HOOK_MAX = 1.5, 10.0
-HOOK_RULE = (
-    "hook_start_line/hook_end_line: potongan 'cold open' yang diputar PALING AWAL sebagai teaser, "
-    "sebelum klip diputar dari start_line. Pilih 1–2 baris DI DALAM klip (bukan baris pertama klip) "
-    "yang paling mengejutkan, emosional, atau bikin penasaran, durasi sekitar 2–8 detik, dan bisa "
-    "dipahami tanpa konteks. Jika awal klip sudah sangat kuat sehingga tidak perlu teaser, isi -1.\n"
-)
+PAD_START = 0.08
+PAD_END = 0.3
 
 CLIP_SCHEMA = {
     "type": "object",
@@ -33,8 +25,6 @@ CLIP_SCHEMA = {
                 "properties": {
                     "start_line": {"type": "integer"},
                     "end_line": {"type": "integer"},
-                    "hook_start_line": {"type": "integer"},
-                    "hook_end_line": {"type": "integer"},
                     "title": {"type": "string"},
                     "hook": {"type": "string"},
                     "score": {"type": "integer"},
@@ -42,8 +32,8 @@ CLIP_SCHEMA = {
                     "caption": {"type": "string"},
                     "hashtags": {"type": "array", "items": {"type": "string"}},
                 },
-                "required": ["start_line", "end_line", "hook_start_line", "hook_end_line", "title",
-                             "hook", "score", "reason", "caption", "hashtags"],
+                "required": ["start_line", "end_line", "title", "hook", "score", "reason",
+                             "caption", "hashtags"],
                 "additionalProperties": False,
             },
         }
@@ -55,25 +45,18 @@ CLIP_SCHEMA = {
 META_SCHEMA = {
     "type": "object",
     "properties": {
-        "hook_start_line": {"type": "integer"},
-        "hook_end_line": {"type": "integer"},
         "title": {"type": "string"},
         "hook": {"type": "string"},
         "caption": {"type": "string"},
         "hashtags": {"type": "array", "items": {"type": "string"}},
     },
-    "required": ["hook_start_line", "hook_end_line", "title", "hook", "caption", "hashtags"],
+    "required": ["title", "hook", "caption", "hashtags"],
     "additionalProperties": False,
 }
 
 
 def _language_rule(settings: Settings, transcript: Transcript) -> str:
-    choice = settings.selection.metadata_language
-    if choice == "auto":
-        detected = LANG_NAMES.get(transcript.language, "")
-        hint = f" (terdeteksi: {detected})" if detected else ""
-        return f"Tulis title, hook, caption, dan hashtags dalam bahasa yang sama dengan transkrip{hint}."
-    return f"Tulis title, hook, caption, dan hashtags dalam {LANG_NAMES[choice]}."
+    return language_rule(settings, transcript, "title, hook, caption, dan hashtags")
 
 
 def _system_prompt(settings: Settings, transcript: Transcript) -> str:
@@ -87,7 +70,9 @@ def _system_prompt(settings: Settings, transcript: Transcript) -> str:
         f"Pilih paling banyak {sel.max_clips} klip, urutkan dari skor tertinggi. "
         "Jika momen yang benar-benar bagus lebih sedikit, kembalikan lebih sedikit. "
         "Jangan memaksakan klip yang membosankan. Klip tidak boleh tumpang tindih.\n"
-        f"{HOOK_RULE}"
+        "Klip HARUS dimulai tepat pada kalimat yang kuat dan utuh. Jangan mulai dari salam, "
+        "perkenalan, basa-basi, atau kata pengisi/sambung (jadi, nah, oke, ya, terus). Jangan "
+        "berakhir di tengah pemikiran atau sebelum punchline/kesimpulan.\n"
         "score: 1–100, perkiraan potensi viral.\n"
         "title: judul pendek yang memancing klik (maks 60 karakter).\n"
         "hook: teks singkat untuk ditampilkan besar di awal video (maks 8 kata).\n"
@@ -117,11 +102,18 @@ def select_clips(transcript: Transcript, settings: Settings, hint: str = "",
 
     data = complete_json(settings, _system_prompt(settings, transcript), user, CLIP_SCHEMA)
     source = "guided" if (hint.strip() or time_range) else "auto"
-    return validate_candidates(data.get("clips", []), sentences, settings, transcript.duration, source)
+    clips = validate_candidates(data.get("clips", []), sentences, settings, transcript.duration,
+                                source, transcript.words)
+    try:
+        engineer_hooks(clips, sentences, transcript.words, settings, transcript)
+    except LLMError as exc:  # cold open hanya tambahan; klip tetap dipakai
+        log.warning("Cold open dilewati: %s", exc)
+    return clips
 
 
 def validate_candidates(raw: list[dict], sentences: list[Sentence], settings: Settings,
-                        duration: float, source: str = "auto") -> list[ClipCandidate]:
+                        duration: float, source: str = "auto",
+                        words: list[Word] | None = None) -> list[ClipCandidate]:
     sel = settings.selection
     by_index = {s.index: s for s in sentences}
     last = sentences[-1].index if sentences else 0
@@ -138,10 +130,12 @@ def validate_candidates(raw: list[dict], sentences: list[Sentence], settings: Se
         if a is None:
             log.info("Kandidat dibuang karena durasi tidak sesuai: %s", item.get("title"))
             continue
-        start = max(by_index[a].start - PAD_START, 0.0)
-        end = min(by_index[b].end + PAD_END, duration or by_index[b].end + PAD_END)
-        hook_start, hook_end = _hook_times(sentences, a, b, item.get("hook_start_line"),
-                                           item.get("hook_end_line"), start, end)
+        if words:
+            start, end = pad_range(words, by_index[a].start, by_index[b].end, PAD_START, PAD_END)
+        else:
+            start, end = by_index[a].start - PAD_START, by_index[b].end + PAD_END
+        start = max(start, 0.0)
+        end = min(end, duration) if duration else end
         results.append(ClipCandidate(
             id="", start=round(start, 2), end=round(end, 2),
             title=str(item.get("title", "")).strip(),
@@ -151,8 +145,6 @@ def validate_candidates(raw: list[dict], sentences: list[Sentence], settings: Se
             caption=str(item.get("caption", "")).strip(),
             hashtags=_clean_tags(item.get("hashtags", [])),
             source=source,
-            hook_start=hook_start,
-            hook_end=hook_end,
         ))
     results = _drop_overlaps(sorted(results, key=lambda c: -c.score))[: sel.max_clips]
     for n, clip in enumerate(results, 1):
@@ -176,29 +168,6 @@ def _fit_duration(sentences: list[Sentence], a: int, b: int, lo: float, hi: floa
     return None, None
 
 
-def _hook_times(sentences: list[Sentence], a: int, b: int, hs, he, clip_start: float,
-                clip_end: float) -> tuple[float | None, float | None]:
-    """Waktu potongan cold open, atau (None, None) jika tidak ada / tidak valid."""
-    try:
-        hs, he = int(hs), int(he)
-    except (TypeError, ValueError):
-        return None, None
-    if hs < 0 or he < 0:
-        return None, None
-    if hs > he:
-        hs, he = he, hs
-    # harus di dalam klip dan bukan baris pertama (kalau dari awal, teaser tidak ada gunanya)
-    if hs <= a or he > b:
-        return None, None
-    while he > hs and sentences[he].end - sentences[hs].start > HOOK_MAX:
-        he -= 1
-    dur = sentences[he].end - sentences[hs].start
-    if not HOOK_MIN <= dur <= HOOK_MAX:
-        return None, None
-    return (round(max(sentences[hs].start - 0.05, clip_start), 2),
-            round(min(sentences[he].end + 0.2, clip_end), 2))
-
-
 def _drop_overlaps(clips: list[ClipCandidate]) -> list[ClipCandidate]:
     kept: list[ClipCandidate] = []
     for c in clips:
@@ -220,13 +189,12 @@ def _clean_tags(tags) -> list[str]:
 
 def manual_clip(transcript: Transcript, settings: Settings, start: float, end: float,
                 with_metadata: bool = True) -> ClipCandidate:
-    """Mode Manual: rentang dari pengguna, diselaraskan ke batas kalimat."""
+    """Mode Manual: rentang dari pengguna, diselaraskan ke batas kalimat dan kata."""
     sentences = build_sentences(transcript)
-    a = b = -1
     if sentences:
         a, b = snap_range(sentences, start, end)
-        s_start = max(sentences[a].start - PAD_START, 0.0)
-        s_end = sentences[b].end + PAD_END
+        s_start, s_end = pad_range(transcript.words, sentences[a].start, sentences[b].end,
+                                   PAD_START, PAD_END)
         text = format_for_llm(sentences[a: b + 1])
     else:
         s_start, s_end, text = start, end, ""
@@ -239,8 +207,7 @@ def manual_clip(transcript: Transcript, settings: Settings, start: float, end: f
                 "Kamu adalah editor video pendek. Buat metadata untuk klip berikut.\n"
                 "title: judul pendek memancing klik (maks 60 karakter). "
                 "hook: teks pembuka maks 8 kata. caption: 1–3 kalimat. hashtags: 3–6, diawali #.\n"
-                "Transkrip diberikan per baris: [nomor_baris] menit:detik teks.\n"
-                + HOOK_RULE + _language_rule(settings, transcript),
+                + _language_rule(settings, transcript),
                 f"TRANSKRIP KLIP:\n{text}",
                 META_SCHEMA,
             )
@@ -248,9 +215,7 @@ def manual_clip(transcript: Transcript, settings: Settings, start: float, end: f
             clip.hook = str(meta.get("hook", "")).strip()
             clip.caption = str(meta.get("caption", "")).strip()
             clip.hashtags = _clean_tags(meta.get("hashtags", []))
-            clip.hook_start, clip.hook_end = _hook_times(
-                sentences, a, b, meta.get("hook_start_line"), meta.get("hook_end_line"),
-                clip.start, clip.end)
+            engineer_hooks([clip], sentences, transcript.words, settings, transcript)
         except LLMError as exc:
             log.warning("Metadata klip manual gagal dibuat: %s", exc)
     return clip

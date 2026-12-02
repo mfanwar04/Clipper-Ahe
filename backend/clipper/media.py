@@ -4,6 +4,7 @@ from __future__ import annotations
 import functools
 import json
 import os
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -136,3 +137,38 @@ def pick_video_encoder(codec: str, preference: str) -> str:
     if preference == "gpu":
         raise MediaError(f"Encoder GPU {gpu} tidak tersedia. Ganti encoder ke 'auto' atau 'cpu'.")
     return cpu
+
+
+def scene_cuts(src: Path, t0: float, t1: float, threshold: float = 0.15) -> list[float]:
+    """Waktu pergantian adegan (potongan keras) di dalam [t0, t1]. Waktu = frame pertama adegan baru."""
+    t0 = max(t0, 0.0)
+    if t1 <= t0:
+        return []
+    proc = subprocess.run(
+        [ffmpeg_bin(), "-hide_banner", "-ss", f"{t0:.3f}", "-t", f"{t1 - t0:.3f}", "-i", str(src),
+         "-an", "-vf", f"scale=320:-2,select='gt(scene,{threshold})',showinfo", "-f", "null", "-"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return [t0 + float(m.group(1)) for m in re.finditer(r"pts_time:\s*([0-9.]+)", proc.stderr)]
+
+
+def snap_to_cuts(src: Path, start: float, end: float, first_word: float, last_word: float,
+                 fps: float = 30.0) -> tuple[float, float]:
+    """Geser tepi klip agar tidak melintasi pergantian adegan.
+
+    Di video hasil edit, jawaban sering dimulai tepat setelah kartu pertanyaan atau adegan lain.
+    Jeda sebelum kata pertama bisa membawa 1-3 frame adegan sebelumnya; jeda setelah kata terakhir
+    bisa membawa frame adegan berikutnya. Hanya zona di antara tepi klip dan ucapan yang diperiksa.
+    """
+    frame = 1.0 / max(fps, 1.0)
+    new_start, new_end = start, end
+    if first_word - start > 0.01:
+        zone = [c for c in scene_cuts(src, start - 0.1, first_word + 0.02)
+                if start - 0.005 <= c <= first_word + 0.01]
+        if zone:
+            new_start = min(max(zone) - 0.3 * frame, first_word)
+    if end - last_word > 0.01:
+        zone = [c for c in scene_cuts(src, last_word - 0.02, end + 0.1)
+                if last_word - 0.01 <= c <= end + 0.005]
+        if zone:
+            new_end = max(min(zone) - 0.3 * frame, last_word)
+    return new_start, new_end

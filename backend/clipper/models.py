@@ -50,6 +50,10 @@ class ClipCandidate(BaseModel):
     # potongan "cold open": diputar di awal sebelum klip dimulai (waktu di video sumber)
     hook_start: float | None = None
     hook_end: float | None = None
+    hook_text: str = ""    # kalimat yang diucapkan di cold open
+    hook_type: str = ""    # claim | open_loop | emotion | pain_point | contrarian | number
+    hook_score: float = 0  # skor "juri dingin" 1-10
+    hook_note: str = ""    # catatan juri / alasan tanpa hook
 
     @property
     def has_spoken_hook(self) -> bool:

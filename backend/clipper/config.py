@@ -100,8 +100,14 @@ class SubtitleStyle(BaseModel):
 class HookSettings(BaseModel):
     # cold open: putar kalimat paling kuat dulu, lalu klip dari awal
     spoken: bool = True
-    # kilatan putih singkat saat pindah dari hook ke awal cerita
-    flash: bool = True
+    # hanya pakai hook jika skor "juri dingin" (1-10) minimal segini; kalau tidak, tanpa cold open
+    min_score: int = 7
+    # hook harus berada minimal sekian detik setelah awal klip (agar tidak terdengar dua kali berdekatan)
+    min_distance: float = 10.0
+    # perbesar gambar saat hook diputar supaya sambungan terlihat disengaja (1.0 = mati)
+    punch_in: float = 1.12
+    # dip = memudar lewat putih, flash = kilatan putih, cut = potong langsung
+    transition: Literal["dip", "flash", "cut"] = "dip"
     # teks hook besar di layar (selama hook diputar, atau `duration` detik jika tanpa cold open)
     enabled: bool = True
     duration: float = 2.5

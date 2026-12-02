@@ -1,23 +1,8 @@
 from clipper.config import Settings
-from clipper.models import Segment, Transcript, Word
 from clipper.select import manual_clip, select_clips, validate_candidates
 from clipper.select import llm as llm_module
+from helpers import make_transcript
 from clipper.select.sentences import build_sentences, parse_time, snap_range
-
-
-def make_transcript(n_sentences=40, words_per=8, word_len=0.5):
-    """Transkrip sintetis: setiap kalimat 8 kata x 0.5 detik = 4 detik, jeda 0.3 detik."""
-    segments, t = [], 0.0
-    for i in range(n_sentences):
-        words = []
-        for j in range(words_per):
-            text = f"kata{i}_{j}" + ("." if j == words_per - 1 else "")
-            words.append(Word(start=t, end=t + word_len * 0.9, text=text))
-            t += word_len
-        segments.append(Segment(start=words[0].start, end=words[-1].end,
-                                text=" ".join(w.text for w in words), words=words))
-        t += 0.3
-    return Transcript(language="id", duration=t, segments=segments)
 
 
 def test_parse_time():
@@ -98,29 +83,3 @@ def test_manual_clip_without_llm_key_still_works():
 
 def test_parse_json_handles_code_fences():
     assert llm_module.parse_json('```json\n{"clips": []}\n```') == {"clips": []}
-
-
-def test_validate_candidates_picks_cold_open_hook():
-    tr = make_transcript(60)
-    sentences = build_sentences(tr)
-    base = {"title": "A", "hook": "h", "score": 80, "reason": "", "caption": "", "hashtags": []}
-    clips = validate_candidates([
-        dict(base, start_line=0, end_line=9, hook_start_line=5, hook_end_line=5),
-        dict(base, title="B", start_line=20, end_line=29, hook_start_line=-1, hook_end_line=-1),
-        # hook di baris pertama klip -> tidak dipakai
-        dict(base, title="C", start_line=40, end_line=49, hook_start_line=40, hook_end_line=40),
-    ], sentences, Settings(), tr.duration)
-    by = {c.title: c for c in clips}
-    a = by["A"]
-    assert a.has_spoken_hook and a.start < a.hook_start < a.hook_end <= a.end
-    assert 1.5 <= a.hook_end - a.hook_start <= 10.5
-    assert not by["B"].has_spoken_hook and not by["C"].has_spoken_hook
-
-
-def test_hook_too_long_is_trimmed():
-    tr = make_transcript(60)
-    sentences = build_sentences(tr)
-    item = {"start_line": 0, "end_line": 12, "hook_start_line": 3, "hook_end_line": 10,
-            "title": "A", "hook": "", "score": 50, "reason": "", "caption": "", "hashtags": []}
-    clip = validate_candidates([item], sentences, Settings(), tr.duration)[0]
-    assert clip.has_spoken_hook and clip.hook_end - clip.hook_start <= 10.5

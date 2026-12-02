@@ -181,6 +181,37 @@ class _MouthReader:
             self._landmarker.close()
 
 
+def dead_edges(frames: list[FrameFaces], speech: list[tuple[float, float]], duration: float,
+               min_run: int = 3, max_trim: float = 8.0) -> tuple[float, float]:
+    """Detik yang bisa dipangkas di awal/akhir klip karena tidak ada wajah DAN hampir tanpa ucapan.
+
+    Menangkap kartu pertanyaan/judul yang tampil beberapa detik di tepi klip. Konservatif:
+    hanya memangkas jika wajah baru muncul setelah >= 0.8 dtk, dan ucapan di bagian itu paling banyak
+    2 kata (supaya pembicara yang menoleh tidak ikut terpotong).
+    """
+    n = len(frames)
+    if n < min_run + 2:
+        return 0.0, 0.0
+    step = frames[1].t - frames[0].t
+    present = [bool(f.faces) for f in frames]
+
+    def words_between(a: float, b: float) -> int:
+        return sum(1 for s, e in speech if a <= (s + e) / 2 < b)
+
+    head = tail = 0.0
+    first = next((i for i in range(n - min_run + 1) if all(present[i:i + min_run])), None)
+    if first is not None:
+        t_face = frames[first].t
+        if 0.8 <= t_face <= max_trim and words_between(0.0, t_face) <= 2:
+            head = t_face
+    last = next((i for i in range(n - 1, min_run - 2, -1) if all(present[i - min_run + 1:i + 1])), None)
+    if last is not None:
+        t_end = frames[last].t + step
+        if 0.8 <= duration - t_end <= max_trim and words_between(t_end, duration) <= 2:
+            tail = duration - t_end
+    return head, tail
+
+
 # ---------------------------------------------------------------------------
 # Rencana crop
 # ---------------------------------------------------------------------------
@@ -443,8 +474,12 @@ def _x_expression(segments: list[Segment]) -> str:
 
 
 def build_video_filter(plan: CropPlan, info: VideoInfo, out_w: int, out_h: int,
-                       in_label: str = "0:v", out_label: str = "vr") -> str:
-    """Rantai filter dari video sumber ke frame vertikal berukuran out_w x out_h."""
+                       in_label: str = "0:v", out_label: str = "vr", zoom: float = 1.0) -> str:
+    """Rantai filter dari video sumber ke frame vertikal berukuran out_w x out_h.
+
+    zoom > 1 memperbesar gambar (punch-in) agar potongan hook tampak sebagai "shot" berbeda.
+    Tidak berlaku untuk layout atas-bawah dan latar blur.
+    """
     if plan.mode == "stack":
         (x1, y1, w1, h1), (x2, y2, w2, h2) = plan.panels
         ph = _even(out_h / 2)
@@ -464,7 +499,13 @@ def build_video_filter(plan: CropPlan, info: VideoInfo, out_w: int, out_h: int,
             f"[bgb][fgs]overlay=(W-w)/2:(H-h)/2,setsar=1[{out_label}]"
         )
     x = _x_expression(plan.segments) if plan.segments else f"{(info.width - plan.crop_w) / 2:.1f}"
+    zoom_part = ""
+    if zoom > 1.001:
+        zw, zh = _even(out_w * zoom), _even(out_h * zoom)
+        # wajah biasanya di sepertiga atas: geser jendela zoom ke atas agar wajah tidak terpotong
+        zoom_part = (f",scale={zw}:{zh}:flags=lanczos,"
+                     f"crop={out_w}:{out_h}:(iw-{out_w})/2:(ih-{out_h})*0.2")
     return (
         f"[{in_label}]crop=w={plan.crop_w}:h={plan.crop_h}:x='{x}':y={plan.y},"
-        f"scale={out_w}:{out_h},setsar=1[{out_label}]"
+        f"scale={out_w}:{out_h}{zoom_part},setsar=1[{out_label}]"
     )

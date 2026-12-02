@@ -78,3 +78,28 @@ def snap_range(sentences: list[Sentence], start: float, end: float) -> tuple[int
         i += 1
     j = max(bisect.bisect_right(starts, end - 0.25) - 1, i)
     return i, j
+
+
+def speech_bounds(words: list[Word], start: float, end: float) -> tuple[float, float]:
+    """Awal kata pertama dan akhir kata terakhir yang berada di dalam [start, end]."""
+    inside = [w for w in words if (w.start + w.end) / 2 >= start and (w.start + w.end) / 2 <= end]
+    if not inside:
+        return start, end
+    return inside[0].start, inside[-1].end
+
+
+def pad_range(words: list[Word], start: float, end: float, head: float = 0.08,
+              tail: float = 0.25) -> tuple[float, float]:
+    """Beri jeda alami di awal/akhir rentang kata tanpa menyentuh kata tetangga.
+
+    `start` = awal kata pertama, `end` = akhir kata terakhir. Jika kata tetangga lebih dekat
+    dari jeda yang diminta, potong di tengah celah, sehingga tidak ada ujung kata yang terbawa.
+    """
+    new_start, new_end = start - head, end + tail
+    prev_end = max((w.end for w in words if w.end <= start + 0.001), default=None)
+    next_start = min((w.start for w in words if w.start >= end - 0.001), default=None)
+    if prev_end is not None and prev_end > new_start:
+        new_start = prev_end + max(start - prev_end, 0.0) * 0.5
+    if next_start is not None and next_start < new_end:
+        new_end = end + max(next_start - end, 0.0) * 0.5
+    return round(max(new_start, 0.0), 3), round(max(new_end, end + 0.02), 3)

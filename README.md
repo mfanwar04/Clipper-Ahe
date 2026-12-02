@@ -26,11 +26,17 @@ File `.bat` lain:
 |---|---|
 | `pilih-ulang.bat` | AI memilih ulang klip dari proyek terakhir, lalu render. Tanpa transkripsi ulang. |
 | `render-ulang.bat` | Render ulang klip proyek terakhir dengan pengaturan terbaru. Tanpa AI (gratis). |
+| `bandingkan-transisi.bat` | Render 1 klip dengan 3 gaya transisi hook (dip, flash, cut) untuk dipilih. |
+| `kirim-data.bat` | Kumpulkan data diagnosis proyek terakhir jadi satu ZIP kecil (tanpa video dan API key). |
 | `tes-gpu.bat` | Tes kecepatan transkripsi di GPU/CPU. |
 | `tes-transkripsi.bat` | Transkripsi dengan tampilan detail (untuk mencari masalah). |
 
-Setiap klip diawali **hook "cold open"**: kalimat paling kuat dari dalam klip diputar dulu
-(2–10 detik), lalu klip diputar dari awal ceritanya.
+Setiap klip bisa diawali **hook "cold open"**: kalimat paling kuat dari dalam klip diputar dulu
+(2–8 detik), lalu klip diputar dari awal ceritanya. Hook dipilih tiga tahap: AI menyusun kandidat,
+kode menolak yang cacat (diawali kata sambung, rujukan tak jelas, terlalu dekat awal klip, terpotong),
+lalu "juri dingin" (panggilan AI terpisah yang hanya melihat teks hook tanpa konteks) menilai 1–10.
+Skor di bawah 7 berarti klip tampil tanpa cold open. Potongan dibuat di batas kata, dan tidak
+melintasi pergantian adegan (mis. frame kartu pertanyaan).
 
 Semua data (proyek, klip, pengaturan, API key) disimpan di folder `data\`, hanya di laptopmu.
 

@@ -77,6 +77,7 @@ class Part:
     start: float
     end: float
     plan: CropPlan
+    zoom: float = 1.0  # punch-in; dipakai untuk potongan hook
 
     @property
     def duration(self) -> float:
@@ -85,27 +86,48 @@ class Part:
 
 def render_clip(src: Path, info: VideoInfo, parts: list[Part], spec: OutputSpec,
                 ass_path: Path | None, watermark: WatermarkSettings, out_path: Path,
-                progress: Callable[[float], None] | None = None, flash: bool = True) -> Path:
-    """Render satu klip dari satu atau beberapa potongan (mis. cold open + klip utama)."""
+                progress: Callable[[float], None] | None = None,
+                transition: str = "dip") -> Path:
+    """Render satu klip dari satu atau beberapa potongan (mis. cold open + klip utama).
+
+    transition: dip   = memudar lewat putih (video dan audio), halus dan terasa disengaja
+                flash = kilatan putih singkat
+                cut   = potong langsung
+    """
     duration = sum(p.duration for p in parts)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     inputs: list[str] = []
     chain: list[str] = []
+    parts_v: list[str] = []
+    n = len(parts)
     for i, part in enumerate(parts):
         inputs += ["-ss", f"{part.start:.3f}", "-t", f"{part.duration:.3f}", "-i", str(src)]
-        chain.append(build_video_filter(part.plan, info, spec.width, spec.height, f"{i}:v", f"pv{i}"))
+        label = f"pv{i}"
+        chain.append(build_video_filter(part.plan, info, spec.width, spec.height, f"{i}:v", label,
+                                        zoom=part.zoom))
+        if n > 1 and transition == "dip":
+            fx = []
+            if i < n - 1:
+                fx.append(f"fade=t=out:st={max(part.duration - 0.09, 0):.3f}:d=0.09:color=white")
+            if i > 0:
+                fx.append("fade=t=in:st=0:d=0.14:color=white")
+            if fx:
+                chain.append(f"[{label}]{','.join(fx)}[{label}f]")
+                label = f"{label}f"
+        parts_v.append(label)
         if info.has_audio:
-            # fade 30 ms di ujung tiap potongan agar sambungan tidak berbunyi "klik"
-            fo = max(part.duration - 0.03, 0)
-            chain.append(f"[{i}:a]aresample=48000,afade=t=in:d=0.03,afade=t=out:st={fo:.3f}:d=0.03[pa{i}]")
-    n = len(parts)
+            # ujung hook memudar agak panjang agar tidak terdengar terpotong; sambungan lain 30 ms
+            out_d = 0.12 if (n > 1 and i < n - 1 and transition != "cut") else 0.03
+            in_d = 0.06 if (i > 0 and transition != "cut") else 0.03
+            fo = max(part.duration - out_d, 0)
+            chain.append(f"[{i}:a]aresample=48000,afade=t=in:d={in_d},"
+                         f"afade=t=out:st={fo:.3f}:d={out_d}[pa{i}]")
     if n > 1:
-        pairs = "".join(f"[pv{i}]" + (f"[pa{i}]" if info.has_audio else "") for i in range(n))
+        pairs = "".join(f"[{parts_v[i]}]" + (f"[pa{i}]" if info.has_audio else "") for i in range(n))
         chain.append(f"{pairs}concat=n={n}:v=1:a={1 if info.has_audio else 0}[vc]"
                      + ("[ac]" if info.has_audio else ""))
         last, audio = "vc", "ac"
-        if flash:
-            # kilatan putih singkat di setiap sambungan
+        if transition == "flash":
             t = 0.0
             for part in parts[:-1]:
                 t += part.duration
@@ -113,7 +135,7 @@ def render_clip(src: Path, info: VideoInfo, parts: list[Part], spec: OutputSpec,
                              f"enable='between(t,{t - 0.04:.3f},{t + 0.08:.3f})'[fl{int(t * 1000)}]")
                 last = f"fl{int(t * 1000)}"
     else:
-        last, audio = "pv0", "pa0"
+        last, audio = parts_v[0], "pa0"
 
     if ass_path is not None:
         chain.append(f"[{last}]ass={_filter_path(ass_path)}:fontsdir={_filter_path(FONTS_DIR)}[v1]")

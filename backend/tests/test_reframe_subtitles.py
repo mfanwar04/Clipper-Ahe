@@ -96,3 +96,34 @@ def test_group_phrases_never_cross_part_boundary():
     phrases = group_phrases(words, max_words=5, breaks=[1.2])  # sambungan di t=1.2 (kata ke-3)
     assert [w.text for w in phrases[0].words] == ["w0", "w1", "w2"]
     assert phrases[0].end <= 1.2 + 1e-6
+
+
+def _frames(pattern, step=0.2):
+    return [FrameFaces(t=i * step, faces=[Face(0.5, 0.4, 0.1, 0.18, 0.1)] if p else [])
+            for i, p in enumerate(pattern)]
+
+
+def test_dead_edges_trims_silent_faceless_card_at_start():
+    from clipper.reframe import dead_edges
+
+    frames = _frames([0] * 10 + [1] * 40)          # kartu 2 dtk tanpa wajah, lalu pembicara
+    head, tail = dead_edges(frames, speech=[(2.5, 3.0), (3.1, 3.6)], duration=10.0)
+    assert abs(head - 2.0) < 1e-6 and tail == 0.0
+
+
+def test_dead_edges_keeps_speech_without_face():
+    from clipper.reframe import dead_edges
+
+    frames = _frames([0] * 10 + [1] * 40)
+    speech = [(0.2 * i, 0.2 * i + 0.15) for i in range(10)]   # ada ucapan saat wajah tak terlihat
+    assert dead_edges(frames, speech, 10.0) == (0.0, 0.0)
+
+
+def test_dead_edges_trims_tail_and_ignores_short_gaps():
+    from clipper.reframe import dead_edges
+
+    frames = _frames([1] * 40 + [0] * 12)
+    head, tail = dead_edges(frames, speech=[(1.0, 1.4)], duration=10.4)
+    assert head == 0.0 and 2.0 < tail <= 2.5
+    # jeda tanpa wajah hanya 0.4 dtk -> tidak dipangkas
+    assert dead_edges(_frames([0] * 2 + [1] * 48), [], 10.0) == (0.0, 0.0)

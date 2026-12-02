@@ -222,6 +222,50 @@ def _latest_project():
     return Project.open(found[-1].parent.name)
 
 
+def cmd_compare(args: argparse.Namespace) -> None:
+    """Render satu klip dengan 3 gaya transisi agar pengguna bisa memilih yang paling disukai."""
+    project = _latest_project()
+    settings = Settings.load()
+    clips = [c for c in project.load_candidates() if c.has_spoken_hook]
+    if not clips:
+        raise SystemExit("Belum ada klip dengan cold open. Jalankan pilih-ulang.bat dulu.")
+    clip = next((c for c in clips if c.id == args.clip), clips[0]) if args.clip else clips[0]
+    print(f"Klip: {clip.id}  hook: {clip.hook_text[:70]}")
+    for style in ("dip", "flash", "cut"):
+        st = settings.model_copy(deep=True)
+        st.hook.transition = style
+        out = project.render(clip, st, _progress, name=f"banding_{style}")
+        print(f"   {out.name}")
+    print(f"\nSelesai. Bandingkan banding_dip / banding_flash / banding_cut di: {project.clips_dir}")
+    if sys.platform == "win32":
+        import os
+
+        os.startfile(project.clips_dir)
+
+
+def cmd_bundle(_: argparse.Namespace) -> None:
+    """Kumpulkan data diagnosis (tanpa video) menjadi satu ZIP kecil untuk dikirim ke Claude."""
+    import zipfile
+
+    from .config import default_data_dir
+
+    project = _latest_project()
+    out = default_data_dir() / "kirim-ke-claude.zip"
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for name in ("project.json", "candidates.json", "transcript.json"):
+            f = project.path / name
+            if f.exists():
+                z.write(f, name)
+        for f in sorted(project.clips_dir.glob("*")):
+            if f.suffix in (".json", ".ass") and not f.name.startswith("banding_"):
+                z.write(f, f"clips/{f.name}")
+    print(f"Dibuat: {out}  ({out.stat().st_size / 1024:.0f} KB, tanpa video, tanpa API key)")
+    if sys.platform == "win32":
+        import os
+
+        os.startfile(out.parent)
+
+
 def cmd_reselect(args: argparse.Namespace) -> None:
     """Pilih ulang klip dengan AI dari transkrip yang sudah ada, lalu render (tanpa transkripsi)."""
     settings = Settings.load()
@@ -275,8 +319,13 @@ def _print_clips(clips) -> None:
         print(f"   [{c.id}] {fmt_time(c.start)}-{fmt_time(c.end)} ({c.duration:.0f}s) "
               f"skor {c.score}: {c.title}")
         if c.has_spoken_hook:
-            print(f"          hook pembuka: {fmt_time(c.hook_start)}-{fmt_time(c.hook_end)} "
-                  f"({c.hook_end - c.hook_start:.1f}s)")
+            print(f"          HOOK {fmt_time(c.hook_start)}-{fmt_time(c.hook_end)} "
+                  f"({c.hook_end - c.hook_start:.1f}s, juri {c.hook_score:.0f}/10): "
+                  f"\"{c.hook_text[:80]}\"")
+            if c.hook:
+                print(f"          teks layar: {c.hook}")
+        elif c.hook_note:
+            print(f"          {c.hook_note}")
         if c.reason:
             print(f"          {c.reason}")
 
@@ -325,6 +374,12 @@ def main(argv: list[str] | None = None) -> None:
     run.add_argument("--limit", type=int, help="render hanya N klip teratas")
     run.add_argument("--no-render", action="store_true")
     run.set_defaults(func=cmd_run)
+
+    cmp_ = sub.add_parser("compare-transitions", help="render 1 klip dengan 3 gaya transisi")
+    cmp_.add_argument("--clip", help="id klip, default: klip pertama yang punya cold open")
+    cmp_.set_defaults(func=cmd_compare)
+
+    sub.add_parser("bundle", help="kumpulkan data diagnosis untuk Claude").set_defaults(func=cmd_bundle)
 
     rs = sub.add_parser("reselect", help="pilih ulang klip dengan AI dari proyek terakhir, lalu render")
     rs.add_argument("--hint")
