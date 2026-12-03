@@ -1,0 +1,45 @@
+# Tes otomatis di Windows untuk setiap pull request dan setiap perubahan di main.
+# Tanpa GPU dan tanpa AI sungguhan (AI disimulasikan di tes); yang butuh GPU/AI/YouTube
+# dicek manual lewat docs/daftar-uji-rilis.md sebelum rilis.
+name: Tes
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Pasang FFmpeg
+        run: choco install ffmpeg -y --no-progress
+
+      - name: Pastikan FFmpeg terbaca (tes render tidak boleh diam-diam dilewati)
+        run: ffmpeg -version
+
+      - name: Pasang library (tanpa paket CUDA, tidak ada GPU di sini)
+        run: uv sync --locked --extra dev --no-install-package nvidia-cublas-cu12 --no-install-package nvidia-cudnn-cu12
+
+      - name: Jalankan tes
+        run: uv run --no-sync python -m pytest -q -rs

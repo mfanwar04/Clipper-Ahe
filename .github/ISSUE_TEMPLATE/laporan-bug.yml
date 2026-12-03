@@ -1,0 +1,50 @@
+name: Laporan bug / Bug report
+description: Ada yang tidak berjalan semestinya / Something is not working
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Terima kasih sudah melapor. Isi sesingkat yang Anda bisa; screenshot sangat membantu.
+        **Jangan tempel kunci API** di sini (laporan ini bisa dilihat publik).
+  - type: textarea
+    id: apa
+    attributes:
+      label: Apa yang terjadi?
+      description: Ceritakan apa yang Anda lihat. Tempel teks pesan error bila ada.
+    validations:
+      required: true
+  - type: textarea
+    id: langkah
+    attributes:
+      label: Langkah sampai terjadi
+      placeholder: |
+        1. Buka proyek ...
+        2. Tekan ...
+        3. Muncul ...
+    validations:
+      required: true
+  - type: textarea
+    id: harapan
+    attributes:
+      label: Seharusnya bagaimana?
+  - type: dropdown
+    id: parah
+    attributes:
+      label: Seberapa mengganggu?
+      options:
+        - Pekerjaan berhenti total (tidak bisa membuat klip)
+        - Mengganggu, tapi ada cara lain
+        - Kecil / tampilan saja
+    validations:
+      required: true
+  - type: input
+    id: versi
+    attributes:
+      label: Versi app
+      description: Terlihat di Pengaturan > Aplikasi (atau tulis tanggal update terakhir).
+  - type: textarea
+    id: lampiran
+    attributes:
+      label: Lampiran
+      description: Seret ke sini zip dari tombol "Laporkan masalah" (atau kirim-data.bat) dan screenshot. Zip ini tidak berisi video maupun kunci API.

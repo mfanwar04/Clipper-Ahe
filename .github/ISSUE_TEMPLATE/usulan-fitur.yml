@@ -1,0 +1,29 @@
+name: Usulan fitur / Feature request
+description: Ide fitur baru atau perbaikan cara kerja / A new feature or improvement
+labels: ["fitur"]
+body:
+  - type: textarea
+    id: masalah
+    attributes:
+      label: Masalah yang ingin diselesaikan
+      description: Apa yang sekarang merepotkan atau belum bisa?
+      placeholder: Contoh - setiap minggu saya harus mengetik ulang judul yang sama...
+    validations:
+      required: true
+  - type: textarea
+    id: usulan
+    attributes:
+      label: Usulan
+      description: Bayangkan tombol atau langkahnya. Contoh video/screenshot dari app lain boleh.
+    validations:
+      required: true
+  - type: dropdown
+    id: penting
+    attributes:
+      label: Seberapa penting?
+      options:
+        - Perlu segera (dipakai tiap minggu)
+        - Bagus untuk nanti
+        - Sekadar ide
+    validations:
+      required: true
