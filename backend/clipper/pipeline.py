@@ -192,6 +192,16 @@ class Project:
             c.id = f"clip{n:02d}"
             used.add(c.id)
 
+    def _voice_at(self, start: float):
+        """Pemilih pembicara dari suara untuk rentang yang dimulai di `start` (waktu sumber), atau None.
+        Analisis suara baru berjalan saat pertama kali ada klip 2 orang yang membutuhkannya."""
+        from .diarize import Voice
+
+        if getattr(self, "_voice", None) is None:
+            self._voice = Voice(self.path, self.source)
+        voice = self._voice
+        return lambda ts, mouth, seen, min_shot: voice.choose([start + t for t in ts], mouth, seen, min_shot)
+
     def render(self, clip: ClipCandidate, settings: Settings, progress: ProgressFn = _noop,
                name: str | None = None) -> Path:
         from .media import snap_to_cuts
@@ -244,7 +254,7 @@ class Project:
                 fw, lw = speech_bounds(all_words, a, b)
                 a2, b2 = snap_to_cuts(self.source, a, b, fw, lw, info.fps)
                 frames = analyze_faces(self.source, a2, b2, info, settings.reframe.analysis_fps)
-                plan = plan_reframe(frames, info, aspect, single, b2 - a2)
+                plan = plan_reframe(frames, info, aspect, single, b2 - a2, self._voice_at(a2))
                 add(Part(a2, b2, plan, push=max(settings.hook.punch_in - 1.0, 0.0), kind="teaser"),
                     frames, f"teaser{k}")
 
@@ -262,7 +272,8 @@ class Project:
         if (a2, b2) != (a, b):
             trims["snapped_clip"] = [round(a2 - a, 3), round(b2 - b, 3)]
         title_start = sum(pt.duration for pt in parts)
-        for n, (s0, s1, plan) in enumerate(plan_layout(frames, info, aspect, settings.reframe, b2 - a2)):
+        for n, (s0, s1, plan) in enumerate(plan_layout(frames, info, aspect, settings.reframe, b2 - a2,
+                                                       self._voice_at(a2))):
             sub = [FrameFaces(t=f.t - s0, faces=f.faces) for f in frames if s0 <= f.t < s1]
             add(Part(a2 + s0, a2 + s1, plan, kind="main", contiguous=n > 0), sub, f"main{n}")
         (self.clips_dir / f"{stem}.reframe.json").write_text(json.dumps({

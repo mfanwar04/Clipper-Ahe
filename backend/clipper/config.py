@@ -76,6 +76,8 @@ class ReframeSettings(BaseModel):
     two_person_layout: Literal["auto", "switch", "stack"] = "auto"
     # jeda minimal sebelum kamera boleh pindah pembicara (detik)
     min_shot_seconds: float = 1.5
+    # pilih pembicara dari suara (diarisasi) bila tersedia; jika mati/gagal, pakai gerak mulut
+    use_voice: bool = True
     # sampel analisis wajah per detik
     analysis_fps: float = 5.0
     # jika tidak ada wajah: crop tengah atau blur background

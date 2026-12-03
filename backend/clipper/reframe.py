@@ -267,7 +267,9 @@ def _ratio(aspect: str) -> float:
 
 
 def plan_reframe(frames: list[FrameFaces], info: VideoInfo, aspect: str,
-                 settings: ReframeSettings, duration: float) -> CropPlan:
+                 settings: ReframeSettings, duration: float, voice=None) -> CropPlan:
+    """`voice(times, mouth, seen, min_shot) -> list[int] | None` (opsional): pilihan pembicara dari suara,
+    dengan `times` relatif terhadap awal `frames`. None = pakai gerak mulut."""
     target = _ratio(aspect)
     src_ratio = info.width / info.height
     if src_ratio <= target * 1.02:
@@ -288,7 +290,8 @@ def plan_reframe(frames: list[FrameFaces], info: VideoInfo, aspect: str,
     if tracks is not None:
         if settings.two_person_layout == "stack":
             return _plan_stack(tracks, info, aspect)
-        segs, speaker = _plan_switch(frames, tracks, info, crop_w, duration, settings.min_shot_seconds)
+        segs, speaker = _plan_switch(frames, tracks, info, crop_w, duration, settings.min_shot_seconds,
+                                     voice if settings.use_voice else None)
         return CropPlan(mode="switch", crop_w=crop_w, crop_h=crop_h, segments=segs,
                         note="2 orang: gantian pembicara.",
                         debug={"tracks": tracks, "speaker": [int(k) for k in speaker]})
@@ -318,16 +321,16 @@ def exchange_windows(times: list[float], speaker: list[int], duration: float,
 
 
 def plan_layout(frames: list[FrameFaces], info: VideoInfo, aspect: str, settings: ReframeSettings,
-                duration: float) -> list[tuple[float, float, CropPlan]]:
+                duration: float, voice=None) -> list[tuple[float, float, CropPlan]]:
     """Daftar shot (awal, akhir, rencana crop) relatif terhadap awal rentang.
 
     Mode "auto" (2 orang): satu orang di layar saat bicara panjang, atas-bawah saat saling sahut.
     Mode lain: satu shot untuk seluruh rentang.
     """
     if settings.two_person_layout != "auto":
-        return [(0.0, duration, plan_reframe(frames, info, aspect, settings, duration))]
+        return [(0.0, duration, plan_reframe(frames, info, aspect, settings, duration, voice))]
     single = settings.model_copy(update={"two_person_layout": "switch"})
-    base = plan_reframe(frames, info, aspect, single, duration)
+    base = plan_reframe(frames, info, aspect, single, duration, voice)
     if base.mode != "switch" or "speaker" not in base.debug:
         return [(0.0, duration, base)]
     windows = exchange_windows([f.t for f in frames], base.debug["speaker"], duration)
@@ -346,7 +349,8 @@ def plan_layout(frames: list[FrameFaces], info: VideoInfo, aspect: str, settings
     shots = []
     for a, b, is_stack in bounds:
         sub = [FrameFaces(t=f.t - a, faces=f.faces) for f in frames if a <= f.t < b]
-        plan = plan_reframe(sub, info, aspect, stack if is_stack else single, b - a)
+        sub_voice = (lambda ts, m, s, ms, a=a: voice([t + a for t in ts], m, s, ms)) if voice else None
+        plan = plan_reframe(sub, info, aspect, stack if is_stack else single, b - a, sub_voice)
         shots.append((a, b, plan))
     return shots
 
@@ -419,7 +423,7 @@ def _smooth_segments(times: list[float], targets: list[float], W: int, crop_w: i
 
 
 def _plan_switch(frames: list[FrameFaces], tracks: list[float], info: VideoInfo, crop_w: int,
-                 duration: float, min_shot: float) -> tuple[list[Segment], list[int]]:
+                 duration: float, min_shot: float, voice=None) -> tuple[list[Segment], list[int]]:
     W = info.width
     n = len(frames)
     mouth = np.zeros((n, 2))
@@ -444,7 +448,9 @@ def _plan_switch(frames: list[FrameFaces], tracks: list[float], info: VideoInfo,
                 pos[i, k] = last
 
     times = [fr.t for fr in frames]
-    speaker = pick_speakers(mouth, seen, times, min_shot, motion)
+    speaker = voice(times, mouth, seen, min_shot) if voice else None
+    if speaker is None:
+        speaker = pick_speakers(mouth, seen, times, min_shot, motion)
 
     # pecah menjadi shot (potongan per pembicara), tiap shot mengikuti wajah pembicaranya
     segs: list[Segment] = []
