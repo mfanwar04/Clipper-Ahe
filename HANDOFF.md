@@ -71,7 +71,7 @@ Terbukti di laptop pengguna: `setup.bat`, Whisper di GPU (video 13 menit ±81 dt
 ## Langkah berikutnya yang disarankan
 1. Nilai teaser hasil prompt baru bersama pengguna (`candidates.json`: `hook_note`, tidak ada potongan yang dipakai dua klip).
 2. Validasi diarisasi per jendela di video berlabel: `check-speaker` vs baseline "selalu kiri"; bila jendela pendek (teaser 3 dtk) dengan satu suara terpecah jadi 2, pertimbangkan `num_clusters=-1` + ambang untuk jendela < 20 dtk.
-3. Mulai **tahap 2**: backend FastAPI (job queue satu per satu, upload/link, progres + ETA, **koreksi transkrip**, kandidat, render, putar klip) + frontend React yang sudah di-build disimpan di repo (laptop tanpa Node.js). Tidak ada skill UI/UX yang ditemukan; mulai dengan **mockup yang bisa diklik untuk disetujui pengguna** (opsi C, PLAN.md bagian 8), lalu bangun. Halaman daftar permintaan klip memakai `clipper.requests` yang sudah ada. `Project` di `pipeline.py` sudah memisahkan langkah.
+3. Mulai **tahap 2**: backend FastAPI (job queue satu per satu, upload/link, progres + ETA, **koreksi transkrip**, kandidat, render, putar klip) + frontend React (Node v24 / npm 11 sudah ada di laptop). Tidak ada skill UI/UX yang ditemukan; mulai dengan **mockup yang bisa diklik untuk disetujui pengguna** (opsi C, PLAN.md bagian 8), lalu bangun. Halaman daftar permintaan klip memakai `clipper.requests` yang sudah ada. `Project` di `pipeline.py` sudah memisahkan langkah.
 4. Tahap 5: tombol "Update app" (`git pull`) dan "Update yt-dlp".
 
 ## Jebakan yang sudah pernah terjadi
