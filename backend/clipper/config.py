@@ -148,6 +148,9 @@ class HookSettings(BaseModel):
     # efek suara buatan app: whoosh di kilatan, hit saat judul muncul, swish antar-potongan teaser
     sfx: bool = True
     sfx_volume: float = 1.0  # 0 = mati, 1 = normal, 1.5 = lebih keras
+    # set efek suara (sfx.py, issue #70): classic = sejak awal, soft = lembut, punchy = tegas,
+    # digital = elektronik/glitch, cinematic = riser panjang + dentuman besar
+    sfx_set: Literal["classic", "soft", "punchy", "digital", "cinematic"] = "classic"
     # JUDUL besar di tengah layar, muncul tepat setelah teaser (atau di awal jika tanpa teaser)
     enabled: bool = True
     duration: float = 2.6
