@@ -1,5 +1,7 @@
 // Detail proyek: 4 langkah (Transkrip -> Pilih klip -> Review klip -> Hasil).
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { Icon } from "../components/Icon";
+import { RemoveProject } from "../components/RemoveProject";
 import { api, Job, ProjectDetail } from "../api";
 import { t } from "../i18n";
 import { useApp, isActive } from "../state";
@@ -26,6 +28,7 @@ export interface StepProps {
 export function ProjectPage({ pid, step, clip, from }: { pid: string; step?: string; clip?: string; from?: string }) {
   const { go, version, jobs } = useApp();
   const { data: p, error, reload } = useLoad(() => api.project(pid), [pid, version(pid)]);
+  const [removing, setRemoving] = useState(false);
   const rendering = jobs.some((j) => j.project_id === pid && j.kind === "render" && j.status === "running");
 
   // selama render berjalan, ambil data tiap 5 detik agar klip yang sudah jadi langsung muncul
@@ -54,7 +57,11 @@ export function ProjectPage({ pid, step, clip, from }: { pid: string; step?: str
   return (
     <>
       {back}
-      <h1 style={{ marginTop: 6 }}>{cleanName(p.name)}</h1>
+      <div className="row between" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}>
+        <h1 style={{ marginTop: 6, minWidth: 0 }}>{cleanName(p.name)}</h1>
+        <button className="btn sm ghost" style={{ marginTop: 6 }} onClick={() => setRemoving(true)}><Icon name="trash" size={15} />{t("Hapus proyek", "Delete project")}</button>
+      </div>
+      {removing ? <RemoveProject p={p} onClose={() => setRemoving(false)} onDone={() => go("/proyek")} /> : null}
       <p className="sub">
         {fmt(p.duration)} | {p.width}x{p.height}, {Math.round(p.fps)} fps | {p.clips} {t("klip", p.clips === 1 ? "clip" : "clips")}, {p.rendered} {t("sudah dirender", "rendered")}
         {p.source_exists ? "" : ` | ${t("video sumber sudah dihapus", "source video has been deleted")}`}
