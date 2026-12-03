@@ -88,12 +88,13 @@ menjadi klip pendek vertikal 30–90 detik untuk TikTok, Reels, dan Shorts.
 
 - `setup.bat` (dijalankan sekali): memakai `uv` untuk menginstal Python, library, FFmpeg, dan library CUDA.
 - `start.bat`: menjalankan server dan otomatis membuka browser.
+- **Bentuk aplikasi (keputusan pengguna 2026-12-03, opsi C "web app yang terasa seperti aplikasi"):** UI dibangun sebagai web app lokal (FastAPI + React), dibuka lewat **shortcut desktop berikon AHE** yang membuka **jendela sendiri** (mode aplikasi Edge/Chrome: tanpa bilah alamat/tab); jendela server disembunyikan. Tim bisa membuka dari laptop/HP lain di Wi-Fi yang sama. Bukan `.exe` PyInstaller (2-3 GB, sering ditandai Defender/SmartScreen, update berat); installer `.exe` baru dipertimbangkan bila app dibagikan ke cabang lain.
 - Tombol **Update app** (mengunduh versi terbaru dari repo GitHub publik) dan **Update yt-dlp**.
 
 ## 9. Urutan pembangunan
 
 1. Pipeline inti: transkripsi → pilih klip → potong → reframe → subtitle (bisa dites).
-2. UI dasar: upload, **koreksi transkrip** (bagian 3 butir 2), daftar kandidat, render.
+2. UI dasar: upload, **koreksi transkrip** (bagian 3 butir 2), daftar kandidat, **daftar permintaan klip** (tempel teks berisi nama, rentang menit, dan judul per klip; salah ketik waktu dibetulkan, entri ganda dibuang, judul dipakai apa adanya, klip ditambahkan ke video yang sudah ditranskripsi), render.
 3. Editor: timeline + waveform, trim, edit subtitle.
 4. Pengaturan lengkap, preset, dan export.
 5. Installer (`setup.bat` / `start.bat`) + tombol update.
