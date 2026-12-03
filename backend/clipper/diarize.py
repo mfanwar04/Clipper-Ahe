@@ -78,7 +78,23 @@ def diarize(source: Path, threshold: float = 0.5) -> list[tuple[float, float, in
         embedding=sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=str(emb), num_threads=threads),
         clustering=sherpa_onnx.FastClusteringConfig(num_clusters=-1, threshold=threshold),
         min_duration_on=0.2, min_duration_off=0.3)
-    res = sherpa_onnx.OfflineSpeakerDiarization(cfg).process(audio).sort_by_start_time()
+    import time
+
+    t0, last = time.time(), [0.0]
+
+    def progress(done: int, total: int) -> int:
+        """Cetak persen dan perkiraan sisa waktu (paling sering tiap 5 detik)."""
+        now = time.time()
+        if total > 0 and (now - last[0] >= 5 or done >= total):
+            last[0] = now
+            frac = done / total
+            left = (now - t0) * (1 - frac) / frac if frac > 0.02 else None
+            eta = f", sisa sekitar {max(1, round(left / 60))} menit" if left is not None else ""
+            print(f"\r  Analisis suara: {frac * 100:.0f}%{eta}      ", end="", flush=True)
+        return 0
+
+    res = sherpa_onnx.OfflineSpeakerDiarization(cfg).process(audio, callback=progress).sort_by_start_time()
+    print()
     return [(float(r.start), float(r.end), int(r.speaker)) for r in res]
 
 
