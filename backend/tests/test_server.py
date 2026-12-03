@@ -1,0 +1,276 @@
+"""Tes server web app (FastAPI) dan antrian pekerjaan. Tanpa AI, GPU, atau video asli."""
+import json
+import threading
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from clipper.models import ClipCandidate
+from clipper.pipeline import Project, ProjectInfo
+from clipper.server import create_app
+from clipper.server.jobs import JobQueue
+from helpers import make_transcript
+
+PID = "20261203-100000-tes"
+
+
+def make_project(data_dir, pid=PID, transcript=True, clips=2):
+    path = data_dir / "projects" / pid
+    (path / "clips").mkdir(parents=True)
+    info = ProjectInfo(id=pid, name="Video tes", width=1920, height=1080, fps=25, duration=164.0)
+    (path / "project.json").write_text(info.model_dump_json(), encoding="utf-8")
+    (path / "source.mp4").write_bytes(b"0123456789" * 100)
+    if transcript:
+        (path / "transcript.json").write_text(make_transcript().model_dump_json(), encoding="utf-8")
+    p = Project(path)
+    p.save_candidates([ClipCandidate(id=f"clip{i + 1:02d}", start=10.0 * i, end=10.0 * i + 40,
+                                     title=f"Judul {i + 1}") for i in range(clips)])
+    return p
+
+
+@pytest.fixture
+def env(tmp_path):
+    app = create_app(tmp_path)
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+    yield client, app.state.jobs, tmp_path
+    app.state.jobs.stop()
+
+
+def wait_job(client, job_id, timeout=10.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        j = client.get(f"/api/jobs/{job_id}").json()
+        if j["status"] not in ("queued", "running"):
+            return j
+        time.sleep(0.02)
+    raise AssertionError("pekerjaan tidak selesai")
+
+
+# --- hanya laptop ini ---------------------------------------------------------------------------------
+def test_only_localhost_and_no_foreign_origin(env):
+    client, _, _ = env
+    assert client.get("/api/health").status_code == 200
+    assert client.get("/api/health", headers={"Origin": "http://localhost:5173"}).status_code == 200
+    assert client.get("/api/health", headers={"Origin": "https://situs-jahat.com"}).status_code == 403
+    assert client.get("/api/health", headers={"Host": "situs-jahat.com"}).status_code == 403
+
+
+# --- proyek lama terbuka langsung --------------------------------------------------------------------
+def test_list_and_open_existing_project(env):
+    client, _, data = env
+    p = make_project(data)
+    (p.clips_dir / "clip01.mp4").write_bytes(b"x" * 50)
+    (p.clips_dir / "clip01.json").write_text(json.dumps({"duration": 41.5, "encoder": "libx264"}))
+    projects = client.get("/api/projects").json()
+    assert [x["id"] for x in projects] == [PID]
+    assert projects[0]["clips"] == 2 and projects[0]["rendered"] == 1 and projects[0]["has_transcript"]
+    d = client.get(f"/api/projects/{PID}").json()
+    c1, c2 = d["candidates"]
+    assert c1["render"]["duration"] == 41.5 and c1["render"]["url"].endswith("/files/clips/clip01.mp4")
+    assert c2["render"] is None
+    t = client.get(f"/api/projects/{PID}/transcript").json()
+    assert t["segments"][0]["words"][0]["text"] == "kata0_0"
+    assert client.get("/api/projects/tidak-ada").status_code == 404
+
+
+def test_video_files_support_range_and_block_other_files(env):
+    client, _, data = env
+    make_project(data)
+    r = client.get(f"/api/projects/{PID}/files/source.mp4", headers={"Range": "bytes=10-19"})
+    assert r.status_code == 206 and r.content == b"0123456789"
+    assert client.get(f"/api/projects/{PID}/files/project.json").status_code == 404
+    assert client.get(f"/api/projects/{PID}/files/../../settings.json").status_code == 404
+    assert client.get(f"/api/projects/{PID}/files/clips/clip09.mp4").status_code == 404
+
+
+def test_edit_and_remove_clip(env):
+    client, _, data = env
+    p = make_project(data)
+    r = client.patch(f"/api/projects/{PID}/clips/clip02", json={"title": "Baru", "hashtags": ["#ahe"]})
+    assert r.status_code == 200 and r.json()["title"] == "Baru"
+    assert client.patch(f"/api/projects/{PID}/clips/clip02", json={"start": 0}).status_code == 422
+    assert client.delete(f"/api/projects/{PID}/clips/clip01").status_code == 200
+    assert [c.id for c in p.load_candidates()] == ["clip02"]
+    assert p.load_candidates()[0].hashtags == ["#ahe"]
+
+
+# --- pengaturan --------------------------------------------------------------------------------------
+def test_settings_patch_saves_changes_and_never_returns_keys(env):
+    client, _, data = env
+    r = client.patch("/api/settings", json={"api_keys": {"anthropic": "sk-ant-rahasia-1234"},
+                                            "hook": {"font_size": 150}})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["api_keys"]["anthropic"] == {"set": True, "hint": "...1234"}
+    assert "rahasia" not in r.text and body["hook"]["font_size"] == 150
+    saved = json.loads((data / "settings.json").read_text(encoding="utf-8"))
+    assert saved["api_keys"]["anthropic"] == "sk-ant-rahasia-1234"
+    assert saved["hook"] == {"font_size": 150}  # hanya yang diubah
+    # mengubah hal lain tidak menghapus kunci
+    client.patch("/api/settings", json={"subtitle": {"enabled": False}})
+    assert client.get("/api/settings").json()["api_keys"]["anthropic"]["set"]
+    assert client.patch("/api/settings", json={"llm": {"provider": "tidak-ada"}}).status_code == 422
+
+
+def test_check_requests_without_ai(env):
+    client, _, _ = env
+    text = "Pak Giyas\n1.00 - 1.45\nJudul satu\n\nPak Giyas\n1.00-1.45\nJudul ganda\n"
+    r = client.post("/api/requests/check", json={"text": text, "duration": 600}).json()
+    assert len(r["requests"]) == 1 and len(r["warnings"]) == 1
+    req = r["requests"][0]
+    assert (req["start"], req["end"], req["title"], req["name"]) == (60, 105, "Judul satu", "Pak Giyas")
+
+
+# --- antrian -----------------------------------------------------------------------------------------
+def test_render_job_reports_standard_progress(env, monkeypatch):
+    client, jobs, data = env
+    make_project(data)
+    gate = threading.Event()
+
+    def fake_render(self, clip, settings, progress, name=None):
+        steps = 12 if clip.id == "clip01" else 1
+        for k in range(steps):  # clip01: 0% -> 55% dalam +-3 detik, lalu menunggu
+            progress(k * 0.05, f"{clip.id} - render video")
+            time.sleep(0.25 if clip.id == "clip01" else 0)
+        if clip.id == "clip01":
+            gate.wait(10)
+        progress(1.0, f"{clip.id} - selesai")
+        out = self.clips_dir / f"{clip.id}.mp4"
+        out.write_bytes(b"v")
+        return out
+
+    monkeypatch.setattr(Project, "render", fake_render)
+    r = client.post(f"/api/projects/{PID}/render", json={"clips": []})
+    assert r.status_code == 202
+    job_id = r.json()["id"]
+    time.sleep(3.3)  # sisa waktu baru dihitung setelah persen bergerak >= 2 detik
+    j = client.get(f"/api/jobs/{job_id}").json()
+    assert j["status"] == "running" and j["step"] == "clip01 - render video"
+    assert 0.25 <= j["progress"] <= 0.3  # 55% dari klip pertama (2 klip sama panjang)
+    assert j["remaining"] is not None and j["finish_at"]
+    assert "berjalan" in j["text"] and "sisa" in j["text"] and "selesai" in j["text"]
+    gate.set()
+    j = wait_job(client, job_id)
+    assert j["status"] == "done" and j["progress"] == 1.0
+    assert j["result"]["files"] == ["clips/clip01.mp4", "clips/clip02.mp4"]
+
+
+def test_select_requires_transcript_and_hint(env, monkeypatch):
+    client, _, data = env
+    make_project(data, transcript=False)
+    assert client.post(f"/api/projects/{PID}/select", json={}).status_code == 409
+    make_project(data, pid="20261203-110000-dua")
+    assert client.post("/api/projects/20261203-110000-dua/select",
+                       json={"mode": "guided"}).status_code == 422
+    seen = {}
+
+    def fake_select(self, settings, hint="", time_range=None):
+        seen.update(hint=hint, time_range=time_range)
+        return self.load_candidates()
+
+    monkeypatch.setattr(Project, "select", fake_select)
+    r = client.post("/api/projects/20261203-110000-dua/select",
+                    json={"mode": "guided", "hint": "bagian biaya", "start": "00:01:00", "end": "2:00"})
+    j = wait_job(client, r.json()["id"])
+    assert j["status"] == "done" and j["result"]["clips"] == ["clip01", "clip02"]
+    assert seen == {"hint": "bagian biaya", "time_range": (60.0, 120.0)}
+
+
+def test_failed_job_shows_message_and_can_retry(env, monkeypatch):
+    client, _, data = env
+    make_project(data)
+    calls = []
+
+    def flaky(self, settings, start, end):
+        calls.append((start, end))
+        if len(calls) == 1:
+            raise RuntimeError("Kunci API Anthropic belum diisi.")
+        return ClipCandidate(id="clip03", start=start, end=end)
+
+    monkeypatch.setattr(Project, "add_manual", flaky)
+    r = client.post(f"/api/projects/{PID}/manual", json={"start": "1:00", "end": "1:40"})
+    j = wait_job(client, r.json()["id"])
+    assert j["status"] == "failed" and "Kunci API" in j["error"]
+    assert client.post(f"/api/jobs/{j['id']}/retry").status_code == 200
+    j = wait_job(client, j["id"])
+    assert j["status"] == "done" and j["error"] == "" and calls == [(60.0, 100.0)] * 2
+    assert client.post(f"/api/jobs/{j['id']}/retry").status_code == 409
+
+
+def test_jobs_run_one_at_a_time_and_cancel(tmp_path):
+    running, order, release = [], [], threading.Event()
+
+    def slow(job, rep):
+        running.append(job.id)
+        try:
+            assert len(running) == 1  # tidak pernah dua sekaligus
+            order.append(job.params["n"])
+            for _ in range(200):
+                rep(0.1, "kerja")
+                if release.is_set():
+                    break
+                time.sleep(0.01)
+        finally:
+            running.remove(job.id)
+
+    q = JobQueue(tmp_path / "jobs.json", {"slow": slow})
+    try:
+        a, b, c = (q.submit("slow", params={"n": n}) for n in range(3))
+        time.sleep(0.1)
+        q.cancel(c.id)          # masih menunggu: langsung batal
+        q.cancel(a.id)          # sedang berjalan: berhenti di laporan progres berikutnya
+        release.set()
+        assert q.wait_idle()
+        assert [q.get(x.id).status for x in (a, b, c)] == ["cancelled", "done", "cancelled"]
+        assert order == [0, 1]
+    finally:
+        q.stop()
+
+
+def test_queue_survives_restart(tmp_path):
+    path = tmp_path / "jobs.json"
+    q = JobQueue(path, {"x": lambda job, rep: None}, autostart=False)
+    a = q.submit("x")
+    b = q.submit("x")
+    q.jobs[0].status = "running"  # seolah laptop mati saat a berjalan
+    q._save()
+    q2 = JobQueue(path, {"x": lambda job, rep: {"ok": True}})
+    try:
+        assert q2.get(a.id).status == "interrupted" and "Terputus" in q2.get(a.id).error
+        assert q2.wait_idle()
+        assert q2.get(b.id).status == "done"  # yang menunggu dilanjutkan
+        q2.retry(a.id)
+        assert q2.wait_idle() and q2.get(a.id).status == "done"
+    finally:
+        q2.stop()
+
+
+# --- render: batal menghentikan FFmpeg ----------------------------------------------------------------
+def test_cancel_during_render_kills_ffmpeg(tmp_path, monkeypatch):
+    from clipper import render
+
+    class FakeProc:
+        killed = False
+
+        def __init__(self, *a, **k):
+            self.stdout = iter(["out_time_us=1000000\n", "out_time_us=2000000\n", "out_time_us=3000000\n"])
+            self.stderr = None
+
+        def kill(self):
+            FakeProc.killed = True
+
+        def wait(self):
+            return -9
+
+    monkeypatch.setattr(render.subprocess, "Popen", FakeProc)
+    out = tmp_path / "clip01.mp4"
+    out.write_bytes(b"setengah jadi")
+
+    def progress(frac):
+        if frac >= 0.2:
+            raise KeyboardInterrupt  # sama seperti Cancelled dari antrian
+
+    with pytest.raises(KeyboardInterrupt):
+        render._run_ffmpeg(["ffmpeg"], 10.0, progress, out)
+    assert FakeProc.killed and not out.exists()

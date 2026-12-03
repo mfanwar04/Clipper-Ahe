@@ -1,0 +1,361 @@
+"""Server web app Clipper Hebat (FastAPI). Hanya untuk laptop ini sendiri: 127.0.0.1, tanpa login.
+
+Semua langkah berat (video baru, transkripsi, AI, render) masuk antrian satu per satu (jobs.py);
+API mengembalikan pekerjaan itu dan web app menanyakan progresnya lewat /api/jobs.
+Proyek lama (data/projects/<id>/) langsung terbuka tanpa diproses ulang.
+"""
+from __future__ import annotations
+
+import json
+import re
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any, Literal
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, Field
+
+from ..config import Settings, default_data_dir
+from ..pipeline import Project
+from ..select.sentences import parse_time
+from .handlers import make_handlers
+from .jobs import JobQueue
+
+APP_NAME = "Clipper Hebat"
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+EDITABLE_CLIP_FIELDS = {"title", "hook", "caption", "hashtags"}
+
+
+# --- bentuk permintaan --------------------------------------------------------------------------------
+Seconds = float | str  # 754.2 atau "12:34" / "00:12:34"
+
+
+def _sec(v: Seconds | None) -> float | None:
+    if v is None or v == "":
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    try:
+        return parse_time(v)
+    except ValueError:
+        raise HTTPException(422, f"Format waktu tidak dikenal: {v!r} (contoh 12:34 atau 00:12:34)")
+
+
+class ImportBody(BaseModel):
+    source: str = Field(description="Path file video di laptop ini, atau link YouTube")
+    name: str = ""
+    transcribe: bool = True
+
+
+class SelectBody(BaseModel):
+    mode: Literal["auto", "guided"] = "auto"
+    hint: str = ""
+    start: Seconds | None = None
+    end: Seconds | None = None
+
+
+class ManualBody(BaseModel):
+    start: Seconds
+    end: Seconds
+
+
+class RequestsBody(BaseModel):
+    text: str
+
+
+class CheckRequestsBody(BaseModel):
+    text: str
+    duration: float | None = None
+
+
+class RenderBody(BaseModel):
+    clips: list[str] = Field(default_factory=list, description="Kosong = semua klip")
+
+
+# --- bantuan ------------------------------------------------------------------------------------------
+def _mask(key: str) -> dict:
+    return {"set": bool(key), "hint": f"...{key[-4:]}" if len(key) >= 8 else ""}
+
+
+def _deep_merge(base: dict, patch: dict) -> dict:
+    out = dict(base)
+    for k, v in patch.items():
+        out[k] = _deep_merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
+def _project_summary(p: Project) -> dict:
+    clips_dir = p.clips_dir
+    return {
+        **p.info.model_dump(),
+        "has_transcript": (p.path / "transcript.json").exists(),
+        "source_exists": p.source.exists(),
+        "clips": len(p.load_candidates()),
+        "rendered": len(list(clips_dir.glob("*.mp4"))) if clips_dir.exists() else 0,
+    }
+
+
+def _clip_view(p: Project, clip) -> dict:
+    d = clip.model_dump()
+    meta_path = p.clips_dir / f"{clip.id}.json"
+    video = p.clips_dir / f"{clip.id}.mp4"
+    d["render"] = None
+    if video.exists():
+        meta = {}
+        if meta_path.exists():
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            except ValueError:
+                meta = {}
+        d["render"] = {
+            "file": f"clips/{video.name}",
+            "url": f"/api/projects/{p.info.id}/files/clips/{video.name}",
+            "updated": video.stat().st_mtime,
+            "size": video.stat().st_size,
+            **{k: meta.get(k) for k in ("duration", "teaser_seconds", "encoder", "width", "height",
+                                        "reframe", "shots", "trims", "warnings", "loudness")},
+        }
+    return d
+
+
+# --- aplikasi -----------------------------------------------------------------------------------------
+def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> FastAPI:
+    data = Path(data_dir) if data_dir else default_data_dir()
+    jobs = queue or JobQueue(data / "jobs.json", make_handlers(data))
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        yield
+        jobs.stop()
+
+    app = FastAPI(title=APP_NAME, version="0.2.0", lifespan=lifespan)
+    app.state.data_dir, app.state.jobs = data, jobs
+
+    @app.middleware("http")
+    async def local_only(request: Request, call_next):
+        """Hanya laptop ini: tolak Host/Origin selain localhost (melindungi dari situs lain yang mencoba
+        memanggil server ini lewat browser, mis. DNS rebinding atau formulir tersembunyi)."""
+        host = (request.headers.get("host") or "").rsplit(":", 1)[0].strip("[]")
+        origin = request.headers.get("origin")
+        if host not in LOCAL_HOSTS or (origin and urlsplit(origin).hostname not in LOCAL_HOSTS):
+            return JSONResponse({"detail": "Hanya bisa dibuka dari laptop ini."}, status_code=403)
+        return await call_next(request)
+
+    def open_project(pid: str) -> Project:
+        if not re.fullmatch(r"[\w.-]+", pid):
+            raise HTTPException(404, "Proyek tidak ditemukan.")
+        try:
+            return Project.open(pid, data)
+        except FileNotFoundError:
+            raise HTTPException(404, "Proyek tidak ditemukan.")
+
+    def need_transcript(p: Project) -> None:
+        if not (p.path / "transcript.json").exists():
+            raise HTTPException(409, "Proyek ini belum punya transkrip. Jalankan transkripsi dulu.")
+
+    def queued(job) -> JSONResponse:
+        return JSONResponse(job.view(), status_code=202)
+
+    # --- umum --------------------------------------------------------------------------------------
+    @app.get("/api/health")
+    def health() -> dict:
+        return {"app": APP_NAME, "version": app.version, "data_dir": str(data)}
+
+    # --- proyek ------------------------------------------------------------------------------------
+    @app.get("/api/projects")
+    def list_projects() -> list[dict]:
+        found = sorted((data / "projects").glob("*/project.json"), reverse=True)
+        out = []
+        for f in found:
+            try:
+                out.append(_project_summary(Project(f.parent)))
+            except ValueError:
+                continue  # project.json rusak: lewati, jangan gagalkan seluruh daftar
+        return out
+
+    @app.post("/api/projects", status_code=202)
+    def new_project(body: ImportBody):
+        src = body.source.strip().strip('"')  # "Copy as path" di Windows memberi tanda kutip
+        if not src.startswith(("http://", "https://")) and not Path(src).is_file():
+            raise HTTPException(422, f"File video tidak ditemukan: {src}")
+        label = body.name or (src if src.startswith("http") else Path(src).stem)
+        return queued(jobs.submit("import", f"Video baru: {label}",
+                                  params={"source": src, "name": body.name, "transcribe": body.transcribe}))
+
+    @app.get("/api/projects/{pid}")
+    def project_detail(pid: str) -> dict:
+        p = open_project(pid)
+        return {**_project_summary(p), "candidates": [_clip_view(p, c) for c in p.load_candidates()]}
+
+    @app.get("/api/projects/{pid}/transcript")
+    def project_transcript(pid: str) -> dict:
+        p = open_project(pid)
+        t = p.load_transcript()
+        if t is None:
+            raise HTTPException(404, "Transkrip belum ada.")
+        return t.model_dump()
+
+    @app.get("/api/projects/{pid}/files/{rel:path}")
+    def project_file(pid: str, rel: str):
+        """Video sumber dan hasil klip (mendukung Range, jadi video bisa digeser/seek)."""
+        p = open_project(pid)
+        target = (p.path / rel).resolve()
+        allowed = (target.parent == p.path.resolve() and target.name.startswith("source.")) or \
+                  (target.parent == p.clips_dir.resolve() and target.suffix == ".mp4")
+        if not allowed or not target.is_file():
+            raise HTTPException(404, "File tidak ditemukan.")
+        return FileResponse(target)
+
+    @app.patch("/api/projects/{pid}/clips/{cid}")
+    def edit_clip(pid: str, cid: str, patch: dict[str, Any]) -> dict:
+        p = open_project(pid)
+        bad = set(patch) - EDITABLE_CLIP_FIELDS
+        if bad:
+            raise HTTPException(422, f"Kolom tidak bisa diubah: {', '.join(sorted(bad))}")
+        clips = p.load_candidates()
+        clip = next((c for c in clips if c.id == cid), None)
+        if clip is None:
+            raise HTTPException(404, "Klip tidak ditemukan.")
+        updated = clip.model_validate(clip.model_dump() | patch)
+        clips[clips.index(clip)] = updated
+        p.save_candidates(clips)
+        return _clip_view(p, updated)
+
+    @app.delete("/api/projects/{pid}/clips/{cid}")
+    def remove_clip(pid: str, cid: str) -> dict:
+        """Buang klip dari daftar kandidat (file hasil render tidak dihapus)."""
+        p = open_project(pid)
+        clips = p.load_candidates()
+        keep = [c for c in clips if c.id != cid]
+        if len(keep) == len(clips):
+            raise HTTPException(404, "Klip tidak ditemukan.")
+        p.save_candidates(keep)
+        return {"removed": cid}
+
+    # --- langkah berat (masuk antrian) --------------------------------------------------------------
+    @app.post("/api/projects/{pid}/transcribe", status_code=202)
+    def start_transcribe(pid: str):
+        p = open_project(pid)
+        if not p.source.exists():
+            raise HTTPException(409, "Video sumber proyek ini sudah dihapus.")
+        return queued(jobs.submit("transcribe", f"Transkripsi: {p.info.name}", pid))
+
+    @app.post("/api/projects/{pid}/select", status_code=202)
+    def start_select(pid: str, body: SelectBody):
+        p = open_project(pid)
+        need_transcript(p)
+        if body.mode == "guided" and not body.hint.strip():
+            raise HTTPException(422, "Mode Arahan butuh arahan (contoh: cari bagian yang membahas biaya).")
+        start, end = _sec(body.start), _sec(body.end)
+        title = "Pilih klip (Arahan)" if body.mode == "guided" else "Pilih klip (Otomatis)"
+        return queued(jobs.submit("select", f"{title}: {p.info.name}", pid,
+                                  {"hint": body.hint if body.mode == "guided" else "",
+                                   "start": start, "end": end}))
+
+    @app.post("/api/projects/{pid}/manual", status_code=202)
+    def start_manual(pid: str, body: ManualBody):
+        p = open_project(pid)
+        need_transcript(p)
+        start, end = _sec(body.start), _sec(body.end)
+        if end <= start:
+            raise HTTPException(422, "Waktu selesai harus setelah waktu mulai.")
+        return queued(jobs.submit("manual", f"Klip manual: {p.info.name}", pid, {"start": start, "end": end}))
+
+    @app.post("/api/projects/{pid}/requests", status_code=202)
+    def start_requests(pid: str, body: RequestsBody):
+        from ..requests import parse_requests
+
+        p = open_project(pid)
+        need_transcript(p)
+        reqs, _ = parse_requests(body.text, p.info.duration)
+        if not reqs:
+            raise HTTPException(422, "Tidak ada rentang waktu yang terbaca. Contoh baris rentang: 10.34 - 11.54")
+        return queued(jobs.submit("requests", f"Daftar permintaan ({len(reqs)} klip): {p.info.name}", pid,
+                                  {"text": body.text}))
+
+    @app.post("/api/projects/{pid}/render", status_code=202)
+    def start_render(pid: str, body: RenderBody):
+        p = open_project(pid)
+        if not p.source.exists():
+            raise HTTPException(409, "Video sumber proyek ini sudah dihapus, klip tidak bisa dirender.")
+        ids = {c.id for c in p.load_candidates()}
+        missing = [c for c in body.clips if c not in ids]
+        if missing or not ids:
+            raise HTTPException(404, f"Klip tidak ditemukan: {', '.join(missing) or '(belum ada klip)'}")
+        what = ", ".join(body.clips) if body.clips else f"semua ({len(ids)} klip)"
+        return queued(jobs.submit("render", f"Render {what}: {p.info.name}", pid, {"clips": body.clips}))
+
+    # --- daftar permintaan: periksa dulu tanpa AI ----------------------------------------------------
+    @app.post("/api/requests/check")
+    def check_requests(body: CheckRequestsBody) -> dict:
+        from ..requests import parse_requests
+
+        reqs, warnings = parse_requests(body.text, body.duration)
+        return {"requests": [{"start": r.start, "end": r.end, "duration": r.duration, "title": r.title,
+                              "name": r.name, "line": r.line, "notes": r.notes} for r in reqs],
+                "warnings": warnings}
+
+    # --- antrian -----------------------------------------------------------------------------------
+    @app.get("/api/jobs")
+    def list_jobs() -> list[dict]:
+        return jobs.snapshot()
+
+    @app.get("/api/jobs/{job_id}")
+    def job_detail(job_id: str) -> dict:
+        v = jobs.view(job_id)
+        if v is None:
+            raise HTTPException(404, "Pekerjaan tidak ditemukan.")
+        return v
+
+    @app.post("/api/jobs/{job_id}/cancel")
+    def job_cancel(job_id: str) -> dict:
+        if jobs.cancel(job_id) is None:
+            raise HTTPException(404, "Pekerjaan tidak ditemukan.")
+        return jobs.view(job_id)
+
+    @app.post("/api/jobs/{job_id}/retry")
+    def job_retry(job_id: str) -> dict:
+        job = jobs.get(job_id)
+        if job is None:
+            raise HTTPException(404, "Pekerjaan tidak ditemukan.")
+        if job.status not in ("failed", "cancelled", "interrupted"):
+            raise HTTPException(409, "Hanya pekerjaan yang gagal, dibatalkan, atau terputus yang bisa dicoba lagi.")
+        jobs.retry(job_id)
+        return jobs.view(job_id)
+
+    # --- pengaturan --------------------------------------------------------------------------------
+    def settings_view(s: Settings) -> dict:
+        d = s.model_dump()
+        d["api_keys"] = {k: _mask(v) for k, v in s.api_keys.model_dump().items()}
+        return d
+
+    @app.get("/api/settings")
+    def get_settings() -> dict:
+        return settings_view(Settings.load(data))
+
+    @app.patch("/api/settings")
+    def patch_settings(patch: dict[str, Any]) -> dict:
+        """Ubah sebagian pengaturan. Kunci API: kirim teks untuk mengganti, "" untuk menghapus;
+        kunci tidak pernah dikirim balik utuh."""
+        current = Settings.load(data)
+        patch = {k: v for k, v in patch.items() if k != "version"}
+        keys = patch.pop("api_keys", None) or {}
+        merged = _deep_merge(current.model_dump(), patch)
+        for name, value in keys.items():
+            if name in merged["api_keys"] and isinstance(value, str):
+                merged["api_keys"][name] = value.strip()
+        try:
+            new = Settings.model_validate(merged)
+        except ValueError as exc:
+            raise HTTPException(422, f"Pengaturan tidak valid: {exc}")
+        new.save(data)
+        return settings_view(new)
+
+    @app.get("/")
+    def root() -> dict:
+        return {"app": APP_NAME, "api": "/api", "docs": "/docs",
+                "note": "Tampilan web menyusul (Kiriman A langkah c)."}
+
+    return app

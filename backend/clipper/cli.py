@@ -559,6 +559,16 @@ def cmd_request(args: argparse.Namespace) -> None:
         os.startfile(project.clips_dir)
 
 
+def cmd_serve(args: argparse.Namespace) -> None:
+    """Jalankan server web app di laptop ini saja (127.0.0.1)."""
+    import uvicorn
+
+    from .server import create_app
+
+    print(f"Clipper Hebat berjalan di http://127.0.0.1:{args.port}  (tutup jendela ini untuk berhenti)")
+    uvicorn.run(create_app(), host="127.0.0.1", port=args.port, log_level="warning")
+
+
 def _print_clips(clips) -> None:
     for c in clips:
         print(f"   [{c.id}] {fmt_time(c.start)}-{fmt_time(c.end)} ({c.duration:.0f}s) "
@@ -643,6 +653,10 @@ def main(argv: list[str] | None = None) -> None:
     cs.add_argument("--labels", help="file label (default: labels.txt di folder proyek terakhir)")
     cs.add_argument("--reframe", nargs="*", help="file *.reframe.json (default: proyek terakhir)")
     cs.set_defaults(func=cmd_check_speaker)
+    sv = sub.add_parser("serve", help="jalankan server web app (hanya laptop ini)")
+    sv.add_argument("--port", type=int, default=8765)
+    sv.set_defaults(func=cmd_serve)
+
     sub.add_parser("bundle", help="kumpulkan data diagnosis untuk Claude").set_defaults(func=cmd_bundle)
 
     rs = sub.add_parser("reselect", help="pilih ulang klip dengan AI dari proyek terakhir, lalu render")
