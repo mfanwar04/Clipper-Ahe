@@ -359,6 +359,91 @@ def plan_layout(frames: list[FrameFaces], info: VideoInfo, aspect: str, settings
     return shots
 
 
+# --- kamera per bagian (issue #37): pilihan pengguna di editor --------------------------------------------
+CAMERA_MODES = ("auto", "track", "switch", "stack", "fit")
+MIN_CHOICE = 0.5  # detik; bagian lebih pendek dari ini ikut bagian sebelumnya
+MANUAL = "Dipilih manual: "
+
+
+def plan_forced(frames: list[FrameFaces], info: VideoInfo, aspect: str, settings: ReframeSettings,
+                duration: float, mode: str, voice=None) -> CropPlan:
+    """Rencana crop dengan mode pilihan pengguna untuk seluruh rentang. "auto" = `plan_reframe`.
+
+    Bila pilihan tidak mungkin (tidak ada wajah, atau hanya satu orang untuk gantian/atas-bawah),
+    dipakai yang paling dekat dan `note` menjelaskannya."""
+    if mode == "auto":
+        return plan_reframe(frames, info, aspect, settings, duration, voice)
+    target = _ratio(aspect)
+    if info.width / info.height <= target * 1.02:
+        return CropPlan(mode="fit", note="Sumber sudah vertikal/sempit: video tampil penuh apa pun pilihannya.")
+    crop_h, crop_w = _even(info.height), _even(info.height * target)
+    if mode == "fit":
+        return CropPlan(mode="fit", crop_w=crop_w, crop_h=crop_h, note=MANUAL + "tampil penuh.")
+    if not any(f.faces for f in frames):
+        plan = plan_reframe(frames, info, aspect, settings, duration, voice)
+        plan.note = "Pilihan kamera tidak bisa dipakai: wajah tidak terdeteksi. " + plan.note
+        return plan
+    if mode in ("switch", "stack"):
+        tracks = _cluster_tracks(frames)  # tanpa syarat 35% bingkai berdua: pengguna yang memilih
+        if tracks is None:
+            segs = _plan_track(frames, info, crop_w, duration)
+            return CropPlan(mode="track", crop_w=crop_w, crop_h=crop_h, segments=segs,
+                            note="Hanya 1 orang terlihat: mengikuti satu wajah.")
+        if mode == "stack":
+            plan = _plan_stack(tracks, info, aspect)
+            plan.note = MANUAL + "atas-bawah."
+            return plan
+        segs, speaker = _plan_switch(frames, tracks, info, crop_w, duration, settings.min_shot_seconds,
+                                     voice if settings.use_voice else None)
+        return CropPlan(mode="switch", crop_w=crop_w, crop_h=crop_h, segments=segs,
+                        note=MANUAL + "gantian pembicara.",
+                        debug={"tracks": tracks, "speaker": [int(k) for k in speaker]})
+    segs = _plan_track(frames, info, crop_w, duration)
+    return CropPlan(mode="track", crop_w=crop_w, crop_h=crop_h, segments=segs, note=MANUAL + "ikuti satu wajah.")
+
+
+def cover_choices(choices: list[tuple[float, float, str]], duration: float) -> list[tuple[float, float, str]]:
+    """Bagian pilihan pengguna (relatif terhadap awal rentang) dirapikan menjadi rangkaian tanpa celah
+    yang menutup [0, duration]: dipotong ke rentang (klip bisa sudah digeser di editor), bagian sangat
+    pendek dibuang, celah diisi bagian sesudahnya, bagian bersebelahan dengan mode sama digabung.
+    Tanpa pilihan = satu bagian "auto"."""
+    spans = sorted((max(a, 0.0), min(b, duration), m if m in CAMERA_MODES else "auto") for a, b, m in choices)
+    spans = [s for s in spans if s[1] - s[0] >= MIN_CHOICE]
+    if not spans:
+        return [(0.0, duration, "auto")]
+    out: list[list] = []
+    for a, b, m in spans:
+        if out and b <= out[-1][1]:
+            continue  # tertutup bagian sebelumnya
+        start = out[-1][1] if out else 0.0
+        if out and out[-1][2] == m:
+            out[-1][1] = b
+        else:
+            out.append([start, b, m])
+    out[-1][1] = duration
+    return [(a, b, m) for a, b, m in out if b - a > 1e-6]
+
+
+def plan_choices(frames: list[FrameFaces], info: VideoInfo, aspect: str, settings: ReframeSettings,
+                 duration: float, choices: list[tuple[float, float, str]],
+                 voice=None) -> list[tuple[float, float, CropPlan, str]]:
+    """Shot klip utama dengan pilihan kamera pengguna: (awal, akhir, rencana, pilihan).
+    Bagian "auto" memakai `plan_layout` seperti biasa; semua "auto" = persis `plan_layout`."""
+    spans = cover_choices(choices, duration)
+    if all(m == "auto" for _, _, m in spans):
+        return [(a, b, p, "auto") for a, b, p in plan_layout(frames, info, aspect, settings, duration, voice)]
+    shots = []
+    for a, b, mode in spans:
+        sub = [FrameFaces(t=f.t - a, faces=f.faces) for f in frames if a <= f.t < b]
+        sub_voice = (lambda ts, m, s, ms, a=a: voice([t + a for t in ts], m, s, ms)) if voice else None
+        if mode == "auto":
+            shots += [(a + s0, a + s1, p, "auto")
+                      for s0, s1, p in plan_layout(sub, info, aspect, settings, b - a, sub_voice)]
+        else:
+            shots.append((a, b, plan_forced(sub, info, aspect, settings, b - a, mode, sub_voice), mode))
+    return shots
+
+
 def _cluster_tracks(frames: list[FrameFaces]) -> list[float] | None:
     """Kelompokkan wajah menjadi 2 orang berdasarkan posisi x (k-means 1 dimensi)."""
     xs = np.array([f.cx for fr in frames for f in fr.faces])
