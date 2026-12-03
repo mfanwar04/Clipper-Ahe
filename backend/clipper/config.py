@@ -153,6 +153,8 @@ class ExportSettings(BaseModel):
     encoder: Literal["auto", "gpu", "cpu"] = "auto"
     # kerasnya suara klip (LUFS) seperti standar TikTok/Reels/Shorts; 0 = ikut video sumber
     loudness_target: float = -14.0
+    # versi render yang disimpan per klip (render ulang = versi baru); yang tertua dibuang, kecuali yang dipakai
+    max_versions: int = Field(default=5, ge=1, le=20)
 
 
 class BrandSettings(BaseModel):

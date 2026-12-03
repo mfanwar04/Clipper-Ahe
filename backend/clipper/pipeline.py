@@ -377,7 +377,6 @@ class Project:
                     lambda f: progress(FACE_SHARE + (1 - FACE_SHARE) * min(f, 0.999), f"{stem} - render video"),
                     transition=settings.hook.transition, flash_duration=settings.hook.flash_duration,
                     sfx=sfx_inputs, audio_gain_db=gain_db)
-        os.replace(tmp, out)
         modes = sorted({pt.plan.mode for pt in parts if pt.kind == "main"})
         meta = clip.model_dump() | {"file": out.name, "encoder": spec.encoder,
                                     "width": spec.width, "height": spec.height,
@@ -390,7 +389,14 @@ class Project:
                                     "trims": trims, "reframe": "+".join(modes),
                                     "shots": sum(1 for pt in parts if pt.kind == "main"),
                                     "warnings": spec.warnings}
-        (self.clips_dir / f"{stem}.json").write_text(
-            json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+        if stem == clip.id:
+            # render ulang = versi baru (v1, v2, ...); yang lama tidak ditimpa (clipper/versions.py)
+            from . import versions
+
+            versions.add(self.clips_dir, stem, tmp, meta, settings.export.max_versions, time.time())
+        else:  # nama lain (mis. banding_flash dari compare-transitions): file biasa tanpa versi
+            os.replace(tmp, out)
+            (self.clips_dir / f"{stem}.json").write_text(
+                json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
         progress(1.0, f"{stem} - selesai")
         return out

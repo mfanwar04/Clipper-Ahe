@@ -33,6 +33,21 @@ export interface ClipRender {
   trims?: unknown;
   warnings?: string[] | null;
   loudness?: unknown;
+  version?: number | null; // versi render yang sedang dipakai (issue #35)
+}
+
+// kode ringkasan perubahan dibanding versi sebelumnya (clipper/versions.py)
+export type VersionChange = "first" | "same" | "range" | "title" | "teaser" | "camera" | "look";
+
+export interface ClipVersion {
+  version: number;
+  file: string;
+  url: string;
+  rendered: number; // epoch detik
+  size: number;
+  duration?: number | null;
+  changes: VersionChange[];
+  active: boolean;
 }
 
 export interface Clip {
@@ -52,6 +67,7 @@ export interface Clip {
   hook_score: number;
   hook_note: string;
   render: ClipRender | null;
+  versions: ClipVersion[]; // terbaru dulu; kosong = belum dirender
 }
 
 export interface ProjectDetail extends ProjectSummary {
@@ -262,6 +278,8 @@ export const api = {
   requests: (pid: string, text: string) => call<Job>("POST", `${P(pid)}/requests`, { text }),
   checkRequests: (text: string, duration?: number) => call<RequestCheck>("POST", "/api/requests/check", { text, duration }),
   render: (pid: string, clips: string[] = []) => call<Job>("POST", `${P(pid)}/render`, { clips }),
+  useVersion: (pid: string, clip: string, n: number, deleteOthers = false) =>
+    call<{ clip: Clip; removed: number[] }>("POST", `${P(pid)}/clips/${clip}/versions/${n}/use`, { delete_others: deleteOthers }),
   jobs: () => call<Job[]>("GET", "/api/jobs"),
   cancelJob: (id: string) => call<Job>("POST", `/api/jobs/${id}/cancel`),
   retryJob: (id: string) => call<Job>("POST", `/api/jobs/${id}/retry`),

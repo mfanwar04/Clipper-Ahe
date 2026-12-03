@@ -13,7 +13,7 @@ Perkiraan waktu: ±10 menit (belum termasuk menunggu render).
 | 5 | Render 2 klip (1 orang dan 2 orang) | Video diputar normal, judul + teaser + subtitle benar, NVENC terpakai |
 | 6 | Proyek lama dibuka | Terbuka tanpa diproses ulang, klip lama masih bisa diputar |
 | 7 | Link YouTube pendek milik sendiri | Terunduh; bila gagal, pesan menyarankan Update yt-dlp |
-| 8 | Pengaturan > Update app: update dari versi sebelumnya, lalu "Kembali ke versi sebelumnya", lalu update lagi | Jendela pembaru muncul dan tertutup sendiri, app terbuka lagi di versi yang benar (kaki sidebar), data proyek, kunci API, pengaturan utuh; cadangan di `dataackups` |
+| 8 | Pengaturan > Update app: update dari versi sebelumnya, lalu "Kembali ke versi sebelumnya", lalu update lagi | Jendela pembaru muncul dan tertutup sendiri, app terbuka lagi di versi yang benar (kaki sidebar), data proyek, kunci API, pengaturan utuh; cadangan di `data\backups` |
 | 9 | Pengaturan > Pemakaian AI setelah cek no. 3 | Panggilan pilih klip, teaser, juri tercatat di proyek yang benar; token wajar; biaya Rp mendekati tagihan di konsol penyedia |
 
 Catat hasilnya di PR rilis (centang per nomor). Satu saja gagal = jangan naikkan ke stabil.
