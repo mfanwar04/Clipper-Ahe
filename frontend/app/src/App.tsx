@@ -1,19 +1,24 @@
 import { Icon } from "./components/Icon";
 import { Queue } from "./components/Queue";
+import { t } from "./i18n";
 import { Home, Projects } from "./pages/Home";
 import { ProjectPage } from "./pages/Project";
 import { SettingsPage } from "./pages/Settings";
 import { AppProvider, useApp } from "./state";
 import { clsx } from "./util";
 
-const NAV: [string, string, string][] = [["/", "Beranda", "home"], ["/proyek", "Proyek", "film"], ["/pengaturan", "Pengaturan", "gear"]];
+const nav = (): [string, string, string][] => [
+  ["/", t("Beranda", "Home"), "home"],
+  ["/proyek", t("Proyek", "Projects"), "film"],
+  ["/pengaturan", t("Pengaturan", "Settings"), "gear"],
+];
 
 function Nav({ bottom }: { bottom?: boolean }) {
   const { path, go } = useApp();
   const on = (to: string) => (to === "/" ? path === "/" : path.startsWith(to));
   return (
     <>
-      {NAV.map(([to, label, icon]) => (
+      {nav().map(([to, label, icon]) => (
         <button key={to} className={clsx("nav", on(to) && "on")} onClick={() => go(to)} aria-current={on(to) ? "page" : undefined}>
           <Icon name={icon} size={bottom ? 20 : 19} />{label}
         </button>
@@ -34,16 +39,28 @@ function Page() {
 export function App() {
   return (
     <AppProvider>
+      <Shell />
+    </AppProvider>
+  );
+}
+
+// komponen tersendiri (bukan JSX langsung di App) agar teksnya dibaca ulang saat bahasa berganti
+function Shell() {
+  return (
+    <>
       <div className="app">
         <aside className="side">
           <div className="brand"><div className="logo"><Icon name="play" size={16} /></div>Clipper Hebat</div>
           <Nav />
-          <div className="foot">Berjalan di laptop ini saja.<br />Tutup jendela server untuk berhenti.</div>
+          <div className="foot">
+            {t("Berjalan di laptop ini saja.", "Runs on this laptop only.")}<br />
+            {t("Tutup jendela server untuk berhenti.", "Close the server window to stop.")}
+          </div>
         </aside>
         <main className="main"><Page /></main>
       </div>
-      <nav className="bnav" aria-label="Navigasi"><Nav bottom /></nav>
+      <nav className="bnav" aria-label={t("Navigasi", "Navigation")}><Nav bottom /></nav>
       <Queue />
-    </AppProvider>
+    </>
   );
 }

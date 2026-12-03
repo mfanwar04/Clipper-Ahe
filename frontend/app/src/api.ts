@@ -1,4 +1,5 @@
 // Panggilan ke server Clipper Hebat (backend/clipper/server/app.py). Semua di laptop ini sendiri.
+import { getLang, t } from "./i18n";
 
 export interface ProjectSummary {
   id: string;
@@ -109,13 +110,17 @@ export class ApiError extends Error {
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
+    // server menulis pesan galat dalam bahasa tampilan yang dipilih
+    const headers: Record<string, string> = { "X-Clipper-Lang": getLang() };
+    if (body !== undefined) headers["Content-Type"] = "application/json";
     res = await fetch(url, {
       method,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError(0, "Server Clipper Hebat tidak menjawab. Pastikan jendela buka-clipper masih terbuka.");
+    throw new ApiError(0, t("Server Clipper Hebat tidak menjawab. Pastikan jendela buka-clipper masih terbuka.",
+      "The Clipper Hebat server is not responding. Make sure the buka-clipper window is still open."));
   }
   const text = await res.text();
   let data: any = null;
@@ -125,7 +130,7 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
     data = null;
   }
   if (!res.ok) {
-    let msg = data?.detail ?? `Gagal (${res.status})`;
+    let msg = data?.detail ?? `${t("Gagal", "Failed")} (${res.status})`;
     if (Array.isArray(msg)) msg = msg.map((d: any) => d.msg ?? String(d)).join("; ");
     throw new ApiError(res.status, String(msg));
   }

@@ -1,4 +1,5 @@
 import { ReactNode, useEffect } from "react";
+import { t } from "../i18n";
 import { Icon } from "./Icon";
 
 export function Modal({ title, onClose, children, wide }: { title: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean }) {
@@ -12,7 +13,7 @@ export function Modal({ title, onClose, children, wide }: { title: ReactNode; on
       <div className={"modal" + (wide ? " wide" : "")} role="dialog" aria-modal="true">
         <div className="row between" style={{ marginBottom: 10, flexWrap: "nowrap" }}>
           <b style={{ minWidth: 0 }}>{title}</b>
-          <button className="btn sm ghost" onClick={onClose} aria-label="Tutup"><Icon name="x" size={15} /></button>
+          <button className="btn sm ghost" onClick={onClose} aria-label={t("Tutup", "Close")}><Icon name="x" size={15} /></button>
         </div>
         {children}
       </div>
@@ -22,5 +23,5 @@ export function Modal({ title, onClose, children, wide }: { title: ReactNode; on
 
 /** Label ungu "nanti": fitur yang sudah direncanakan tetapi belum ada di app. */
 export function Later({ what }: { what: string }) {
-  return <span className="pill later" title={`Belum ada di app. Rencana: ${what}`}>nanti</span>;
+  return <span className="pill later" title={`${t("Belum ada di app. Rencana", "Not in the app yet. Planned")}: ${what}`}>{t("nanti", "later")}</span>;
 }

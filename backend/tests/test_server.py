@@ -384,3 +384,74 @@ def test_transcript_ai_suggestions_job(env, monkeypatch):
     r = client.post(f"/api/projects/{PID}/transcript/edits",
                     json={"rev": done["result"]["rev"], "edits": sug[0]["edits"]})
     assert r.status_code == 200 and p.load_transcript().words[21].text == "plak"
+
+
+# --- dua bahasa (issue #14) --------------------------------------------------------------------------
+def test_display_language_setting(env):
+    client, _, data = env
+    assert client.get("/api/settings").json()["ui"] == {"language": "auto"}
+    assert client.patch("/api/settings", json={"ui": {"language": "en"}}).json()["ui"]["language"] == "en"
+    saved = json.loads((data / "settings.json").read_text(encoding="utf-8"))
+    assert saved["ui"] == {"language": "en"}
+    assert client.patch("/api/settings", json={"ui": {"language": "fr"}}).status_code == 422
+
+
+def test_error_messages_follow_display_language(env):
+    client, _, data = env
+    make_project(data, transcript=False)
+    assert client.get("/api/projects/tidak-ada").json()["detail"] == "Proyek tidak ditemukan."
+    r = client.get("/api/projects/tidak-ada", headers={"X-Clipper-Lang": "en"})
+    assert r.status_code == 404 and r.json()["detail"] == "Project not found."
+    r = client.post(f"/api/projects/{PID}/select", json={}, headers={"X-Clipper-Lang": "en"})
+    assert r.status_code == 409 and r.json()["detail"].startswith("This project has no transcript yet")
+    # bahasa satu permintaan tidak terbawa ke permintaan berikutnya
+    assert client.get("/api/projects/tidak-ada").json()["detail"] == "Proyek tidak ditemukan."
+
+
+def _job_text_table():
+    """Pola terjemahan teks antrian dari web app (frontend/app/src/i18n.ts, JOB_TEXT)."""
+    import re
+    from pathlib import Path
+
+    src = (Path(__file__).resolve().parents[2] / "frontend/app/src/i18n.ts").read_text(encoding="utf-8")
+    pairs = re.findall(r'\[/(.+?)/, "(.*?)"\]', src)
+    assert len(pairs) > 20
+    return [(re.compile(p), en) for p, en in pairs]
+
+
+def test_job_titles_and_steps_have_english_text(env, monkeypatch):
+    """Judul pekerjaan dan langkah dari server (bahasa Indonesia, juga dipakai CLI) harus punya terjemahan
+    di web app; teks baru di server tanpa terjemahan membuat tes ini gagal."""
+    client, jobs, data = env
+    make_project(data)
+    for kind in list(jobs.handlers):  # hanya judulnya yang diuji: pekerjaan tidak menyentuh AI/FFmpeg
+        monkeypatch.setitem(jobs.handlers, kind, lambda job, rep: {})
+    titles = [client.post(f"/api/projects/{PID}/select", json=body).json()["title"]
+              for body in ({}, {"mode": "guided", "hint": "biaya"})]
+    titles.append(client.post(f"/api/projects/{PID}/transcribe").json()["title"])
+    titles.append(client.post(f"/api/projects/{PID}/manual", json={"start": "0:10", "end": "0:50"}).json()["title"])
+    titles.append(client.post(f"/api/projects/{PID}/requests", json={"text": "1.00 - 1.45\nJudul"}).json()["title"])
+    titles.append(client.post(f"/api/projects/{PID}/transcript/suggest").json()["title"])
+    titles.append(client.post(f"/api/projects/{PID}/render", json={}).json()["title"])
+    steps = ["Menyalin video ke folder proyek", "Mengunduh video", "Unduhan selesai, menggabungkan", "Video siap",
+             "Memuat model Whisper", "Transkripsi (CUDA)", "Transkripsi lewat API", "Memilih klip + teaser (AI)",
+             "Klip manual: judul + teaser (AI)", "Menyiapkan klip permintaan (AI)", "AI memeriksa transkrip (1/3)",
+             "AI memeriksa transkrip", "14 usulan", "Analisis suara", "clip01 - analisis wajah",
+             "clip01 - render video", "clip01 - selesai", "Membatalkan...",
+             "Terputus: app ditutup atau laptop mati saat pekerjaan berjalan."]
+    table = _job_text_table()
+    for text in titles + steps:
+        hit = next(((re, en) for re, en in table if re.search(text)), None)
+        assert hit, f"tidak ada terjemahan Inggris untuk teks antrian: {text!r}"
+        assert "$" not in hit[0].sub(hit[1].replace("$", "\\"), text)
+
+
+def test_request_check_notes_have_english_text(env):
+    client, _, _ = env
+    text = "A\n1.00 - 1.10\n\nB\n1.00 - 1.10\nGanda\n\nC\n9.00 - 9-50\nJudul\n\nD\n30.00 - 31.00\nX\n\nE\n2.00 - 1.00\nY\n"
+    r = client.post("/api/requests/check", json={"text": text, "duration": 600}).json()
+    msgs = [n for q in r["requests"] for n in q["notes"]] + r["warnings"]
+    assert len(msgs) >= 4
+    table = _job_text_table()
+    for m in msgs:
+        assert any(re.search(m) for re, _ in table), f"tidak ada terjemahan Inggris untuk: {m!r}"
