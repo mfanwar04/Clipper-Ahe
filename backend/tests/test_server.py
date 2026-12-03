@@ -457,6 +457,7 @@ def test_job_titles_and_steps_have_english_text(env, monkeypatch):
     titles.append(client.post(f"/api/projects/{PID}/render", json={}).json()["title"])
     titles.append(client.post("/api/system/benchmark", json={}).json()["title"])
     titles.append(client.post("/api/system/ytdlp").json()["title"])
+    titles.append(client.post("/api/system/remotion").json()["title"])
     titles.append(client.post(f"/api/projects/{PID}/clips/clip01/rehook", json={}).json()["title"])
     titles.append(client.post(f"/api/projects/{PID}/clips/clip02/rehook", json={"title": True}).json()["title"])
     steps = ["Mencari teaser lain (AI)", "Mencari judul & teaser baru (AI)",
@@ -469,7 +470,10 @@ def test_job_titles_and_steps_have_english_text(env, monkeypatch):
              # scan sistem + benchmark (clipper/sysbench.py)
              "Scan sistem", "Menyiapkan audio uji", "Tes transkripsi: large-v3-turbo di GPU (int8_float16)",
              "Tes transkripsi: small di CPU (int8)", "Tes render 5 dtk: GPU", "Tes render 5 dtk: CPU",
-             "Memilih pengaturan", "Memperbarui yt-dlp"]
+             "Memilih pengaturan", "Memperbarui yt-dlp",
+             # subtitle Remotion (clipper/remotion_setup.py, Project._motion_overlay)
+             "Mengunduh Node.js", "Memasang paket Remotion", "Mengunduh browser Remotion",
+             "Menyiapkan subtitle Remotion", "clip01 - subtitle Remotion"]
     table = _job_text_table()
     for text in titles + steps:
         hit = next(((re, en) for re, en in table if re.search(text)), None)

@@ -109,6 +109,11 @@ class ReframeSettings(BaseModel):
 class SubtitleStyle(BaseModel):
     enabled: bool = True
     template: Literal["karaoke", "pop", "highlight", "minimal", "slide", "bounce", "box", "word"] = "pop"
+    # mesin: ass = cepat, tanpa instalasi; remotion = motion graphics (pegas, pil bersudut bulat), butuh
+    # Node.js + Remotion (dipasang dari Pengaturan), render subtitle ±6x lebih lambat
+    engine: Literal["ass", "remotion"] = "ass"
+    # gaya untuk mesin remotion (lihat remotion/src/Captions.tsx)
+    motion_template: Literal["pill", "spring", "sweep", "bigword", "underline", "card"] = "pill"
     font: str = "Poppins"
     bold: bool = True
     font_size: int = 96  # pada lebar output 1080

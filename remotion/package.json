@@ -1,0 +1,16 @@
+{
+  "name": "clipper-hebat-motion",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Subtitle motion graphics (Remotion) untuk Clipper Hebat: merender lapisan caption transparan.",
+  "scripts": {
+    "bundle": "remotion bundle src/index.ts --public-dir ../backend/clipper/assets/fonts --out-dir build",
+    "studio": "remotion studio src/index.ts --public-dir ../backend/clipper/assets/fonts"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.548",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.548"
+  }
+}
