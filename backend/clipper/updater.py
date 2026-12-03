@@ -44,7 +44,7 @@ RELEASES_URL = f"https://api.github.com/repos/{REPO}/releases?per_page=50"
 ZIP_URL = "https://codeload.github.com/{repo}/zip/refs/tags/{tag}"
 APP_ROOT = Path(__file__).resolve().parents[2]
 MARKER = ".clipper-version.json"  # versi + daftar file app (hanya cara zip; git-ignored)
-PROTECTED = ("data/", "tools/", "backend/.venv/", ".git/", MARKER)
+PROTECTED = ("data/", "tools/", "backend/.venv/", ".git/", "remotion/node_modules/", "remotion/build/", MARKER)
 DEP_FILES = ("backend/uv.lock", "backend/pyproject.toml")
 EXIT_FOR_UPDATE = 75  # kode keluar server: "sedang diperbarui" (buka-clipper.bat menutup jendelanya)
 CHECK_EVERY = 10 * 60  # cek otomatis tiap app dibuka (#42); jeda minimum agar muat ulang halaman tidak
