@@ -47,7 +47,8 @@ MARKER = ".clipper-version.json"  # versi + daftar file app (hanya cara zip; git
 PROTECTED = ("data/", "tools/", "backend/.venv/", ".git/", "remotion/node_modules/", "remotion/build/", MARKER)
 DEP_FILES = ("backend/uv.lock", "backend/pyproject.toml")
 EXIT_FOR_UPDATE = 75  # kode keluar server: "sedang diperbarui" (buka-clipper.bat menutup jendelanya)
-CHECK_EVERY = 24 * 3600  # periksa rilis otomatis paling sering sekali sehari
+CHECK_EVERY = 10 * 60  # cek otomatis tiap app dibuka (#42); jeda minimum agar muat ulang halaman tidak
+                       # menghabiskan batas API GitHub tanpa login (60 permintaan/jam per IP)
 SERVER_PORT = 8765
 TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)(?:-beta\.?(\d+))?$")
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
@@ -171,7 +172,7 @@ _state_lock = threading.Lock()
 
 
 def refresh(data_dir: Path, force: bool = False) -> dict:
-    """Ambil daftar rilis (paling sering sekali sehari kecuali `force`). Offline = daftar terakhir + `check_error`."""
+    """Ambil daftar rilis (paling sering tiap CHECK_EVERY kecuali `force`). Offline = daftar terakhir + `check_error`."""
     with _state_lock:
         state = load_state(data_dir)
         if not force and time.time() - float(state.get("checked_ts") or 0) < CHECK_EVERY:
@@ -202,9 +203,11 @@ def uv_exe() -> str | None:
     return str(p) if p.exists() else None
 
 
-def status(root: Path, data_dir: Path, channel: str = "stable", refresh_now: bool = False) -> dict:
-    """Semua yang dibutuhkan halaman Pengaturan > Update."""
-    state = refresh(data_dir, force=True) if refresh_now else load_state(data_dir)
+def status(root: Path, data_dir: Path, channel: str = "stable", refresh_now: bool = False,
+           auto: bool = False) -> dict:
+    """Semua yang dibutuhkan halaman Pengaturan > Update. `auto` = app baru dibuka: periksa GitHub bila
+    pemeriksaan terakhir lebih lama dari CHECK_EVERY (offline = diam, pakai daftar terakhir)."""
+    state = refresh(data_dir, force=True) if refresh_now else refresh(data_dir) if auto else load_state(data_dir)
     cur = current_version(root)
     cv = parse_version(cur["version"])
     releases = [r for r in state.get("releases") or [] if channel == "beta" or not r["beta"]]
@@ -231,9 +234,19 @@ def status(root: Path, data_dir: Path, channel: str = "stable", refresh_now: boo
         blocked.append("dirty")
     if not uv_exe():
         blocked.append("no_uv")
+    notified = state.get("notified") or []
     return {"current": cur, "channel": channel, "releases": releases, "update": update, "previous": previous,
+            "notify": bool(update) and update["tag"] not in notified,  # pemberitahuan sekali per versi
             "checked": state.get("checked"), "check_error": state.get("check_error"), "blocked": blocked,
             "last": history[-1] if history else None}
+
+
+def mark_notified(data_dir: Path, tag: str) -> None:
+    """Pemberitahuan "versi baru" untuk `tag` sudah ditampilkan: jangan tampilkan lagi."""
+    with _state_lock:
+        state = load_state(data_dir)
+        state["notified"] = [*(t for t in state.get("notified") or [] if t != tag), tag][-20:]
+        save_state(data_dir, state)
 
 
 def known_release(data_dir: Path, tag: str) -> dict | None:

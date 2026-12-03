@@ -213,7 +213,7 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
     usage.refresh_rate_later(data)  # kurs USD->Rp hari ini, di belakang layar (gagal = kurs terakhir)
     try:
         if Settings.load(data).update.auto_check:
-            updater.refresh_later(data)  # rilis baru di GitHub, paling sering sekali sehari
+            updater.refresh_later(data)  # rilis baru di GitHub (juga tiap halaman app dibuka, #42)
     except Exception:  # noqa: BLE001 - pengaturan rusak tidak boleh mencegah app terbuka
         pass
 
@@ -811,14 +811,22 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         return sum(1 for j in jobs.snapshot() if j["status"] in ("queued", "running"))
 
     @app.get("/api/update")
-    def update_status(refresh: bool = False) -> dict:
+    def update_status(refresh: bool = False, auto: bool = False) -> dict:
         """Versi terpasang, rilis di saluran yang dipilih, update yang tersedia, dan versi untuk kembali.
-        `refresh` = periksa GitHub sekarang (tanpa itu: daftar terakhir, diperiksa otomatis sekali sehari)."""
-        channel = Settings.load(data).update.channel
-        st = updater.status(app.state.app_root, data, channel, refresh_now=refresh)
+        `refresh` = periksa GitHub sekarang. `auto` = app baru dibuka: periksa bila `update.auto_check` aktif
+        (paling sering tiap 10 menit). Tanpa keduanya: daftar terakhir."""
+        s = Settings.load(data)
+        st = updater.status(app.state.app_root, data, s.update.channel, refresh_now=refresh,
+                            auto=auto and s.update.auto_check)
+        st["notify"] = st["notify"] and s.update.auto_check
         st["busy"] = busy_jobs()
         st["can_restart"] = app.state.request_exit is not None
         return st
+
+    @app.post("/api/update/notified")
+    def update_notified(body: UpdateApplyBody) -> dict:
+        updater.mark_notified(data, body.tag)
+        return {"ok": True}
 
     @app.post("/api/update/apply", status_code=202)
     def update_apply(body: UpdateApplyBody) -> dict:
