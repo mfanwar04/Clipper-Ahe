@@ -84,6 +84,8 @@ label.f { display: block; font-weight: 600; font-size: 13px; margin: 0 0 6px }
 .plist { display: flex; flex-direction: column }
 .plist .p { display: flex; gap: 14px; align-items: center; padding: 12px; border-radius: 10px; cursor: pointer; border: 0; background: none; text-align: left; width: 100% }
 .plist .p:hover { background: var(--panel2) }
+.plist .prow { display: flex; align-items: center; gap: 4px }
+.plist .prow .p { flex: 1; min-width: 0 }
 .plist video, .plist .noth { width: 112px; aspect-ratio: 16/9; border-radius: 8px; flex: none; background: #241d2a; object-fit: cover }
 .p .t { font-weight: 600; line-height: 1.3 }
 
