@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, ProjectSummary } from "../api";
 import { Icon } from "../components/Icon";
+import { RemoveProject } from "../components/RemoveProject";
 import { t } from "../i18n";
 import { useApp } from "../state";
 import { cleanName, fmt, fmtDate, useLoad } from "../util";
@@ -12,10 +13,10 @@ export function projectStatus(p: ProjectSummary) {
   return <span className="pill">{t("Belum ditranskrip", "Not transcribed yet")}</span>;
 }
 
-export function ProjectRow({ p }: { p: ProjectSummary }) {
+export function ProjectRow({ p, onRemove }: { p: ProjectSummary; onRemove?: () => void }) {
   const { go } = useApp();
   const step = p.clips ? "review" : p.has_transcript ? "pilih" : "transkrip";
-  return (
+  const row = (
     <button className="p" onClick={() => go(`/proyek/${p.id}/${step}`)}>
       {p.source_exists ? (
         <video muted preload="metadata" src={`${api.sourceUrl(p)}#t=30`} />
@@ -29,6 +30,15 @@ export function ProjectRow({ p }: { p: ProjectSummary }) {
         </div>
       </div>
     </button>
+  );
+  if (!onRemove) return row;
+  return (
+    <div className="prow">
+      {row}
+      <button className="btn sm ghost" onClick={onRemove} title={t("Hapus proyek", "Delete project")} aria-label={t("Hapus proyek", "Delete project")}>
+        <Icon name="trash" size={16} />
+      </button>
+    </div>
   );
 }
 
@@ -132,7 +142,8 @@ export function Home() {
 
 export function Projects() {
   const { go, version } = useApp();
-  const { data, error, loading } = useLoad(api.projects, [version()]);
+  const { data, error, loading, reload } = useLoad(api.projects, [version()]);
+  const [removing, setRemoving] = useState<ProjectSummary | null>(null);
   return (
     <>
       <div className="row between">
@@ -146,7 +157,8 @@ export function Projects() {
       <div className="card">
         {error ? <div className="note warn">{error}</div> : null}
         {loading && !data ? <p className="muted">{t("Memuat...", "Loading...")}</p> : null}
-        <div className="plist">{(data ?? []).map((p) => <ProjectRow key={p.id} p={p} />)}</div>
+        <div className="plist">{(data ?? []).map((p) => <ProjectRow key={p.id} p={p} onRemove={() => setRemoving(p)} />)}</div>
+        {removing ? <RemoveProject p={removing} onClose={() => setRemoving(null)} onDone={() => { setRemoving(null); reload(); }} /> : null}
         {data && !data.length ? <p className="muted">{t("Belum ada proyek.", "No projects yet.")}</p> : null}
       </div>
     </>
