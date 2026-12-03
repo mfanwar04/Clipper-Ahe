@@ -1,10 +1,10 @@
 # HANDOFF — status proyek untuk sesi berikutnya
 
-Terakhir diperbarui: 2026-12-03 (sesi ke-8). Nama app **Clipper Hebat**. PR #2, #4 (backend), #6 (warna judul), #8 (kamus "Ahe"), #10 (tampilan web) **sudah di-merge**. Sesi ke-8: Kiriman A langkah (d) **koreksi transkrip** di cabang `kiriman-a/koreksi-transkrip`, issue #11, PR menunggu pengguna menekan Merge. **Pengguna memberi izin tetap membuat pull request**; pengguna sendiri yang menekan Merge.
+Terakhir diperbarui: 2026-12-03 (sesi ke-8). Nama app **Clipper Hebat**. PR #2, #4 (backend), #6 (warna judul), #8 (kamus "Ahe"), #10 (tampilan web), #12 (koreksi transkrip, sesi ke-8) **sudah di-merge**; tidak ada PR terbuka. Berikutnya: Kiriman A langkah (e). **Pengguna memberi izin tetap membuat pull request**; pengguna sendiri yang menekan Merge.
 Baca juga: `CLAUDE.md` (cara kerja dan arsitektur), `PLAN.md` (keputusan produk yang sudah disepakati), `README.md` (cara pakai untuk pengguna).
 
 ## Cara memulai sesi baru
-Kalimat pembuka yang disarankan untuk pengguna: *"Lanjut Kiriman A. Baca HANDOFF.md dan CLAUDE.md dulu."*
+Kalimat pembuka yang disarankan untuk pengguna: *"Lanjut Kiriman A langkah e. Baca HANDOFF.md dan CLAUDE.md dulu."*
 Cek dulu PR yang terbuka (`gh pr list -R mfanwar04/Clipper-Ahe --state all`). **Sudah merge:** `git checkout main && git pull`, lalu tiap pekerjaan baru = issue + cabang baru dari `main` (mis. `kiriman-a/koreksi-transkrip`) + PR. **Belum merge:** ingatkan pengguna untuk menekan Merge; pekerjaan baru yang tidak bergantung padanya boleh di cabang baru dari `main`.
 Pull request ke `main`: **izin tetap diberikan (sesi ke-5)**; setiap perubahan lewat issue -> cabang -> PR dengan tes otomatis -> pengguna menekan Merge. Jangan pernah merge sendiri.
 
@@ -91,7 +91,7 @@ Terbukti di laptop pengguna: `setup.bat`, Whisper di GPU (video 13 menit ±81 dt
 - Pengguna memilih "campuran otomatis" untuk 2 orang; B-roll, kertas sobek, potongan reaksi ditunda ke v2 (`PLAN.md` bagian 11).
 
 ## Menunggu dari pengguna
-0. **Tekan Merge di PR koreksi transkrip (issue #11)** setelah tes hijau, lalu coba di `buka-clipper.bat`: klik kata, cari & ganti, dan "Periksa dengan AI" di satu proyek.
+0. Coba koreksi transkrip di `buka-clipper.bat` (PR #12 sudah di-merge): klik kata, cari & ganti, dan **"Periksa dengan AI"** di satu proyek (AI sungguhan belum pernah dicoba); transkrip baru seharusnya menampilkan kata ragu bergaris kuning. Hapus folder uji `D:\clipper-uji-transkrip` bila mau.
 1. Coba **`buka-clipper.bat`**: jendela app terbuka? tombol "Pilih video dari laptop" memunculkan jendela pilih-file Windows di depan? Kirim screenshot bila ada yang aneh.
 2. Jalankan `pilih-ulang.bat` lalu `render-ulang.bat` di Bikin Podcast untuk menilai teaser dengan prompt baru (biaya API kecil).
 3. Video lain dengan **dua orang terlihat bersamaan** (kamera lebar) + label lewat `label-pembicara.bat` untuk validasi diarisasi per jendela (butir 3).
@@ -100,7 +100,7 @@ Terbukti di laptop pengguna: `setup.bat`, Whisper di GPU (video 13 menit ±81 dt
 ## Langkah berikutnya yang disarankan
 1. Nilai teaser hasil prompt baru bersama pengguna (`candidates.json`: `hook_note`, tidak ada potongan yang dipakai dua klip).
 2. Validasi diarisasi per jendela di video berlabel: `check-speaker` vs baseline "selalu kiri"; bila jendela pendek (teaser 3 dtk) dengan satu suara terpecah jadi 2, pertimbangkan `num_clusters=-1` + ambang untuk jendela < 20 dtk.
-3. Lanjut **tahap 2, Kiriman A** sesuai PLAN.md bagian 12. (a) Fondasi pengaman: **SELESAI**. (b) backend: **selesai** (PR #4). (c) tampilan web: **selesai** (PR #10). (d) koreksi transkrip: **dibuat sesi ke-8** (issue #11). Berikutnya, masing-masing sebagai issue + cabang + PR terpisah di milestone "Kiriman A": (b) backend FastAPI di atas `Project` (`pipeline.py` sudah memisahkan langkah; `clipper.requests` untuk daftar permintaan) dengan antrian satu per satu yang tersimpan; (c) frontend React (Node v24 / npm 11 ada di laptop; hasil build disimpan di repo agar laptop tim tidak butuh Node) mengikuti mockup v2; (d) koreksi transkrip manual + AI, simpan probabilitas kata Whisper; (e) scan sistem + benchmark, notifikasi, pemakaian AI, update satu klik, dua bahasa, profil brand. Kiriman B (editor + versi render) setelahnya.
+3. Lanjut **tahap 2, Kiriman A** sesuai PLAN.md bagian 12. (a) Fondasi pengaman: **SELESAI**. (b) backend: **selesai** (PR #4). (c) tampilan web: **selesai** (PR #10). (d) koreksi transkrip: **selesai** (PR #12; "Dengarkan ulang bagian ini" masih "nanti"). **Berikutnya (e)**; pola kerja tiap langkah: masing-masing sebagai issue + cabang + PR terpisah di milestone "Kiriman A": (b) backend FastAPI di atas `Project` (`pipeline.py` sudah memisahkan langkah; `clipper.requests` untuk daftar permintaan) dengan antrian satu per satu yang tersimpan; (c) frontend React (Node v24 / npm 11 ada di laptop; hasil build disimpan di repo agar laptop tim tidak butuh Node) mengikuti mockup v2; (d) koreksi transkrip manual + AI, simpan probabilitas kata Whisper; (e) scan sistem + benchmark, notifikasi, pemakaian AI, update satu klik, dua bahasa, profil brand. Kiriman B (editor + versi render) setelahnya.
 4. Tahap 5: installer `ClipperHebat-Setup.exe` (Inno Setup). Tombol Update app dan Update yt-dlp sudah masuk Kiriman A.
 5. Opsional: ganti nama repo GitHub menjadi `clipper-hebat` (GitHub mengalihkan alamat lama; perbarui remote).
 
