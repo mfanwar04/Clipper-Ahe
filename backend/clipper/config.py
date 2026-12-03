@@ -107,6 +107,8 @@ class HookSettings(BaseModel):
     spoken: bool = True
     # teaser hanya dipakai jika skor "juri dingin" (1-10) minimal segini
     min_score: int = 5
+    # setiap klip tetap diberi teaser terbaik yang ada walau skor juri di bawah min_score
+    always_teaser: bool = True
     max_pieces: int = 3
     # zoom pelan (push-in) selama teaser: 1.12 = membesar sampai 112% (1.0 = mati)
     punch_in: float = 1.12

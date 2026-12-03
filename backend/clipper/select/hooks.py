@@ -337,9 +337,14 @@ def engineer_hooks(clips: list[ClipCandidate], sentences: list[Sentence], words:
         if title_of(best_title[0], best_title[1]):
             clip.hook = title_of(best_title[0], best_title[1])
 
-        teasers = [t for t in scored if t[0].pieces and t[3] and t[2] >= settings.hook.min_score]
+        with_pieces = [t for t in scored if t[0].pieces]
+        teasers = [t for t in with_pieces if t[3] and t[2] >= settings.hook.min_score]
+        forced = False
+        if not teasers and with_pieces and settings.hook.always_teaser:
+            # pengguna ingin setiap video punya teaser: pakai yang terbaik walau juri kurang puas
+            teasers, forced = [max(with_pieces, key=lambda t: (t[2], -t[0].order))], True
         if not teasers:
-            top = max(scored, key=lambda t: t[2])
+            top = max(with_pieces or scored, key=lambda t: t[2])
             clip.hook_note = (f"tanpa teaser: terbaik hanya {top[2]}/10 "
                               f"({str(top[1].get('problem', '')).strip()})")
             log.info("Klip %s: %s", key, clip.hook_note)
@@ -349,6 +354,7 @@ def engineer_hooks(clips: list[ClipCandidate], sentences: list[Sentence], words:
         clip.hook_text, clip.hook_type, clip.hook_score = cand.text, cand.type, float(score)
         if title_of(cand, v):
             clip.hook = title_of(cand, v)
-        clip.hook_note = f"juri {score}/10: {cand.why}"
+        clip.hook_note = (f"teaser dipaksa, juri hanya {score}/10: {v.get('problem', '')}" if forced
+                          else f"juri {score}/10: {cand.why}")
         log.info("Klip %s: teaser %d potongan %.1f dtk, %s", key, len(cand.pieces), cand.duration,
                  clip.hook_note)
