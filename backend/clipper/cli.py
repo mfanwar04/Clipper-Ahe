@@ -404,6 +404,18 @@ def cmd_label_speaker(args: argparse.Namespace) -> None:
         print("Buka file itu di browser (Chrome/Edge).")
 
 
+def cmd_diarize(args: argparse.Namespace) -> None:
+    """Analisis suara seluruh video proyek (siapa bicara kapan) dan simpan ke diarization.json."""
+    from . import diarize
+
+    project = _pick_project(args.project)
+    t0 = time.time()
+    segs = diarize.diarize(project.source, args.threshold)
+    diarize.save(segs, project.path / "diarization.json")
+    print(f"{len(segs)} segmen, {len({s for _, _, s in segs})} suara berbeda ({time.time() - t0:.0f} detik). "
+          f"Tersimpan: {project.path / 'diarization.json'}")
+
+
 def cmd_check_speaker(args: argparse.Namespace) -> None:
     """Bandingkan label manual dengan hasil deteksi pembicara; cetak akurasi per klip."""
     from pathlib import Path
@@ -424,6 +436,15 @@ def cmd_check_speaker(args: argparse.Namespace) -> None:
     print(format_report(evaluate(parts, labels, use_saved=True), "yang dipakai saat render terakhir"))
     print()
     print(format_report(evaluate(parts, labels, use_saved=False), "kode saat ini (diputar ulang)"))
+    if not args.reframe and (project.path / "diarization.json").exists():
+        from . import diarize
+
+        segs = diarize.load(project.path / "diarization.json")
+        sides = diarize.assign_sides(segs, parts)
+        print(f"\nPemetaan suara -> sisi: {sides}")
+        print(format_report(evaluate(parts, labels, chooser=lambda p: diarize.pick_by_voice(
+            [t - p.start for t in p.times], [(a - p.start, b - p.start, s) for a, b, s in segs], sides)),
+            "diarisasi suara"))
 
 
 def cmd_reselect(args: argparse.Namespace) -> None:
@@ -555,6 +576,10 @@ def main(argv: list[str] | None = None) -> None:
     ls = sub.add_parser("label-speaker", help="halaman web untuk melabeli siapa yang bicara")
     ls.add_argument("--project", help="nama proyek (atau sebagian namanya); tanpa ini muncul menu pilihan")
     ls.set_defaults(func=cmd_label_speaker)
+    dz = sub.add_parser("diarize", help="analisis suara: siapa bicara kapan (untuk deteksi pembicara)")
+    dz.add_argument("--project", help="nama proyek (atau sebagian namanya)")
+    dz.add_argument("--threshold", type=float, default=0.5)
+    dz.set_defaults(func=cmd_diarize)
     cs = sub.add_parser("check-speaker", help="hitung akurasi deteksi pembicara dari label manual")
     cs.add_argument("--project", help="nama proyek (atau sebagian namanya); tanpa ini muncul menu pilihan")
     cs.add_argument("--labels", help="file label (default: labels.txt di folder proyek terakhir)")

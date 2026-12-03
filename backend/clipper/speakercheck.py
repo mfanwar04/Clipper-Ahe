@@ -120,13 +120,13 @@ class Score:
 
 
 def evaluate(parts: list[PartData], labels: dict[str, list[tuple[str, float, float]]],
-             use_saved: bool = False, min_shot: float = 1.5) -> list[Score]:
+             use_saved: bool = False, min_shot: float = 1.5, chooser=None) -> list[Score]:
     scores: dict[str, Score] = {}
     for part in parts:
         segs = labels.get(part.clip.lower())
         if not segs:
             continue
-        choice = part.saved if use_saved and part.saved else replay(part, min_shot)
+        choice = chooser(part) if chooser else part.saved if use_saved and part.saved else replay(part, min_shot)
         sc = scores.setdefault(part.clip, Score(part.clip, confusion={}, wrong_spans=[]))
         open_span = None
         for t, c in zip(part.times, choice):
@@ -227,7 +227,11 @@ Salah tekan? Tekan <b>Backspace</b> (hapus yang terakhir).</small></p>
  <select id="rate"><option value="1">Kecepatan 1x</option><option value="0.75">0.75x</option><option value="0.5">0.5x</option></select>
  <button id="restart">Ulangi klip ini</button></div>
 <video id="v" controls src="__SRC__"></video>
-<div id="bar"><div id="cur"></div></div>
+<div id="bar" style="cursor:pointer" title="Klik untuk loncat ke posisi ini"><div id="cur"></div></div>
+<div class="row"><small>Geser manual:</small>
+ <button data-step="-5">−5 dtk</button><button data-step="-1">−1 dtk</button><button data-step="-0.2">−0,2</button>
+ <button data-step="0.2">+0,2</button><button data-step="1">+1 dtk</button><button data-step="5">+5 dtk</button>
+ <small>Atau klik bar warna di atas. Saat video dijeda, A/L/S mencatat tepat di posisi itu. Tombol , dan . = ∓1 dtk.</small></div>
 <div class="row">
  <button class="big" id="kiri">◀ KIRI (A)</button>
  <button class="big" id="diam">tidak ada (S)</button>
@@ -245,9 +249,14 @@ sel.onchange=load; v.addEventListener('loadedmetadata',load);
 document.getElementById('rate').onchange=e=>v.playbackRate=+e.target.value;
 document.getElementById('restart').onclick=()=>{store[cur.id]=[];save();load();v.play()};
 function mark(state){
-  if(v.paused)return;
-  const t=Math.max(cur.start,v.currentTime-LAG);
-  (store[cur.id]=store[cur.id]||[]).push([+t.toFixed(2),state]);save();flash(state)}
+  // saat diputar: kurangi jeda reaksi; saat dijeda (setelah geser manual): pakai posisi tepat
+  const t=+Math.min(cur.end,Math.max(cur.start,v.currentTime-(v.paused?0:LAG))).toFixed(2);
+  const ev=store[cur.id]=(store[cur.id]||[]).filter(e=>Math.abs(e[0]-t)>0.05);
+  ev.push([t,state]);ev.sort((a,b)=>a[0]-b[0]);save();draw();flash(state)}
+function seekTo(t){v.currentTime=Math.min(cur.end,Math.max(cur.start,t));draw()}
+document.getElementById('bar').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();
+  seekTo(cur.start+(e.clientX-r.left)/r.width*(cur.end-cur.start))};
+document.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>seekTo(v.currentTime+(+b.dataset.step)));
 function flash(s){['kiri','kanan','diam'].forEach(k=>document.getElementById(k).classList.toggle('on',k===s))}
 function segs(id){const ev=store[id]||[],c=CLIPS.find(x=>x.id===id),r=[];
   for(let i=0;i<ev.length;i++){const b=i+1<ev.length?ev[i+1][0]:c.end;
@@ -266,6 +275,7 @@ document.getElementById('diam').onclick=()=>mark('diam');
 document.addEventListener('keydown',e=>{const k=e.key.toLowerCase();
   if(k==='a'||k==='arrowleft')mark('kiri');else if(k==='l'||k==='arrowright')mark('kanan');
   else if(k==='s'||k==='arrowdown')mark('diam');
+  else if(k===','){seekTo(v.currentTime-1)}else if(k==='.'){seekTo(v.currentTime+1)}
   else if(k==='backspace'){(store[cur.id]||[]).pop();save();draw()}
   else if(k===' '){e.preventDefault();v.paused?v.play():v.pause()}});
 document.getElementById('copy').onclick=()=>{out.select();navigator.clipboard.writeText(out.value).then(()=>

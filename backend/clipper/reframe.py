@@ -487,6 +487,13 @@ def merge_signals(mouth: np.ndarray, seen: np.ndarray, motion: np.ndarray | None
     """Aktivitas bicara per orang. MediaPipe kadang gagal total pada satu wajah (kecil/miring):
     bacaannya terkunci ~0 padahal orangnya bicara. Untuk orang seperti itu pakai gerak piksel mulut,
     diskalakan agar sebanding dengan orang yang bacaan MediaPipe-nya normal."""
+    if os.environ.get("CLIPPER_SPEAKER_SIGNAL") == "motion" and motion is not None and motion.any():
+        # percobaan: hanya gerak piksel mulut untuk kedua orang (tanpa MediaPipe), garis dasar per orang
+        clean = suppress_cut_motion(motion, seen)
+        base = np.array([np.percentile(clean[seen[:, k], k], 25) if seen[:, k].any() else 0.0 for k in range(2)])
+        act = _activity(np.clip(clean - base, 0, None), half)
+        act[~seen] = 0.0
+        return act
     act = _activity(mouth, half)
     if motion is not None and motion.any():
         alive = [k for k in range(2) if np.percentile(mouth[seen[:, k], k], 95) > 0.03] if seen.any() else []
