@@ -47,6 +47,8 @@ class ProjectInfo(BaseModel):
     fps: float = 0
     duration: float = 0
     has_audio: bool = True
+    # preset gaya video untuk proyek ini (clipper/presets.py, issue #72); "" = pengaturan umum
+    preset: str = ""
 
 
 def slugify(text: str) -> str:
@@ -158,6 +160,10 @@ class Project:
         if not p.exists():
             return []
         return [ClipCandidate.model_validate(c) for c in json.loads(p.read_text(encoding="utf-8"))]
+
+    def set_preset(self, preset_id: str) -> None:
+        self.info.preset = preset_id
+        (self.path / "project.json").write_text(self.info.model_dump_json(indent=2), encoding="utf-8")
 
     def save_candidates(self, clips: list[ClipCandidate]) -> None:
         (self.path / "candidates.json").write_text(
@@ -315,8 +321,10 @@ class Project:
         from .render import Part, output_spec, render_clip
         from .select.sentences import speech_bounds
         from .subtitles import get_engine, words_in_range
+        from .presets import effective
         from .subtitles.placement import face_obstacles
 
+        settings, preset_note = effective(settings, self.info.preset)
         stem = name or clip.id
         info = self.video_info
         # progres satu klip: analisis wajah 0-40%, render 40-100% (jam & sisa waktu untuk seluruh klip)
@@ -332,6 +340,8 @@ class Project:
             face_done[0] += span
             return cb
         spec = output_spec(settings.export, info)
+        if preset_note:
+            spec.warnings.append(preset_note)
         for w in spec.warnings:
             log.warning(w)
         self.clips_dir.mkdir(exist_ok=True)

@@ -236,6 +236,14 @@ class UpdateSettings(BaseModel):
 SETTINGS_VERSION = 2
 
 
+class Preset(BaseModel):
+    """Preset gaya video buatan pengguna (issue #72): nilai tampilan judul/animasi/efek suara + subtitle.
+    Logika (preset bawaan, terapkan, per proyek) di clipper/presets.py."""
+    name: str
+    hook: dict = Field(default_factory=dict)
+    subtitle: dict = Field(default_factory=dict)
+
+
 class Settings(BaseModel):
     version: int = SETTINGS_VERSION
     transcription: TranscriptionSettings = Field(default_factory=TranscriptionSettings)
@@ -252,6 +260,7 @@ class Settings(BaseModel):
     notify: NotifySettings = Field(default_factory=NotifySettings)
     usage: UsageSettings = Field(default_factory=UsageSettings)
     update: UpdateSettings = Field(default_factory=UpdateSettings)
+    presets: list[Preset] = Field(default_factory=list)
 
     @classmethod
     def load(cls, data_dir: Path | None = None) -> "Settings":

@@ -4,6 +4,7 @@ import { getLang, t } from "./i18n";
 export interface ProjectSummary {
   id: string;
   name: string;
+  preset?: string; // preset gaya video proyek ini ("" = pengaturan umum), issue #72
   created: number;
   source_url: string;
   source_file: string;
@@ -76,6 +77,9 @@ export interface Clip {
   render: ClipRender | null;
   versions: ClipVersion[]; // terbaru dulu; kosong = belum dirender
 }
+
+export interface Preset { id: string; name: string; description: string; builtin: boolean; hook: Record<string, any>; subtitle: Record<string, any> }
+export interface PresetList { presets: Preset[]; active: string }
 
 export interface ProjectDetail extends ProjectSummary {
   candidates: Clip[];
@@ -276,6 +280,11 @@ export const api = {
   openFolder: (pid: string) => call<{ opened: string }>("POST", `${P(pid)}/open-folder`),
   editClip: (pid: string, cid: string, patch: Partial<Clip>) => call<Clip>("PATCH", `${P(pid)}/clips/${cid}`, patch),
   removeInfo: (pid: string) => call<{ bytes: number; rendered: number; folder: string; archive: string; busy: boolean }>("GET", `${P(pid)}/remove-info`),
+  setProjectPreset: (pid: string, preset: string) => call<ProjectSummary>("PUT", `${P(pid)}/preset`, { preset }),
+  presets: () => call<PresetList>("GET", "/api/presets"),
+  savePreset: (name: string) => call<PresetList>("POST", "/api/presets", { name }),
+  deletePreset: (id: string) => call<PresetList>("DELETE", `/api/presets/${encodeURIComponent(id)}`),
+  applyPreset: (id: string) => call<PresetList & { settings: Settings }>("POST", `/api/presets/${encodeURIComponent(id)}/apply`),
   removeProject: (pid: string, files: boolean) => call<{ mode: "list" | "files"; bytes: number; rendered: number; moved_to: string }>("DELETE", `${P(pid)}?files=${files}`),
   removeClip: (pid: string, cid: string) => call<{ removed: string }>("DELETE", `${P(pid)}/clips/${cid}`),
   transcribe: (pid: string) => call<Job>("POST", `${P(pid)}/transcribe`),

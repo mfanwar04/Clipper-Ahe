@@ -267,3 +267,9 @@ pre.notes { white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.55 ui
 .sfx-set { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; border-radius: 8px; border: 1px solid transparent; }
 .sfx-set.on { border-color: var(--accent); background: var(--accent-soft); }
 .sfx-set label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+
+/* Preset gaya video (issue #72) */
+.preset-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.preset { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.preset.on { border-color: var(--accent); background: var(--accent-soft); }
+@media (max-width: 560px) { .preset { flex-direction: column; align-items: stretch; } }

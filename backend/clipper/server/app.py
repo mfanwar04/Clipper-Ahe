@@ -617,6 +617,63 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         new.save(data)
         return settings_view(new)
 
+    # --- preset gaya video (issue #72) -------------------------------------------------------------
+    def presets_view(s: Settings) -> dict:
+        from .. import presets
+
+        return {"presets": presets.listing(s, tr("id", "en")), "active": presets.active_id(s)}
+
+    @app.get("/api/presets")
+    def list_presets() -> dict:
+        return presets_view(Settings.load(data))
+
+    @app.post("/api/presets")
+    def save_preset(body: dict[str, Any]) -> dict:
+        """Simpan pengaturan tampilan sekarang sebagai preset sendiri (nama sama = ditimpa)."""
+        from .. import presets
+
+        try:
+            s = presets.save_user(Settings.load(data), str(body.get("name") or ""))
+        except ValueError:
+            raise HTTPException(422, tr("Isi nama preset.", "Enter a preset name."))
+        s.save(data)
+        return presets_view(s)
+
+    @app.delete("/api/presets/{preset_id}")
+    def delete_preset(preset_id: str) -> dict:
+        from .. import presets
+
+        if not preset_id.startswith(presets.USER_PREFIX):
+            raise HTTPException(422, tr("Preset bawaan tidak bisa dihapus.", "Built-in presets cannot be deleted."))
+        s = presets.delete_user(Settings.load(data), preset_id)
+        s.save(data)
+        return presets_view(s)
+
+    @app.post("/api/presets/{preset_id}/apply")
+    def apply_preset(preset_id: str) -> dict:
+        """Salin nilai preset ke pengaturan umum."""
+        from .. import presets
+
+        s = Settings.load(data)
+        p = presets.find(s, preset_id)
+        if p is None:
+            raise HTTPException(404, tr("Preset tidak ditemukan.", "Preset not found."))
+        s = presets.apply(s, p)
+        s.save(data)
+        return {**presets_view(s), "settings": settings_view(s)}
+
+    @app.put("/api/projects/{pid}/preset")
+    def set_project_preset(pid: str, body: dict[str, Any]) -> dict:
+        """Preset untuk render proyek ini; "" = ikut pengaturan umum. Berlaku untuk render berikutnya."""
+        from .. import presets
+
+        p = open_project(pid)
+        preset_id = str(body.get("preset") or "")
+        if preset_id and presets.find(Settings.load(data), preset_id) is None:
+            raise HTTPException(404, tr("Preset tidak ditemukan.", "Preset not found."))
+        p.set_preset(preset_id)
+        return _project_summary(p)
+
     # --- pemakaian AI + kurs ------------------------------------------------------------------------
     def project_names() -> dict[str, str]:
         names = {}

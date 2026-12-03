@@ -9,6 +9,7 @@ import { cleanName, clsx, fmt, useLoad } from "../util";
 import { ClipEditor } from "./ClipEditor";
 import { Review } from "./Review";
 import { Results } from "./Results";
+import { presetSummary } from "./PresetTab";
 import { SelectStep } from "./SelectStep";
 import { TranscriptStep } from "./TranscriptStep";
 
@@ -23,6 +24,41 @@ export interface StepProps {
   p: ProjectDetail;
   reload: () => void;
   jobs: Job[]; // pekerjaan proyek ini yang menunggu/berjalan
+}
+
+// Preset gaya video proyek ini (issue #72): berlaku untuk render berikutnya; "" = pengaturan umum.
+function ProjectPreset({ p, reload }: { p: ProjectDetail; reload: () => void }) {
+  const { toast, go } = useApp();
+  const { data } = useLoad(api.presets, []);
+  const [busy, setBusy] = useState(false);
+  if (!data) return null;
+  const cur = p.preset ?? "";
+  const gone = cur && !data.presets.some((x) => x.id === cur);
+  const choose = async (id: string) => {
+    setBusy(true);
+    try {
+      await api.setProjectPreset(p.id, id);
+      toast(t("Gaya video proyek disimpan. Berlaku untuk render berikutnya.", "Project style saved. It applies to the next render."));
+      reload();
+    } catch (e: any) {
+      toast(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const chosen = data.presets.find((x) => x.id === cur);
+  return (
+    <div className="row project-preset" style={{ gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
+      <label htmlFor="project-preset"><b>{t("Gaya video", "Video style")}</b></label>
+      <select id="project-preset" value={gone ? "" : cur} disabled={busy} onChange={(e) => choose(e.target.value)}>
+        <option value="">{t("Ikut Pengaturan umum", "Follow the general settings")}</option>
+        {data.presets.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+      </select>
+      <button className="btn sm ghost" onClick={() => go("/pengaturan/preset")}>{t("Atur preset", "Manage presets")}</button>
+      {chosen ? <span className="hint" style={{ margin: 0 }}>{presetSummary(chosen)}</span> : null}
+      {gone ? <span className="hint" style={{ margin: 0 }}>{t("Preset proyek ini sudah dihapus; render memakai pengaturan umum.", "This project's preset was deleted; renders use the general settings.")}</span> : null}
+    </div>
+  );
 }
 
 export function ProjectPage({ pid, step, clip, from }: { pid: string; step?: string; clip?: string; from?: string }) {
@@ -66,6 +102,7 @@ export function ProjectPage({ pid, step, clip, from }: { pid: string; step?: str
         {fmt(p.duration)} | {p.width}x{p.height}, {Math.round(p.fps)} fps | {p.clips} {t("klip", p.clips === 1 ? "clip" : "clips")}, {p.rendered} {t("sudah dirender", "rendered")}
         {p.source_exists ? "" : ` | ${t("video sumber sudah dihapus", "source video has been deleted")}`}
       </p>
+      <ProjectPreset p={p} reload={reload} />
       <nav className="steps" aria-label={t("Langkah", "Steps")}>
         {STEPS.map(([k, l], i) => (
           <button key={k} className={clsx("step", k === cur && "on", finished[k] && "done")} onClick={() => go(`/proyek/${pid}/${k}`)}
