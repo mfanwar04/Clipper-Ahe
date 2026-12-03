@@ -100,6 +100,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     prev.current?.set(j.id, j.status);
   }, []);
 
+  // scan sistem + benchmark otomatis saat app pertama kali dibuka (sekali; bisa diulang dari Pengaturan)
+  useEffect(() => {
+    api.system().then((st) => {
+      if (!st.auto_start) return;
+      api.startBenchmark(true).then((j) => {
+        addJob(j);
+        toast(t("Scan sistem dimulai: memilih pengaturan tercepat untuk laptop ini (2-5 menit).", "System scan started: picking the fastest settings for this laptop (2-5 minutes)."));
+      }).catch(() => {});
+    }).catch(() => {});
+  }, [addJob, toast]);
+
   const version = useCallback((pid?: string) => versions[pid ?? "*"] ?? 0, [versions]);
 
   return (

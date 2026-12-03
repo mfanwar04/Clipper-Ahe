@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from ..config import Settings, default_data_dir
 from ..pipeline import Project
 from ..select.sentences import parse_time
+from .. import sysbench
 from . import system
 from .handlers import make_handlers
 from .i18n import parse_lang, reset_lang, set_lang, tr
@@ -88,6 +89,11 @@ class ReplaceBody(BaseModel):
 
 class PickBody(BaseModel):
     initial_dir: str = ""
+
+
+class BenchmarkBody(BaseModel):
+    # True = langsung terapkan pengaturan pilihan benchmark (dipakai saat app pertama dibuka)
+    apply: bool = False
 
 
 class RenderBody(BaseModel):
@@ -452,6 +458,37 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         except Exception as exc:  # noqa: BLE001
             raise HTTPException(500, tr(f"Jendela pilih file gagal dibuka: {exc}. Tempel jalur file sebagai gantinya.",
                                         f"The file picker could not open: {exc}. Paste the file path instead."))
+
+    def benchmark_jobs():
+        return [j for j in jobs.jobs if j.kind == "benchmark"]
+
+    @app.get("/api/system")
+    def system_status() -> dict:
+        """Hasil scan + benchmark terakhir, perbedaannya dengan pengaturan sekarang, dan apakah web app
+        perlu memulainya otomatis (belum pernah dijalankan dan belum pernah ada di antrian)."""
+        result = sysbench.load_result(data)
+        with jobs.lock:
+            bench = benchmark_jobs()
+            active = next((j for j in bench if j.status in ("queued", "running")), None)
+            job = active.view() if active else None
+        diff = sysbench.changes(Settings.load(data), result["recommended"]) if result else []
+        return {"result": result, "changes": diff, "job": job, "auto_start": result is None and not bench}
+
+    @app.post("/api/system/benchmark", status_code=202)
+    def start_benchmark(body: BenchmarkBody):
+        with jobs.lock:
+            active = next((j for j in benchmark_jobs() if j.status in ("queued", "running")), None)
+        if active:
+            return queued(active)
+        return queued(jobs.submit("benchmark", "Scan sistem + benchmark", params={"apply": body.apply}))
+
+    @app.post("/api/system/apply")
+    def apply_benchmark() -> dict:
+        result = sysbench.load_result(data)
+        if not result:
+            raise HTTPException(409, tr("Scan sistem belum pernah dijalankan.", "The system scan has not been run yet."))
+        applied = sysbench.apply(result["recommended"], data)
+        return {"applied": applied, "settings": settings_view(Settings.load(data))}
 
     @app.post("/api/projects/{pid}/open-folder")
     def open_clips_folder(pid: str) -> dict:
