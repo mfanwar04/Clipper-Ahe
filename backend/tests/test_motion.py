@@ -42,6 +42,17 @@ def test_props_scale_font_and_pick_font_file():
     props = motion.build_props([], 10.0, style, 720, 1280, 30)
     assert props["font"] == "Anton-Regular.ttf" and props["fontSize"] == round(100 * 720 / 1080 * 0.96)
     assert props["highlight"] == "#00FF00" and props["template"] == "pill" and props["duration"] == 10.0
+    assert props["cardFrom"] == motion.CARD_FROM and props["cardTo"] == motion.CARD_TO
+    assert motion.build_props([], 10.0, SubtitleStyle(motion_template="card"), 1080, 1920, 30)["template"] == "card"
+
+
+def test_bigword_shows_one_word_per_phrase_with_word_end_times():
+    hook = HookSettings(enabled=False)
+    many = motion.layout_phrases(WORDS, 3.0, SubtitleStyle(words_per_line=3), "", hook, 1920)
+    big = motion.layout_phrases(WORDS, 3.0, SubtitleStyle(words_per_line=3, motion_template="bigword"), "", hook, 1920)
+    assert any(len(p["words"]) > 1 for p in many)
+    assert all(len(p["words"]) == 1 for p in big) and len(big) == len(WORDS)
+    assert big[0]["words"][0]["end"] == WORDS[0].end
 
 
 def test_render_overlay_reports_progress_and_cleans_up(tmp_path, monkeypatch):

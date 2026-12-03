@@ -72,7 +72,12 @@ function YtdlpRow() {
 }
 
 // Pengaturan > Subtitle > Mesin: ASS (cepat) atau Remotion (motion graphics, perlu dipasang sekali).
-function RemotionRow({ engine, setEngine }: { engine: "ass" | "remotion"; setEngine: (v: "ass" | "remotion") => void }) {
+type MotionTemplate = "pill" | "spring" | "sweep" | "bigword" | "underline" | "card";
+
+function RemotionRow({ engine, setEngine, template, setTemplate }: {
+  engine: "ass" | "remotion"; setEngine: (v: "ass" | "remotion") => void;
+  template: MotionTemplate; setTemplate: (v: MotionTemplate) => void;
+}) {
   const { jobs, addJob, toast, version } = useApp();
   const { data, reload } = useLoad<RemotionStatus>(api.remotion, [version("")]);
   const running = jobs.find((j) => j.kind === "remotion" && isActive(j)) ?? (data?.job && isActive(data.job) ? data.job : null);
@@ -92,6 +97,16 @@ function RemotionRow({ engine, setEngine }: { engine: "ass" | "remotion"; setEng
         <Choice label={t("Mesin subtitle", "Subtitle engine")} value={engine} set={setEngine}
           options={[["ass", t("Biasa (cepat)", "Standard (fast)")], ["remotion", t("Motion graphics (Remotion)", "Motion graphics (Remotion)")]]} />
       </Row>
+      {engine === "remotion" ? (
+        <Row label={t("Gaya Remotion", "Remotion style")} hint={t(
+          "Pil = kotak sorot di kata yang diucapkan. Pegas = kata memantul. Sapuan karaoke = warna mengisi kata. Kata besar = satu kata besar bergantian warna. Garis bawah neon = garis menyala. Kartu gradasi = kartu ungu-oranye.",
+          "Pill = highlight box on the spoken word. Spring = words bounce. Karaoke sweep = colour fills the word. Big word = one large word in alternating colours. Neon underline = glowing line. Gradient card = purple-orange card.")}>
+          <Choice label={t("Gaya Remotion", "Remotion style")} value={template} set={setTemplate}
+            options={[["pill", t("Pil", "Pill")], ["spring", t("Pegas", "Spring")], ["sweep", t("Sapuan karaoke", "Karaoke sweep")],
+              ["bigword", t("Kata besar", "Big word")], ["underline", t("Garis bawah neon", "Neon underline")],
+              ["card", t("Kartu gradasi", "Gradient card")]]} />
+        </Row>
+      ) : null}
       {engine === "remotion" ? (
         <div className="setrow">
           <div>
@@ -290,7 +305,8 @@ export function SettingsPage({ tab }: { tab?: string }) {
         {cur === "subtitle" ? (
           <>
             <Row label={t("Subtitle", "Subtitles")}><Switch label={t("Subtitle", "Subtitles")} on={s.subtitle.enabled} set={set("subtitle", "enabled")} /></Row>
-            <RemotionRow engine={s.subtitle.engine ?? "ass"} setEngine={set("subtitle", "engine")} />
+            <RemotionRow engine={s.subtitle.engine ?? "ass"} setEngine={set("subtitle", "engine")}
+              template={s.subtitle.motion_template ?? "pill"} setTemplate={set("subtitle", "motion_template")} />
             <Row label={t("Gaya", "Style")} hint={s.subtitle.engine === "remotion" ? t("Untuk mesin biasa (dan cadangan bila Remotion gagal).", "For the standard engine (and the fallback if Remotion fails).") : undefined}>
               <Choice label={t("Gaya subtitle", "Subtitle style")} value={s.subtitle.template} set={set("subtitle", "template")}
                 options={[["pop", "Pop"], ["karaoke", "Karaoke"], ["highlight", t("Sorot kata", "Word highlight")], ["minimal", "Minimal"], ["slide", t("Geser", "Slide")]]} />

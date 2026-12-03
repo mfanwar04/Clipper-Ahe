@@ -32,6 +32,10 @@ NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 FONT_FILES = {"poppins": "Poppins-ExtraBold.ttf", "anton": "Anton-Regular.ttf", "bebas neue": "BebasNeue-Regular.ttf"}
 
 
+# gradasi kartu gaya "card": Ungu Ahe -> Oranye (warna brand)
+CARD_FROM, CARD_TO = "#851A87", "#EF851A"
+
+
 class MotionError(RuntimeError):
     pass
 
@@ -68,9 +72,10 @@ def layout_phrases(words: list[Word], duration: float, style: SubtitleStyle, hoo
         if hook.hide_subtitles:
             words = [w for w in words if w.end <= title_start or w.start >= t1]
     preferred = AssEngine._PREFERRED[style.position]
+    per_phrase = 1 if style.motion_template == "bigword" else max(1, style.words_per_line)
     smart = obstacles is not None and not style.margin_v
     out, prev = [], None
-    for p in group_phrases(words, max(1, style.words_per_line), breaks=breaks):
+    for p in group_phrases(words, per_phrase, breaks=breaks):
         end = min(p.end, duration)
         if end <= p.start:
             continue
@@ -82,7 +87,8 @@ def layout_phrases(words: list[Word], duration: float, style: SubtitleStyle, hoo
         else:
             y = preferred * out_h
         out.append({"start": round(p.start, 3), "end": round(end, 3), "y": int(y),
-                    "words": [{"text": w.text, "start": round(w.start, 3)} for w in p.words]})
+                    "words": [{"text": w.text, "start": round(w.start, 3), "end": round(w.end, 3)}
+                              for w in p.words]})
     return out
 
 
@@ -96,6 +102,7 @@ def build_props(phrases: list[dict], duration: float, style: SubtitleStyle, out_
         # ukuran ASS = tinggi baris; di CSS = tinggi huruf: 0,96 menyamakan kesan ukurannya
         "fontSize": round(style.font_size * scale * 0.96),
         "color": style.primary_color, "highlight": style.highlight_color, "outline": style.outline_color,
+        "cardFrom": CARD_FROM, "cardTo": CARD_TO,
         "uppercase": style.uppercase, "phrases": phrases,
     }
 
