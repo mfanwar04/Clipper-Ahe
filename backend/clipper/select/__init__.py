@@ -5,7 +5,7 @@ import logging
 
 from ..config import Settings
 from ..models import ClipCandidate, Sentence, Transcript, Word
-from .common import LANG_NAMES, language_rule
+from .common import LANG_NAMES, add_brand_hashtags, brand_rule, language_rule
 from .hooks import engineer_hooks
 from .llm import LLMError, complete_json
 from .sentences import build_sentences, fmt_time, format_for_llm, pad_range, snap_range
@@ -79,7 +79,7 @@ def _system_prompt(settings: Settings, transcript: Transcript) -> str:
         "reason: 1 kalimat alasan kenapa bagian ini menarik.\n"
         "caption: caption siap posting 1–3 kalimat.\n"
         "hashtags: 3–6 hashtag relevan, diawali #.\n"
-        f"{_language_rule(settings, transcript)}"
+        f"{_language_rule(settings, transcript)}{brand_rule(settings)}"
     )
 
 
@@ -143,7 +143,7 @@ def validate_candidates(raw: list[dict], sentences: list[Sentence], settings: Se
             score=max(0, min(int(item.get("score", 0) or 0), 100)),
             reason=str(item.get("reason", "")).strip(),
             caption=str(item.get("caption", "")).strip(),
-            hashtags=_clean_tags(item.get("hashtags", [])),
+            hashtags=add_brand_hashtags(_clean_tags(item.get("hashtags", [])), settings),
             source=source,
         ))
     results = _drop_overlaps(sorted(results, key=lambda c: -c.score))[: sel.max_clips]
@@ -208,7 +208,7 @@ def manual_clip(transcript: Transcript, settings: Settings, start: float, end: f
                 "Kamu adalah editor video pendek. Buat metadata untuk klip berikut.\n"
                 "title: judul pendek memancing klik (maks 60 karakter). "
                 "hook: teks pembuka maks 8 kata. caption: 1–3 kalimat. hashtags: 3–6, diawali #.\n"
-                + _language_rule(settings, transcript),
+                + _language_rule(settings, transcript) + brand_rule(settings),
                 (f"{context}\n\n" if context else "") + f"TRANSKRIP KLIP:\n{text}",
                 META_SCHEMA,
                 kind="meta",
@@ -216,7 +216,7 @@ def manual_clip(transcript: Transcript, settings: Settings, start: float, end: f
             clip.title = str(meta.get("title") or clip.title).strip()
             clip.hook = str(meta.get("hook", "")).strip()
             clip.caption = str(meta.get("caption", "")).strip()
-            clip.hashtags = _clean_tags(meta.get("hashtags", []))
+            clip.hashtags = add_brand_hashtags(_clean_tags(meta.get("hashtags", [])), settings)
             if run_hooks:
                 engineer_hooks([clip], sentences, transcript.words, settings, transcript)
         except LLMError as exc:

@@ -144,7 +144,7 @@ FIX_SCHEMA = {
 }
 
 
-def _system_prompt(replacements: dict[str, str]) -> str:
+def _system_prompt(replacements: dict[str, str], brand: str = "") -> str:
     kamus = "\n".join(f"- \"{a}\" -> \"{b}\"" for a, b in replacements.items()) or "(kosong)"
     return (
         "Kamu memeriksa transkrip otomatis (Whisper) dari video bahasa Indonesia/Inggris untuk mencari kata yang "
@@ -160,6 +160,7 @@ def _system_prompt(replacements: dict[str, str]) -> str:
         "- Kata yang sama salah di beberapa baris: buat satu usulan per baris.\n"
         "- Tidak ada yang salah: kembalikan fixes kosong.\n\n"
         f"KAMUS KOREKSI:\n{kamus}"
+        + (f"\n\nNAMA BRAND (ejaan resmi): \"{brand}\"" if brand else "")
     )
 
 
@@ -180,7 +181,7 @@ def suggest_fixes(t: Transcript, settings: Settings,
         k += len(s.words)
     lines = [i for i, s in enumerate(t.segments) if s.words]
     chunks = [lines[a:a + CHUNK_LINES] for a in range(0, len(lines), CHUNK_LINES)] or [[]]
-    system = _system_prompt(settings.transcription.replacements)
+    system = _system_prompt(settings.transcription.replacements, settings.brand.name.strip())
     out: list[dict] = []
     used: set[int] = set()
     for ci, chunk in enumerate(chunks):

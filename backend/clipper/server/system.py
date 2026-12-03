@@ -12,13 +12,14 @@ import sys
 from pathlib import Path
 
 VIDEO_TYPES = "*.mp4 *.mov *.mkv *.avi *.webm *.m4v *.mts *.ts *.wmv *.flv"
+IMAGE_TYPES = "*.png *.jpg *.jpeg *.webp"  # logo/watermark (PNG transparan paling bagus)
 
 _PICK_SCRIPT = r"""
 import sys, tkinter as tk
 from tkinter import filedialog
 root = tk.Tk(); root.withdraw(); root.attributes("-topmost", True); root.update()
 path = filedialog.askopenfilename(parent=root, title=sys.argv[1],
-    filetypes=[("Video", sys.argv[2]), ("Semua file", "*.*")], initialdir=sys.argv[3] or None)
+    filetypes=[(sys.argv[4], sys.argv[2]), ("Semua file", "*.*")], initialdir=sys.argv[3] or None)
 root.destroy()
 sys.stdout.write(path or "")
 """
@@ -26,8 +27,16 @@ sys.stdout.write(path or "")
 
 def pick_video_file(initial_dir: str = "", title: str = "Pilih video") -> str:
     """Buka jendela pilih-file Windows dan kembalikan jalurnya ("" bila dibatalkan)."""
+    return _pick(title, VIDEO_TYPES, "Video", initial_dir)
+
+
+def pick_image_file(title: str = "Pilih logo") -> str:
+    return _pick(title, IMAGE_TYPES, "Gambar", "")
+
+
+def _pick(title: str, types: str, label: str, initial_dir: str) -> str:
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-    out = subprocess.run([sys.executable, "-c", _PICK_SCRIPT, title, VIDEO_TYPES, initial_dir],
+    out = subprocess.run([sys.executable, "-c", _PICK_SCRIPT, title, types, initial_dir, label],
                          capture_output=True, text=True, encoding="utf-8", creationflags=flags, timeout=3600)
     if out.returncode != 0:
         raise RuntimeError((out.stderr or "Jendela pilih file gagal dibuka.").strip().splitlines()[-1])
