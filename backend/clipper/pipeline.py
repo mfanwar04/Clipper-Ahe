@@ -126,6 +126,10 @@ class Project:
         p = self.path / "transcript.json"
         return Transcript.model_validate_json(p.read_text(encoding="utf-8")) if p.exists() else None
 
+    def save_transcript(self, t: Transcript) -> None:
+        (self.path / "transcript.json").write_text(
+            t.model_dump_json(indent=1, exclude_none=True), encoding="utf-8")
+
     def load_candidates(self) -> list[ClipCandidate]:
         p = self.path / "candidates.json"
         if not p.exists():
@@ -150,7 +154,7 @@ class Project:
         t = transcribe(self.source, self.path, settings, progress)
         if not t.duration:
             t.duration = self.info.duration
-        (self.path / "transcript.json").write_text(t.model_dump_json(indent=1), encoding="utf-8")
+        self.save_transcript(t)
         for tmp in self.path.glob("audio*"):
             tmp.unlink(missing_ok=True)
         return t

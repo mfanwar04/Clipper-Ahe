@@ -67,6 +67,15 @@ def make_handlers(data_dir: Path) -> dict:
                  for r, c in zip(reqs, clips) if abs(c.start - r.start) > 0.6 or abs(c.end - r.end) > 0.6]
         return {"clips": clip_ids(clips), "warnings": warnings, "adjusted": moved}
 
+    def fix_transcript(job: Job, rep: Reporter) -> dict:
+        from ..transcribe.correct import revision, suggest_fixes
+
+        proj = project(job)
+        t = proj._require_transcript()
+        suggestions = suggest_fixes(t, settings(), rep)
+        rep(1.0, f"{len(suggestions)} usulan")
+        return {"rev": revision(t), "suggestions": suggestions}
+
     def render(job: Job, rep: Reporter) -> dict:
         proj = project(job)
         s = settings()
@@ -84,4 +93,4 @@ def make_handlers(data_dir: Path) -> dict:
         return {"clips": clip_ids(clips), "files": files}
 
     return {"import": import_video, "transcribe": transcribe, "select": select, "manual": manual,
-            "requests": requests, "render": render}
+            "requests": requests, "render": render, "fix_transcript": fix_transcript}

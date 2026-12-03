@@ -338,3 +338,49 @@ def test_dictionary_patch_replaces_whole_dictionary(env):
     assert r.json()["transcription"]["replacements"] == {"pelak": "plak"}
     r = client.patch("/api/settings", json={"transcription": {"engine": "groq"}})
     assert r.json()["transcription"]["replacements"] == {"pelak": "plak"}
+
+# --- koreksi transkrip ----------------------------------------------------------------------------------
+def test_transcript_word_edit_and_stale_rev(env):
+    client, _, data = env
+    p = make_project(data)
+    t = client.get(f"/api/projects/{PID}/transcript").json()
+    rev = t["rev"]
+    r = client.post(f"/api/projects/{PID}/transcript/edits", json={"rev": rev, "edits": [[1, "Ahe"]]})
+    assert r.status_code == 200 and r.json()["changed"] == 1
+    w = r.json()["segments"][0]["words"][1]
+    assert w["text"] == "Ahe" and w["orig"] == "kata0_1" and "prob" not in w
+    saved = p.load_transcript()
+    assert saved.words[1].text == "Ahe" and saved.segments[0].text.startswith("kata0_0 Ahe")
+    # rev lama ditolak: indeks kata bisa sudah bergeser
+    assert client.post(f"/api/projects/{PID}/transcript/edits",
+                       json={"rev": rev, "edits": [[2, "x"]]}).status_code == 409
+    assert client.post(f"/api/projects/{PID}/transcript/edits",
+                       json={"rev": r.json()["rev"], "edits": [[99999, "x"]]}).status_code == 422
+
+
+def test_transcript_replace_all(env):
+    client, _, data = env
+    make_project(data)
+    rev = client.get(f"/api/projects/{PID}/transcript").json()["rev"]
+    r = client.post(f"/api/projects/{PID}/transcript/replace",
+                    json={"rev": rev, "find": "kata3_2 kata3_3", "replace": "buka Ahe"}).json()
+    assert r["replaced"] == 1
+    assert r["segments"][3]["text"].startswith("kata3_0 kata3_1 buka Ahe kata3_4")
+    assert client.post(f"/api/projects/{PID}/transcript/replace",
+                       json={"rev": r["rev"], "find": " ", "replace": "x"}).status_code == 422
+
+
+def test_transcript_ai_suggestions_job(env, monkeypatch):
+    client, _, data = env
+    p = make_project(data)
+    monkeypatch.setattr("clipper.select.llm.complete_json", lambda *a, **k: {"fixes": [
+        {"line": 2, "wrong": "kata2_5", "right": "plak", "reason": "istilah"}]})
+    job = client.post(f"/api/projects/{PID}/transcript/suggest").json()
+    done = wait_job(client, job["id"])
+    assert done["status"] == "done", done["error"]
+    sug = done["result"]["suggestions"]
+    assert [(s["wrong"], s["right"], s["i"]) for s in sug] == [("kata2_5", "plak", 21)]
+    assert p.load_transcript().words[21].text == "kata2_5"  # belum diterapkan
+    r = client.post(f"/api/projects/{PID}/transcript/edits",
+                    json={"rev": done["result"]["rev"], "edits": sug[0]["edits"]})
+    assert r.status_code == 200 and p.load_transcript().words[21].text == "plak"

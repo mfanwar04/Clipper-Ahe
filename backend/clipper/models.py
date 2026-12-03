@@ -8,6 +8,8 @@ class Word(BaseModel):
     start: float
     end: float
     text: str
+    prob: float | None = None  # keyakinan Whisper (0-1); None = tidak ada (API, transkrip lama, kata dibetulkan)
+    orig: str | None = None    # teks asli Whisper bila kata ini dibetulkan pengguna
 
 
 class Segment(BaseModel):

@@ -26,7 +26,27 @@ def apply_replacements(transcript: Transcript, replacements: dict[str, str]) -> 
         seg.text = fix(seg.text)
         for w in seg.words:
             w.text = fix(w.text)
+    _fix_phrases(transcript, {k: v for k, v in replacements.items() if len(k.split()) > 1})
     return transcript
+
+
+def _fix_phrases(transcript: Transcript, phrases: dict[str, str]) -> None:
+    """Entri kamus beberapa kata (mis. "buka akhir" -> "buka Ahe") dicocokkan lintas kata; waktu kata tetap."""
+    if not phrases:
+        return
+    from .correct import _rebuild, find_phrase, phrase_edits
+
+    flat = [(si, w) for si, s in enumerate(transcript.segments) for w in s.words]
+    words = [w for _, w in flat]
+    touched: set[int] = set()
+    for key in sorted(phrases, key=len, reverse=True):
+        n = len(key.split())
+        for at in find_phrase(words, key, exact_case=True):
+            for i, text in phrase_edits(words, at, n, phrases[key]):
+                words[i].text = text
+                touched.add(flat[i][0])
+    if touched:
+        _rebuild(transcript, touched)
 
 
 def transcribe(video: Path, work_dir: Path, settings: Settings,

@@ -72,6 +72,18 @@ class CheckRequestsBody(BaseModel):
     duration: float | None = None
 
 
+class WordEditsBody(BaseModel):
+    rev: str = Field(description="rev transkrip yang dilihat pengguna (dari GET transcript)")
+    edits: list[tuple[int, str]] = Field(description="[[indeks_kata, teks_baru], ...]; teks kosong = buang kata")
+
+
+class ReplaceBody(BaseModel):
+    rev: str
+    find: str
+    replace: str
+    exact_case: bool = False
+
+
 class PickBody(BaseModel):
     initial_dir: str = ""
 
@@ -201,7 +213,61 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         t = p.load_transcript()
         if t is None:
             raise HTTPException(404, "Transkrip belum ada.")
-        return t.model_dump()
+        return transcript_view(t)
+
+    def transcript_view(t) -> dict:
+        from ..transcribe.correct import DOUBT_PROB, revision
+
+        return {**t.model_dump(exclude_none=True), "rev": revision(t), "doubt_below": DOUBT_PROB}
+
+    def editable_transcript(p: Project, rev: str):
+        from ..transcribe.correct import revision
+
+        if any(j["project_id"] == p.info.id and j["kind"] in ("transcribe", "import")
+               and j["status"] in ("queued", "running") for j in jobs.snapshot()):
+            raise HTTPException(409, "Transkripsi proyek ini sedang berjalan. Tunggu selesai dulu.")
+        t = p.load_transcript()
+        if t is None:
+            raise HTTPException(404, "Transkrip belum ada.")
+        if rev != revision(t):
+            raise HTTPException(409, "Transkrip sudah berubah sejak halaman dibuka. Muat ulang halaman lalu ulangi.")
+        return t
+
+    @app.post("/api/projects/{pid}/transcript/edits")
+    def transcript_edits(pid: str, body: WordEditsBody) -> dict:
+        """Betulkan kata (waktu tiap kata tetap). Dipakai untuk klik-kata dan untuk usulan AI yang disetujui."""
+        from ..transcribe.correct import apply_word_edits
+
+        p = open_project(pid)
+        t = editable_transcript(p, body.rev)
+        try:
+            changed = apply_word_edits(t, body.edits)
+        except IndexError as exc:
+            raise HTTPException(422, str(exc))
+        if changed:
+            p.save_transcript(t)
+        return {**transcript_view(t), "changed": changed}
+
+    @app.post("/api/projects/{pid}/transcript/replace")
+    def transcript_replace(pid: str, body: ReplaceBody) -> dict:
+        """Cari & ganti (boleh beberapa kata) di seluruh transkrip."""
+        from ..transcribe.correct import replace_all
+
+        if not body.find.strip():
+            raise HTTPException(422, "Isi kata yang dicari.")
+        p = open_project(pid)
+        t = editable_transcript(p, body.rev)
+        count = replace_all(t, body.find, body.replace, body.exact_case)
+        if count:
+            p.save_transcript(t)
+        return {**transcript_view(t), "replaced": count}
+
+    @app.post("/api/projects/{pid}/transcript/suggest", status_code=202)
+    def transcript_suggest(pid: str):
+        """AI mencari kata salah dengar. Hasilnya usulan (tidak mengubah transkrip sampai disetujui)."""
+        p = open_project(pid)
+        need_transcript(p)
+        return queued(jobs.submit("fix_transcript", f"Koreksi transkrip (AI): {p.info.name}", pid))
 
     @app.get("/api/projects/{pid}/files/{rel:path}")
     def project_file(pid: str, rel: str):
