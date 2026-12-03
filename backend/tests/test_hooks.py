@@ -156,3 +156,22 @@ def test_speech_bounds():
     tr = make_transcript(5)
     a, b = speech_bounds(tr.words, 4.0, 12.0)
     assert 4.0 <= a < 6 and 9 < b <= 12.5
+
+
+def test_same_teaser_piece_is_not_reused_across_clips(monkeypatch):
+    tr, sentences, clip, st, by = setup()
+    other = clip.model_copy(update={"id": "clip02", "title": "Lain"})
+    fake_llm(monkeypatch,
+             {"clips": [
+                 {"id": "clip01", "candidates": [cand([piece(0)], title="A"), cand([piece(14)], title="A2")]},
+                 {"id": "clip02", "candidates": [cand([piece(0)], title="B")]},
+             ]},
+             {"verdicts": [
+                 {"id": "clip01#1", "stop_score": 6, "clear": True, "problem": "", "better_screen_text": ""},
+                 {"id": "clip01#2", "stop_score": 5, "clear": True, "problem": "", "better_screen_text": ""},
+                 {"id": "clip02#1", "stop_score": 8, "clear": True, "problem": "", "better_screen_text": ""},
+             ]})
+    engineer_hooks([clip, other], sentences, tr.words, st, tr)
+    # clip02 skornya lebih tinggi untuk baris 0, jadi clip01 memakai kandidat lainnya (baris 14)
+    assert other.has_teaser and clip.has_teaser
+    assert other.teaser[0][0] < sentences[1].start and clip.teaser[0][0] > sentences[13].start

@@ -107,16 +107,27 @@ Kamu adalah editor video pendek kelas dunia. Untuk setiap klip, buat PEMBUKA den
   TEASER (montase 1-{max_pieces} potongan ucapan pendek, dipotong cepat)  ->  JUDUL besar di layar
   ->  klip diputar dari awal.
 
-TEASER:
+TEASER (tugasnya: HOOK kuat di detik pertama, lalu klip memberi KONTEKS PENUH):
 - Ambil potongan dari BAGIAN LAIN video, DI LUAR rentang baris klip, supaya tidak ada kalimat yang
-  terdengar dua kali. Topiknya harus nyambung dan membuat penonton penasaran pada isi klip.
+  terdengar dua kali.
+- Teaser = PERTANYAAN, klip = JAWABANNYA. Potongan harus memancing rasa penasaran yang baru
+  terjawab dengan menonton klip ini (topik sama). Jangan bocorkan jawabannya, dan jangan pilih
+  potongan yang topiknya lebih cocok untuk klip lain.
+- SETIAP KLIP PUNYA TEASER BERBEDA: satu baris transkrip hanya boleh dipakai sebagai potongan
+  untuk SATU klip. Jangan memakai baris yang sama atau tumpang tindih di klip lain, walau baris
+  itu paling kuat; carikan potongan lain yang paling pas untuk klip tersebut.
 - Tiap potongan 1-4 detik (1-2 baris berurutan), total semua potongan 3-8 detik.
 - Pilih ucapan dengan stopping power: hasil atau klaim berani yang spesifik (angka, pencapaian,
   transformasi), emosi nyata (kaget, tidak percaya, tertawa, takut), konflik, pernyataan
   kontra-intuisi, atau pertanyaan yang memancing rasa penasaran.
+- Harus bisa dipahami ORANG ASING yang baru melihat video: jangan memakai potongan yang menyebut
+  nama orang di video (mis. "Mas Radit", "Bu Wiji", "dok") atau yang butuh tahu siapa "dia",
+  "kita", "saya dengan dia" maksudnya. Lebih baik klaim umum, angka, atau pertanyaan langsung.
 - Tiap potongan harus terdengar utuh. Jangan diawali kata sambung atau pengisi (jadi, nah, terus,
   dan, tapi, karena, oke, ya) dan jangan diawali rujukan kabur (itu, dia, mereka, tersebut).
 - Jangan pakai salam, perkenalan nama, basa-basi, atau kalimat setengah jadi.
+- Transkrip dibuat otomatis dan kadang salah eja; nilai dari maknanya. Hindari baris yang
+  transkripnya rusak sampai tidak bermakna (kemungkinan ucapannya juga tidak jelas).
 - Jika tidak ada potongan yang benar-benar kuat, isi pieces dengan array kosong (judul saja).
 
 JUDUL (screen_text):
@@ -138,7 +149,10 @@ Transkrip diberikan per baris: [nomor_baris] menit:detik teks.
 JUDGE_PROMPT = """\
 Kamu penonton TikTok/Reels yang scroll sangat cepat dan sulit terkesan. Kamu hanya melihat teks
 pembuka sebuah video: potongan ucapan teaser (dipisah " / ") yang diputar di detik-detik pertama,
-lalu JUDUL besar di layar. Kamu TIDAK tahu konteks apa pun. Nilai dengan jujur dan kritis:
+lalu JUDUL besar di layar. Kamu TIDAK tahu konteks apa pun. Teks teaser adalah transkrip otomatis
+dari ucapan yang kamu DENGAR: salah eja kecil (istilah medis, merek, nama) jangan dihukum, nilai
+maknanya. Rujukan yang tidak jelas bagi orang asing (nama orang, "dia", "itu", "kita") tetap masalah.
+Nilai dengan jujur dan kritis:
 - stop_score 1-10: apakah kamu berhenti scroll? Rata-rata pembuka di media sosial pantas 3-5.
   Beri 7 ke atas hanya jika kamu hampir pasti berhenti; 9-10 hanya untuk yang luar biasa.
 - clear: true jika tiap potongan terdengar utuh dan bisa dipahami tanpa konteks; false jika ada
@@ -317,39 +331,56 @@ def engineer_hooks(clips: list[ClipCandidate], sentences: list[Sentence], words:
         return
 
     # --- pilih per klip -----------------------------------------------------------------------
-    for key, clip in by_key.items():
+    # Tiap potongan teaser hanya boleh dipakai satu klip. Klip dengan teaser terbaik memilih duluan;
+    # klip berikutnya memakai kandidat lain yang tidak bertumpuk dengan potongan yang sudah terpakai.
+    scored_by: dict[str, list] = {}
+    for key in by_key:
         scored = []
         for cand in (c for c in candidates if c.cid.startswith(f"{key}#")):
             v = verdicts.get(cand.cid)
             if v is not None:
                 score = max(0, min(int(v.get("stop_score", 0) or 0), 10))
                 scored.append((cand, v, score, bool(v.get("clear", False))))
+        scored_by[key] = scored
+    order = sorted(by_key, key=lambda k: -max((t[2] for t in scored_by[k] if t[0].pieces), default=-1))
+    used: list[tuple[float, float]] = []
+
+    def reused(cand: TeaserCandidate) -> bool:
+        return any(p.start < e and s < p.end for p in cand.pieces for s, e in used)
+
+    def title_of(cand: TeaserCandidate, v: dict) -> str:
+        better = str(v.get("better_screen_text", "")).strip()
+        return better if better and len(better.split()) <= 10 else cand.screen_text
+
+    for key in order:
+        clip, scored = by_key[key], scored_by[key]
         if not scored:
             clip.hook_note = "tanpa teaser: juri tidak menilai kandidat"
             continue
-
-        def title_of(cand: TeaserCandidate, v: dict) -> str:
-            better = str(v.get("better_screen_text", "")).strip()
-            return better if better and len(better.split()) <= 10 else cand.screen_text
 
         # judul terbaik menurut juri (dipakai juga jika tidak ada teaser yang lolos)
         best_title = max(scored, key=lambda t: (t[2], -t[0].order))
         if title_of(best_title[0], best_title[1]):
             clip.hook = title_of(best_title[0], best_title[1])
 
-        with_pieces = [t for t in scored if t[0].pieces]
+        all_pieces = [t for t in scored if t[0].pieces]
+        with_pieces = [t for t in all_pieces if not reused(t[0])]
         teasers = [t for t in with_pieces if t[3] and t[2] >= settings.hook.min_score]
         forced = False
         if not teasers and with_pieces and settings.hook.always_teaser:
             # pengguna ingin setiap video punya teaser: pakai yang terbaik walau juri kurang puas
             teasers, forced = [max(with_pieces, key=lambda t: (t[2], -t[0].order))], True
         if not teasers:
-            top = max(with_pieces or scored, key=lambda t: t[2])
-            clip.hook_note = (f"tanpa teaser: terbaik hanya {top[2]}/10 "
-                              f"({str(top[1].get('problem', '')).strip()})")
+            if all_pieces and not with_pieces:
+                clip.hook_note = "tanpa teaser: semua kandidatnya sudah dipakai klip lain"
+            else:
+                top = max(with_pieces or scored, key=lambda t: t[2])
+                clip.hook_note = (f"tanpa teaser: terbaik hanya {top[2]}/10 "
+                                  f"({str(top[1].get('problem', '')).strip()})")
             log.info("Klip %s: %s", key, clip.hook_note)
             continue
         cand, v, score, _ = max(teasers, key=lambda t: (t[2], -t[0].order))
+        used += [(p.start, p.end) for p in cand.pieces]
         clip.teaser = [[p.start, p.end] for p in cand.pieces]
         clip.hook_text, clip.hook_type, clip.hook_score = cand.text, cand.type, float(score)
         if title_of(cand, v):
