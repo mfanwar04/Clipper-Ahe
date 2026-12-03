@@ -607,6 +607,27 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
             return queued(active)
         return queued(jobs.submit("benchmark", "Scan sistem + benchmark", params={"apply": body.apply}))
 
+    def ytdlp_jobs():
+        return [j for j in jobs.jobs if j.kind == "ytdlp"]
+
+    @app.get("/api/system/ytdlp")
+    def ytdlp_status() -> dict:
+        """Versi yt-dlp yang terpasang, pekerjaan update yang sedang jalan, dan hasil update terakhir."""
+        from ..ytdlp import installed_version
+
+        with jobs.lock:
+            mine = ytdlp_jobs()
+            active = next((j for j in mine if j.status in ("queued", "running")), None)
+            last = next((j for j in reversed(mine) if j.status in ("done", "failed")), None)
+            views = (active.view() if active else None, last.view() if last else None)
+        return {"version": installed_version(), "job": views[0], "last": views[1]}
+
+    @app.post("/api/system/ytdlp", status_code=202)
+    def start_ytdlp_update():
+        with jobs.lock:
+            active = next((j for j in ytdlp_jobs() if j.status in ("queued", "running")), None)
+        return queued(active or jobs.submit("ytdlp", "Update yt-dlp"))
+
     @app.post("/api/system/apply")
     def apply_benchmark() -> dict:
         result = sysbench.load_result(data)

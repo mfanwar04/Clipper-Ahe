@@ -81,6 +81,9 @@ const JOB_TEXT: [RegExp, string][] = [
   [/^(\S+) - render video$/, "$1 - rendering video"],
   [/^(\S+) - selesai$/, "$1 - done"],
   [/^Membatalkan\.\.\.$/, "Cancelling..."],
+  // update yt-dlp (clipper/ytdlp.py)
+  [/^Update yt-dlp$/, "Update yt-dlp"],
+  [/^Memperbarui yt-dlp$/, "Updating yt-dlp"],
   // scan sistem + benchmark (clipper/sysbench.py)
   [/^Scan sistem \+ benchmark$/, "System scan + benchmark"],
   [/^Scan sistem$/, "Scanning the system"],

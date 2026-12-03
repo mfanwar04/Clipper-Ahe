@@ -213,23 +213,16 @@ def cmd_bench(args: argparse.Namespace) -> None:
 
 def cmd_update_ytdlp(_: argparse.Namespace) -> None:
     """Perbarui yt-dlp ke versi terbaru (sering perlu karena YouTube sering berubah)."""
-    import shutil
-    import subprocess
+    from .ytdlp import YtdlpError, installed_version, update
 
-    import yt_dlp
-
-    before = yt_dlp.version.__version__
-    uv = shutil.which("uv") or str(Path.home() / ".local" / "bin" / ("uv.exe" if sys.platform == "win32" else "uv"))
-    if not Path(uv).exists() and not shutil.which("uv"):
-        raise SystemExit("uv tidak ditemukan. Jalankan setup.bat dulu.")
-    print(f"Versi sekarang: {before}")
-    proc = subprocess.run([uv, "pip", "install", "--python", sys.executable, "-U", "yt-dlp"],
-                          capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if proc.returncode != 0:
-        raise SystemExit("Gagal memperbarui yt-dlp:\n" + "\n".join(proc.stderr.strip().splitlines()[-8:]))
-    after = subprocess.run([sys.executable, "-c", "import yt_dlp; print(yt_dlp.version.__version__)"],
-                           capture_output=True, text=True).stdout.strip()
-    print(f"Versi setelah diperbarui: {after}" + ("  (sudah yang terbaru)" if after == before else ""))
+    print(f"Versi sekarang: {installed_version() or '(belum terpasang)'}")
+    try:
+        r = update(_progress)
+    except YtdlpError as exc:
+        raise SystemExit(str(exc)) from exc
+    finally:
+        _progress.done()
+    print(f"Versi setelah diperbarui: {r['after']}" + ("" if r["updated"] else "  (sudah yang terbaru)"))
 
 
 def cmd_set_key(args: argparse.Namespace) -> None:

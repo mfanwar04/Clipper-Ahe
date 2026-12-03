@@ -1,10 +1,11 @@
 // Pengaturan dasar. Hanya nilai yang diubah yang dikirim ke server (server menyimpan perubahan saja).
 import { useState } from "react";
-import { api, Settings as S } from "../api";
+import { api, Settings as S, YtdlpStatus } from "../api";
 import { Later } from "../components/Modal";
+import { line } from "../components/Queue";
 import { openReport } from "../components/Report";
-import { LangPref, t } from "../i18n";
-import { useApp } from "../state";
+import { jobText, LangPref, locale, t } from "../i18n";
+import { isActive, useApp } from "../state";
 import { clsx, useLoad } from "../util";
 import { SystemTab } from "./SystemTab";
 import { UpdateTab } from "./UpdateTab";
@@ -29,6 +30,43 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
     <div className="setrow">
       <div><b>{label}</b>{hint ? <div className="hint">{hint}</div> : null}</div>
       <div className="ctl">{children}</div>
+    </div>
+  );
+}
+
+// Pengaturan > Update yt-dlp: versi terpasang, tombol perbarui (pekerjaan antrian "ytdlp"), hasil terakhir.
+function YtdlpRow() {
+  const { jobs, addJob, toast, version } = useApp();
+  const { data, reload } = useLoad<YtdlpStatus>(api.ytdlp, [version("")]);
+  const running = jobs.find((j) => j.kind === "ytdlp" && isActive(j)) ?? (data?.job && isActive(data.job) ? data.job : null);
+  const last = data?.last;
+  const res = (last?.result ?? {}) as { before?: string | null; after?: string | null; updated?: boolean };
+  const start = async () => {
+    try {
+      addJob(await api.updateYtdlp());
+      toast(t("Update yt-dlp masuk antrian", "yt-dlp update added to the queue"));
+      reload();
+    } catch (e: any) { toast(e.message); }
+  };
+  const hint = t("Pengunduh link YouTube. YouTube sering berubah: perbarui bila unduhan link gagal.", "The YouTube link downloader. YouTube changes often: update it when a link download fails.");
+  return (
+    <div className="setrow">
+      <div>
+        <b>{t("Update yt-dlp", "Update yt-dlp")}</b>
+        <div className="hint">
+          {hint}{" "}
+          {data ? (data.version ? <>{t("Versi sekarang", "Current version")}: <b>{data.version}</b>.</> : t("yt-dlp belum terpasang.", "yt-dlp is not installed.")) : null}
+          {!running && last?.status === "done" && res.after ? <> {res.updated
+            ? t(`Terakhir diperbarui dari ${res.before ?? "?"} ke ${res.after}`, `Last updated from ${res.before ?? "?"} to ${res.after}`)
+            : t(`Terakhir dicek: sudah versi terbaru`, `Last check: already the latest version`)} ({new Date((last.finished ?? 0) * 1000).toLocaleString(locale())}).</> : null}
+        </div>
+        {!running && last?.status === "failed" ? <div className="note warn" style={{ marginTop: 8 }}>{last.error}</div> : null}
+      </div>
+      <div className="ctl">
+        {running
+          ? <span className="muted">{jobText(running.step) || jobText(running.title)}<br />{line(running)}</span>
+          : <button className="btn sm" onClick={start}>{t("Perbarui sekarang", "Update now")}</button>}
+      </div>
     </div>
   );
 }
@@ -326,7 +364,7 @@ export function SettingsPage({ tab }: { tab?: string }) {
         <Row label={t("Laporkan masalah", "Report a problem")} hint={t("Satu file zip kecil untuk pemilik app: log dan info klip, tanpa video dan kunci API.", "One small zip file for the app owner: logs and clip info, without videos or API keys.")}>
           <button className="btn sm" onClick={() => openReport()}>{t("Buat laporan", "Create report")}</button>
         </Row>
-        <Row label={t("Update yt-dlp", "Update yt-dlp")}><Later what={t("Kiriman A: tombol update pengunduh YouTube (sementara: update-ytdlp.bat)", "Release A: a button to update the YouTube downloader (for now: update-ytdlp.bat)")} /></Row>
+        <YtdlpRow />
       </div>
     </>
   );
