@@ -47,6 +47,7 @@ TITLES: dict[str, tuple[tuple[str, str], tuple[str, str]]] = {
     "fix_transcript": (("Saran koreksi transkrip siap", "Transcript fix suggestions ready"),
                        ("Saran koreksi transkrip gagal", "Transcript fix suggestions failed")),
     "benchmark": (("Scan sistem selesai", "System scan finished"), ("Scan sistem gagal", "System scan failed")),
+    "ytdlp": (("yt-dlp sudah diperbarui", "yt-dlp is up to date"), ("Update yt-dlp gagal", "yt-dlp update failed")),
 }
 
 
@@ -75,7 +76,7 @@ def message(kind: str, status: str, title: str, error: str, result: dict, lang: 
     ok_t, fail_t = TITLES.get(kind, (("Pekerjaan selesai", "Job finished"), ("Pekerjaan gagal", "Job failed")))
     head = (ok_t if status == "done" else fail_t)[1 if en else 0]
     # judul pekerjaan tersimpan dalam bahasa Indonesia ("Render semua klip: <nama proyek>"); nama proyeknya saja
-    name = title.split(": ", 1)[1] if ": " in title else ("" if kind == "benchmark" else title)
+    name = title.split(": ", 1)[1] if ": " in title else ("" if kind in ("benchmark", "ytdlp") else title)
     lines = [name] if name else []
     if status == "done":
         n = len(result.get("clips") or [])
@@ -86,6 +87,12 @@ def message(kind: str, status: str, title: str, error: str, result: dict, lang: 
         elif kind == "fix_transcript":
             k = len(result.get("suggestions") or [])
             lines.append(f"{k} suggestion{'s' if k != 1 else ''}" if en else f"{k} usulan")
+        elif kind == "ytdlp" and result.get("after"):
+            v, old = result["after"], result.get("before")
+            if result.get("updated"):
+                lines.append(f"Version {old} -> {v}" if en else f"Versi {old} -> {v}")
+            else:
+                lines.append(f"Already the latest version ({v})" if en else f"Sudah versi terbaru ({v})")
     else:
         err = " ".join((error or "").split())
         if len(err) > MAX_ERROR_CHARS:

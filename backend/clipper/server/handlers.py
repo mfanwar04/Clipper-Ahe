@@ -99,6 +99,11 @@ def make_handlers(data_dir: Path) -> dict:
         r = benchmark(rep, data_dir, do_apply=bool(job.params.get("apply")))
         return {"issues": r["issues"], "applied": r["applied"], "recommended": r["recommended"]}
 
+    def update_ytdlp(job: Job, rep: Reporter) -> dict:
+        from ..ytdlp import update
+
+        return update(rep)
+
     return {"import": import_video, "transcribe": transcribe, "select": select, "manual": manual,
             "requests": requests, "render": render, "fix_transcript": fix_transcript,
-            "benchmark": system_benchmark}
+            "benchmark": system_benchmark, "ytdlp": update_ytdlp}

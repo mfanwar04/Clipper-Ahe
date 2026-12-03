@@ -45,7 +45,7 @@ def download_video(url: str, dest_dir: Path, progress: ProgressFn | None = None,
     except Exception as exc:  # yt-dlp melempar banyak jenis error
         raise MediaError(
             f"Gagal mengunduh video: {exc}\n"
-            "Coba tekan tombol 'Update yt-dlp', lalu ulangi."
+            "Coba Pengaturan > Update yt-dlp (atau update-ytdlp.bat), lalu ulangi."
         ) from exc
     if not path.exists():
         matches = sorted(dest_dir.glob("source.*"))

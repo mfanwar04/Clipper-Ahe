@@ -434,6 +434,7 @@ def test_job_titles_and_steps_have_english_text(env, monkeypatch):
     titles.append(client.post(f"/api/projects/{PID}/transcript/suggest").json()["title"])
     titles.append(client.post(f"/api/projects/{PID}/render", json={}).json()["title"])
     titles.append(client.post("/api/system/benchmark", json={}).json()["title"])
+    titles.append(client.post("/api/system/ytdlp").json()["title"])
     steps = ["Menyalin video ke folder proyek", "Mengunduh video", "Unduhan selesai, menggabungkan", "Video siap",
              "Memuat model Whisper", "Transkripsi (CUDA)", "Transkripsi lewat API", "Memilih klip + teaser (AI)",
              "Klip manual: judul + teaser (AI)", "Menyiapkan klip permintaan (AI)", "AI memeriksa transkrip (1/3)",
@@ -443,7 +444,7 @@ def test_job_titles_and_steps_have_english_text(env, monkeypatch):
              # scan sistem + benchmark (clipper/sysbench.py)
              "Scan sistem", "Menyiapkan audio uji", "Tes transkripsi: large-v3-turbo di GPU (int8_float16)",
              "Tes transkripsi: small di CPU (int8)", "Tes render 5 dtk: GPU", "Tes render 5 dtk: CPU",
-             "Memilih pengaturan"]
+             "Memilih pengaturan", "Memperbarui yt-dlp"]
     table = _job_text_table()
     for text in titles + steps:
         hit = next(((re, en) for re, en in table if re.search(text)), None)

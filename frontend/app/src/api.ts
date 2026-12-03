@@ -112,6 +112,7 @@ export interface SystemResult {
   applied: SettingChange[];
 }
 export interface SystemStatus { result: SystemResult | null; changes: SettingChange[]; job: Job | null; auto_start: boolean }
+export interface YtdlpStatus { version: string | null; job: Job | null; last: Job | null }
 
 export type Settings = Record<string, any>; // bentuknya mengikuti clipper/config.py (Settings)
 
@@ -271,6 +272,8 @@ export const api = {
   logoUrl: (v: string | number) => `/api/brand/logo?v=${encodeURIComponent(String(v))}`,
   system: () => call<SystemStatus>("GET", "/api/system"),
   startBenchmark: (apply = false) => call<Job>("POST", "/api/system/benchmark", { apply }),
+  ytdlp: () => call<YtdlpStatus>("GET", "/api/system/ytdlp"),
+  updateYtdlp: () => call<Job>("POST", "/api/system/ytdlp", {}),
   makeReport: (body: { description: string; project_id: string; job_id: string; include_transcript: boolean }) =>
     call<ReportInfo>("POST", "/api/report", body),
   revealReport: (name: string) => call<{ ok: boolean }>("POST", `/api/report/${encodeURIComponent(name)}/reveal`),
