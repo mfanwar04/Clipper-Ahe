@@ -394,22 +394,15 @@ def cmd_compare(args: argparse.Namespace) -> None:
 
 
 def cmd_bundle(_: argparse.Namespace) -> None:
-    """Kumpulkan data diagnosis (tanpa video) menjadi satu ZIP kecil untuk dikirim ke Claude."""
-    import zipfile
-
+    """Kumpulkan data diagnosis (tanpa video, tanpa kunci API) menjadi satu ZIP kecil untuk dikirim ke Claude."""
     from .config import default_data_dir
+    from .report import build_report
 
     project = _latest_project()
     out = default_data_dir() / "kirim-ke-claude.zip"
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        for name in ("project.json", "candidates.json", "transcript.json", "labels.txt"):
-            f = project.path / name
-            if f.exists():
-                z.write(f, name)
-        for f in sorted(project.clips_dir.glob("*")) + sorted(project.clips_dir.glob("_ass/*")):
-            if f.suffix in (".json", ".ass") and not f.name.startswith("banding_"):
-                z.write(f, f"clips/{f.relative_to(project.clips_dir).as_posix()}")
-    print(f"Dibuat: {out}  ({out.stat().st_size / 1024:.0f} KB, tanpa video, tanpa API key)")
+    info = build_report(default_data_dir(), "(dibuat dengan kirim-data.bat)", project.path,
+                        include_transcript=True, out=out)
+    print(f"Dibuat: {out}  ({info['size'] / 1024:.0f} KB, tanpa video, tanpa API key)")
     if sys.platform == "win32":
         import os
 
@@ -735,6 +728,13 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING,
                         format="%(levelname)s %(name)s: %(message)s")
+    try:  # log harian data/logs/ (dilampirkan ke "Laporkan masalah")
+        from .config import default_data_dir
+        from .report import setup_daily_log
+
+        setup_daily_log(default_data_dir())
+    except Exception:  # noqa: BLE001 - log tidak boleh mencegah app berjalan
+        pass
     try:
         args.func(args)
     except KeyboardInterrupt:

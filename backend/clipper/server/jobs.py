@@ -260,6 +260,7 @@ class JobQueue:
 
     def _run(self, job: Job) -> None:
         status, error, result = "done", "", {}
+        log.info("Pekerjaan %s mulai: %s [%s] proyek=%s", job.id, job.title, job.kind, job.project_id or "-")
         try:
             result = self.handlers[job.kind](job, Reporter(self, job)) or {}
             if job.cancel_requested:
@@ -276,6 +277,7 @@ class JobQueue:
                 job.progress, job.approx = 1.0, False
             job.cancel_requested = False
             self._save()
+        log.info("Pekerjaan %s %s dalam %.0f dtk", job.id, status, job.finished - (job.started or job.finished))
         if self.on_finish:
             try:
                 self.on_finish(job)

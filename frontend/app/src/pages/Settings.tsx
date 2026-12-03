@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { api, Settings as S } from "../api";
 import { Later } from "../components/Modal";
+import { openReport } from "../components/Report";
 import { LangPref, t } from "../i18n";
 import { useApp } from "../state";
 import { clsx, useLoad } from "../util";
@@ -321,6 +322,9 @@ export function SettingsPage({ tab }: { tab?: string }) {
         </Row>
         <Row label={t("Update app", "App updates")} hint={t("Versi baru, saluran stabil/beta, kembali ke versi sebelumnya.", "New versions, stable/beta channel, going back to the previous version.")}>
           <button className="btn sm" onClick={() => go("/pengaturan/update")}>{t("Buka", "Open")}</button>
+        </Row>
+        <Row label={t("Laporkan masalah", "Report a problem")} hint={t("Satu file zip kecil untuk pemilik app: log dan info klip, tanpa video dan kunci API.", "One small zip file for the app owner: logs and clip info, without videos or API keys.")}>
+          <button className="btn sm" onClick={() => openReport()}>{t("Buat laporan", "Create report")}</button>
         </Row>
         <Row label={t("Update yt-dlp", "Update yt-dlp")}><Later what={t("Kiriman A: tombol update pengunduh YouTube (sementara: update-ytdlp.bat)", "Release A: a button to update the YouTube downloader (for now: update-ytdlp.bat)")} /></Row>
       </div>
