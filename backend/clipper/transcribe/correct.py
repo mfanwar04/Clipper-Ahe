@@ -192,9 +192,9 @@ def suggest_fixes(t: Transcript, settings: Settings,
         label = f"AI memeriksa transkrip ({ci + 1}/{len(chunks)})" if len(chunks) > 1 else "AI memeriksa transkrip"
         if part is not None:
             with waiting(part, label, "fix_s_per_line", len(chunk), 0.2):
-                data = complete_json(settings, system, user, FIX_SCHEMA)
+                data = complete_json(settings, system, user, FIX_SCHEMA, kind="fix")
         else:
-            data = complete_json(settings, system, user, FIX_SCHEMA)
+            data = complete_json(settings, system, user, FIX_SCHEMA, kind="fix")
         allowed = set(chunk)
         for fx in data.get("fixes", []):
             try:

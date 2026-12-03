@@ -166,6 +166,12 @@ class NotifySettings(BaseModel):
     sound: bool = True
 
 
+class UsageSettings(BaseModel):
+    # harga yang diubah pengguna (USD): {"model": {"input": per 1 jt token, "output": ...} atau {"minute": ...}}.
+    # Hanya perubahan; harga bawaan ada di clipper/usage.py PRICES dan ikut diperbarui lewat update.
+    prices: dict[str, dict[str, float]] = Field(default_factory=dict)
+
+
 SETTINGS_VERSION = 2
 
 
@@ -182,6 +188,7 @@ class Settings(BaseModel):
     export: ExportSettings = Field(default_factory=ExportSettings)
     ui: UiSettings = Field(default_factory=UiSettings)
     notify: NotifySettings = Field(default_factory=NotifySettings)
+    usage: UsageSettings = Field(default_factory=UsageSettings)
 
     @classmethod
     def load(cls, data_dir: Path | None = None) -> "Settings":

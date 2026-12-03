@@ -83,7 +83,7 @@ def test_candidate_montage_of_pieces_and_title_only_fallback():
 
 
 def fake_llm(monkeypatch, gen, judge):
-    def fake(settings, system, user, schema):
+    def fake(settings, system, user, schema, **_):
         return gen if "pieces" in str(schema) else judge
     monkeypatch.setattr(hooks, "complete_json", fake)
 

@@ -293,7 +293,7 @@ def engineer_hooks(clips: list[ClipCandidate], sentences: list[Sentence], words:
         for key, c in by_key.items())
     user = f"TRANSKRIP LENGKAP:\n{format_for_llm(sentences)}\n\nKLIP YANG BUTUH PEMBUKA:\n{listing}"
     try:
-        data = complete_json(settings, system, user, GEN_SCHEMA)
+        data = complete_json(settings, system, user, GEN_SCHEMA, kind="teaser")
     except LLMError as exc:
         log.warning("Penyusun teaser gagal: %s", exc)
         for c in clips:
@@ -324,7 +324,7 @@ def engineer_hooks(clips: list[ClipCandidate], sentences: list[Sentence], words:
         f'ID {c.cid}\nTEASER: "{c.text or "(tanpa teaser)"}"\nJUDUL: "{c.screen_text}"' for c in candidates)
     try:
         verdicts = {str(v.get("id")): v for v in complete_json(
-            settings, judge_system, judge_user, JUDGE_SCHEMA).get("verdicts", [])}
+            settings, judge_system, judge_user, JUDGE_SCHEMA, kind="judge").get("verdicts", [])}
     except LLMError as exc:
         log.warning("Juri teaser gagal: %s", exc)
         for c in clips:

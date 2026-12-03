@@ -4,7 +4,9 @@ from __future__ import annotations
 import json
 import logging
 import re
+from dataclasses import dataclass
 
+from .. import usage
 from ..config import Settings
 
 log = logging.getLogger(__name__)
@@ -14,20 +16,37 @@ class LLMError(RuntimeError):
     pass
 
 
-def complete_json(settings: Settings, system: str, user: str, schema: dict) -> dict:
+@dataclass
+class Reply:
+    """Jawaban satu panggilan + token untuk catatan pemakaian. `error` diisi bila jawabannya tak terpakai
+    (mis. terpotong) padahal tetap ditagih."""
+    text: str
+    model: str
+    input_tokens: int = 0
+    output_tokens: int = 0
+    error: str = ""
+
+
+def complete_json(settings: Settings, system: str, user: str, schema: dict, kind: str = "other") -> dict:
+    """`kind`: jenis panggilan untuk catatan pemakaian AI (select, teaser, judge, meta, fix, ...)."""
     provider = settings.llm.provider
     key = settings.api_key(provider)
     if not key:
         raise LLMError(f"API key {provider} belum diisi di Pengaturan.")
-    if provider == "anthropic":
-        text = _anthropic(key, settings.llm.anthropic_model, system, user, schema)
-    elif provider == "openai":
-        text = _openai(key, settings.llm.openai_model, system, user, schema)
-    elif provider == "gemini":
-        text = _gemini(key, settings.llm.gemini_model, system, user, schema)
-    else:
+    calls = {"anthropic": (_anthropic, settings.llm.anthropic_model),
+             "openai": (_openai, settings.llm.openai_model),
+             "gemini": (_gemini, settings.llm.gemini_model)}
+    if provider not in calls:
         raise LLMError(f"Provider tidak dikenal: {provider}")
-    return parse_json(text)
+    fn, model = calls[provider]
+    with usage.timer() as took:
+        reply = fn(key, model, system, user, schema)
+    usage.record(settings, kind=kind, provider=provider, model=reply.model or model,
+                 input_tokens=reply.input_tokens, output_tokens=reply.output_tokens,
+                 seconds=took[0], ok=not reply.error)
+    if reply.error:
+        raise LLMError(reply.error)
+    return parse_json(reply.text)
 
 
 def parse_json(text: str) -> dict:
@@ -46,7 +65,7 @@ def parse_json(text: str) -> dict:
     raise LLMError("Jawaban AI bukan JSON yang valid. Coba ulangi.")
 
 
-def _anthropic(key: str, model: str, system: str, user: str, schema: dict) -> str:
+def _anthropic(key: str, model: str, system: str, user: str, schema: dict) -> Reply:
     import anthropic
 
     client = anthropic.Anthropic(api_key=key)
@@ -74,17 +93,23 @@ def _anthropic(key: str, model: str, system: str, user: str, schema: dict) -> st
     except anthropic.APIConnectionError as exc:
         raise LLMError("Tidak bisa terhubung ke Anthropic. Periksa koneksi internet.") from exc
 
-    if message.stop_reason == "refusal":
-        raise LLMError("AI menolak memproses transkrip ini.")
-    if message.stop_reason == "max_tokens":
-        raise LLMError("Jawaban AI terpotong (terlalu panjang). Kurangi jumlah klip maksimal.")
+    u = message.usage
+    # semua token masukan (termasuk cache bila ada) dihitung harga input: perkiraan sedikit di atas
+    tokens_in = ((u.input_tokens or 0) + (getattr(u, "cache_creation_input_tokens", 0) or 0)
+                 + (getattr(u, "cache_read_input_tokens", 0) or 0))
     text = "".join(b.text for b in message.content if b.type == "text")
-    if not text:
-        raise LLMError("AI tidak mengembalikan jawaban.")
-    return text
+    error = ""
+    if message.stop_reason == "refusal":
+        error = "AI menolak memproses transkrip ini."
+    elif message.stop_reason == "max_tokens":
+        error = "Jawaban AI terpotong (terlalu panjang). Kurangi jumlah klip maksimal."
+    elif not text:
+        error = "AI tidak mengembalikan jawaban."
+    # message.model = model yang benar-benar menjawab (bisa model cadangan setelah fallback)
+    return Reply(text, str(getattr(message, "model", "") or model), tokens_in, u.output_tokens or 0, error)
 
 
-def _openai(key: str, model: str, system: str, user: str, schema: dict) -> str:
+def _openai(key: str, model: str, system: str, user: str, schema: dict) -> Reply:
     import openai
 
     client = openai.OpenAI(api_key=key)
@@ -101,10 +126,12 @@ def _openai(key: str, model: str, system: str, user: str, schema: dict) -> str:
         raise LLMError("Batas pemakaian atau saldo OpenAI habis.") from exc
     except openai.APIConnectionError as exc:
         raise LLMError("Tidak bisa terhubung ke OpenAI. Periksa koneksi internet.") from exc
-    return resp.output_text
+    u = getattr(resp, "usage", None)
+    return Reply(resp.output_text, str(getattr(resp, "model", "") or model),
+                 getattr(u, "input_tokens", 0) or 0, getattr(u, "output_tokens", 0) or 0)
 
 
-def _gemini(key: str, model: str, system: str, user: str, schema: dict) -> str:
+def _gemini(key: str, model: str, system: str, user: str, schema: dict) -> Reply:
     from google import genai
     from google.genai import types
 
@@ -121,6 +148,8 @@ def _gemini(key: str, model: str, system: str, user: str, schema: dict) -> str:
         )
     except Exception as exc:  # SDK Gemini memakai kelas error sendiri
         raise LLMError(f"Gagal memanggil Gemini: {exc}") from exc
-    if not resp.text:
-        raise LLMError("Gemini tidak mengembalikan jawaban.")
-    return resp.text
+    u = getattr(resp, "usage_metadata", None)
+    # token "berpikir" Gemini ditagih sebagai output
+    out = (getattr(u, "candidates_token_count", 0) or 0) + (getattr(u, "thoughts_token_count", 0) or 0)
+    return Reply(resp.text or "", model, getattr(u, "prompt_token_count", 0) or 0, out,
+                 "" if resp.text else "Gemini tidak mengembalikan jawaban.")

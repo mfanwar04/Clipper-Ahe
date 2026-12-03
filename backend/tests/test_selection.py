@@ -61,7 +61,7 @@ def test_select_clips_uses_llm_json(monkeypatch):
     tr = make_transcript(40)
     captured = {}
 
-    def fake(settings, system, user, schema):
+    def fake(settings, system, user, schema, **_):
         captured["system"], captured["user"] = system, user
         return {"clips": [{"start_line": 3, "end_line": 12, "title": "Judul", "hook": "Hook",
                            "score": 91, "reason": "Menarik", "caption": "Cap", "hashtags": ["#a"]}]}

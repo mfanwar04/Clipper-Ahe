@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 from ..config import Settings, default_data_dir
 from ..pipeline import Project
 from ..select.sentences import parse_time
-from .. import notify, sysbench
+from .. import notify, sysbench, usage
 from . import system
 from .handlers import make_handlers
 from .i18n import parse_lang, reset_lang, set_lang, tr
@@ -161,6 +161,8 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
     async def lifespan(_: FastAPI):
         yield
         jobs.stop()
+
+    usage.refresh_rate_later(data)  # kurs USD->Rp hari ini, di belakang layar (gagal = kurs terakhir)
 
     app = FastAPI(title=APP_NAME, version="0.2.0", lifespan=lifespan)
     app.state.data_dir, app.state.jobs = data, jobs
@@ -445,6 +447,9 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         rep = (patch.get("transcription") or {}).get("replacements")
         if isinstance(rep, dict):  # kamus dikirim utuh: kata yang dihapus pengguna harus ikut hilang
             merged["transcription"]["replacements"] = rep
+        prices = (patch.get("usage") or {}).get("prices")
+        if isinstance(prices, dict):  # harga dikirim utuh: "kembalikan ke bawaan" = model dihapus dari sini
+            merged["usage"]["prices"] = prices
         for name, value in keys.items():
             if name in merged["api_keys"] and isinstance(value, str):
                 merged["api_keys"][name] = value.strip()
@@ -454,6 +459,49 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
             raise HTTPException(422, tr("Pengaturan tidak valid", "Invalid setting") + f": {exc}")
         new.save(data)
         return settings_view(new)
+
+    # --- pemakaian AI + kurs ------------------------------------------------------------------------
+    def project_names() -> dict[str, str]:
+        names = {}
+        for f in (data / "projects").glob("*/project.json"):
+            try:
+                names[f.parent.name] = Project(f.parent).info.name
+            except ValueError:
+                continue
+        return names
+
+    def check_month(month: str) -> str:
+        if month and not re.fullmatch(r"\d{4}-\d{2}", month):
+            raise HTTPException(422, tr("Bulan harus berbentuk YYYY-MM.", "Month must look like YYYY-MM."))
+        return month
+
+    @app.get("/api/usage")
+    def usage_report(month: str = "") -> dict:
+        """Pemakaian AI: total per bulan, lalu untuk `month` (kosong = semua) per proyek, per jenis, dan
+        daftar panggilan; juga kurs dan daftar harga (bawaan + yang diubah pengguna)."""
+        s = Settings.load(data)
+        usage.refresh_rate_later(data)
+        report = usage.summary(usage.load_rows(data), check_month(month))
+        changed = s.usage.prices
+        report["rate"] = usage.load_rate(data)
+        report["prices"] = [{"model": m, **p, "changed": m in changed, "builtin": m in usage.PRICES}
+                            for m, p in sorted(usage.price_table(s).items())]
+        report["project_names"] = project_names()
+        report["models"] = {"llm": getattr(s.llm, f"{s.llm.provider}_model"), "provider": s.llm.provider}
+        return report
+
+    @app.get("/api/usage.csv")
+    def usage_csv(month: str = "") -> Response:
+        month = check_month(month)
+        rows = [r for r in usage.load_rows(data) if not month or str(r.get("time", "")).startswith(month)]
+        name = f"pemakaian-ai-{month or 'semua'}.csv"
+        return Response(usage.to_csv(rows), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+    @app.post("/api/usage/rate")
+    def usage_rate_refresh() -> dict:
+        """Ambil kurs sekarang juga (tombol "Perbarui kurs"). Offline = kurs lama + `error`."""
+        return usage.refresh_rate(data, force=True)
 
     # --- sistem (laptop ini) -----------------------------------------------------------------------
     @app.post("/api/system/pick-file")

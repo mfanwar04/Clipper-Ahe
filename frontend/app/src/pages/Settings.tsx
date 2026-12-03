@@ -6,12 +6,13 @@ import { LangPref, t } from "../i18n";
 import { useApp } from "../state";
 import { clsx, useLoad } from "../util";
 import { SystemTab } from "./SystemTab";
+import { UsageTab } from "./UsageTab";
 
-type Tab = "ai" | "pilih" | "judul" | "subtitle" | "export" | "transkripsi" | "sistem";
+type Tab = "ai" | "pilih" | "judul" | "subtitle" | "export" | "transkripsi" | "pemakaian" | "sistem";
 const tabs = (): [Tab, string][] => [
   ["ai", t("AI & kunci API", "AI & API keys")], ["pilih", t("Pilih klip", "Finding clips")], ["judul", t("Judul & teaser", "Title & teaser")],
   ["subtitle", t("Subtitle", "Subtitles")], ["export", t("Export", "Export")], ["transkripsi", t("Transkripsi & kamus", "Transcription & dictionary")],
-  ["sistem", t("Laptop ini", "This laptop")],
+  ["pemakaian", t("Pemakaian AI", "AI usage")], ["sistem", t("Laptop ini", "This laptop")],
 ];
 
 const keyList = (): [string, string, string][] => [
@@ -196,6 +197,7 @@ export function SettingsPage({ tab }: { tab?: string }) {
           </>
         ) : null}
         {cur === "sistem" ? <SystemTab onApplied={reload} /> : null}
+        {cur === "pemakaian" ? <UsageTab /> : null}
         {cur === "transkripsi" ? (
           <>
             <Row label={t("Cara transkripsi", "Transcription")} hint={t("Di laptop ini gratis (butuh kartu grafis agar cepat); lewat internet berbayar kecil.", "On this laptop it is free (a graphics card makes it fast); over the internet it costs a little.")}>
