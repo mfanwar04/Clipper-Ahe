@@ -92,7 +92,7 @@ def render_clip(src: Path, info: VideoInfo, parts: list[Part], spec: OutputSpec,
                 progress: Callable[[float], None] | None = None,
                 transition: str = "flash", flash_duration: float = 0.3,
                 sfx: list[tuple[Path, float, float, float]] | None = None,
-                audio_gain_db: float = 0.0) -> Path:
+                audio_gain_db: float = 0.0, overlay_path: Path | None = None) -> Path:
     """Render satu klip dari beberapa potongan: [teaser ...] + [shot klip utama ...].
 
     Sambungan:
@@ -167,11 +167,19 @@ def render_clip(src: Path, info: VideoInfo, parts: list[Part], spec: OutputSpec,
     else:
         last, audio = parts_v[0], "pa0"
 
+    if overlay_path is not None:
+        # lapisan caption transparan dari Remotion (subtitles/motion.py), di bawah judul ASS
+        k = inputs.count("-i")
+        inputs += ["-i", str(overlay_path)]
+        chain.append(f"[{k}:v]fps={fps:g},format=yuva444p[ov]")
+        chain.append(f"[{last}][ov]overlay=0:0:eof_action=pass:format=auto[vo]")
+        last = "vo"
     if ass_path is not None:
         chain.append(f"[{last}]ass={_filter_path(ass_path)}:fontsdir={_filter_path(FONTS_DIR)}[v1]")
         last = "v1"
     wm_path = Path(watermark.image_path) if watermark.image_path else None
     if watermark.enabled and wm_path and wm_path.exists():
+        wm_index = inputs.count("-i")
         inputs += ["-i", str(wm_path)]
         logo_w = max(2, int(spec.width * watermark.scale))
         m = watermark.margin
@@ -181,7 +189,7 @@ def render_clip(src: Path, info: VideoInfo, parts: list[Part], spec: OutputSpec,
             "bottom-left": (f"{m}", f"H-h-{m}"),
             "bottom-right": (f"W-w-{m}", f"H-h-{m}"),
         }[watermark.position]
-        chain.append(f"[{n}:v]scale={logo_w}:-1,format=rgba,"
+        chain.append(f"[{wm_index}:v]scale={logo_w}:-1,format=rgba,"
                      f"colorchannelmixer=aa={watermark.opacity:.2f}[wm]")
         chain.append(f"[{last}][wm]overlay={pos[0]}:{pos[1]}[v2]")
         last = "v2"

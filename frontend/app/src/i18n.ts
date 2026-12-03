@@ -87,6 +87,13 @@ const JOB_TEXT: [RegExp, string][] = [
   [/^(\S+) - render video$/, "$1 - rendering video"],
   [/^(\S+) - selesai$/, "$1 - done"],
   [/^Membatalkan\.\.\.$/, "Cancelling..."],
+  // pasang Remotion (clipper/remotion_setup.py) + render dengan Remotion
+  [/^Pasang Remotion$/, "Set up Remotion"],
+  [/^Mengunduh Node\.js$/, "Downloading Node.js"],
+  [/^Memasang paket Remotion$/, "Installing Remotion packages"],
+  [/^Mengunduh browser Remotion$/, "Downloading the Remotion browser"],
+  [/^Menyiapkan subtitle Remotion$/, "Preparing Remotion subtitles"],
+  [/^(\S+) - subtitle Remotion$/, "$1 - Remotion subtitles"],
   // update yt-dlp (clipper/ytdlp.py)
   [/^Update yt-dlp$/, "Update yt-dlp"],
   [/^Memperbarui yt-dlp$/, "Updating yt-dlp"],
