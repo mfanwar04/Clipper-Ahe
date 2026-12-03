@@ -149,6 +149,8 @@ class ExportSettings(BaseModel):
     codec: Literal["h264", "hevc"] = "h264"
     # auto = NVENC jika tersedia
     encoder: Literal["auto", "gpu", "cpu"] = "auto"
+    # kerasnya suara klip (LUFS) seperti standar TikTok/Reels/Shorts; 0 = ikut video sumber
+    loudness_target: float = -14.0
 
 
 SETTINGS_VERSION = 2

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import functools
 import json
+import math
 import os
 import re
 import shutil
@@ -112,6 +113,38 @@ def extract_audio(src: Path, dst: Path, compressed: bool = False) -> Path:
         cmd += ["-c:a", "pcm_s16le"]
     run(cmd + [str(dst)])
     return dst
+
+
+def measure_loudness(src: Path, ranges: list[tuple[float, float]]) -> float | None:
+    """Kerasnya suara (LUFS terintegrasi, EBU R128) gabungan beberapa rentang sumber, atau None."""
+    total, energy = 0.0, 0.0
+    for a, b in ranges:
+        if b - a < 0.5:
+            continue
+        try:
+            out = subprocess.run(
+                [ffmpeg_bin(), "-hide_banner", "-nostats", "-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", str(src),
+                 "-vn", "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=300).stderr
+        except (OSError, subprocess.SubprocessError):
+            return None
+        m = re.findall(r"I:\s+(-?[\d.]+) LUFS", out)
+        if not m or float(m[-1]) <= -69:  # -70 = hening
+            continue
+        total += b - a
+        energy += (b - a) * 10 ** (float(m[-1]) / 10)
+    return 10 * math.log10(energy / total) if total else None
+
+
+def merge_ranges(ranges: list[tuple[float, float]], gap: float = 0.05) -> list[tuple[float, float]]:
+    """Gabungkan rentang yang bertumpuk/bersambung (shot klip utama yang berurutan jadi satu)."""
+    out: list[list[float]] = []
+    for a, b in sorted(ranges):
+        if out and a <= out[-1][1] + gap:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return [(a, b) for a, b in out]
 
 
 @functools.lru_cache(maxsize=None)

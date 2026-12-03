@@ -91,7 +91,8 @@ def render_clip(src: Path, info: VideoInfo, parts: list[Part], spec: OutputSpec,
                 ass_path: Path | None, watermark: WatermarkSettings, out_path: Path,
                 progress: Callable[[float], None] | None = None,
                 transition: str = "flash", flash_duration: float = 0.3,
-                sfx: list[tuple[Path, float, float, float]] | None = None) -> Path:
+                sfx: list[tuple[Path, float, float, float]] | None = None,
+                audio_gain_db: float = 0.0) -> Path:
     """Render satu klip dari beberapa potongan: [teaser ...] + [shot klip utama ...].
 
     Sambungan:
@@ -99,6 +100,7 @@ def render_clip(src: Path, info: VideoInfo, parts: list[Part], spec: OutputSpec,
       teaser -> klip utama   : `transition` (flash = kilatan putih, dip = memudar lewat putih, cut)
       shot -> shot berurutan : potong langsung tanpa fade audio (waktu sumbernya bersambung)
     `sfx`: efek suara yang dicampur ke audio, tiap item (file, mulai_detik_output, lewati_detik, volume).
+    `audio_gain_db`: penguatan akhir (normalisasi loudness); puncak dibatasi -1 dBFS.
     """
     duration = sum(p.duration for p in parts)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -197,8 +199,13 @@ def render_clip(src: Path, info: VideoInfo, parts: list[Part], spec: OutputSpec,
             mix.append(f"[sx{j}]")
         chain.append(f"[{audio}]aformat=sample_rates=48000:channel_layouts=stereo[am]")
         chain.append(f"[am]{''.join(mix)}amix=inputs={len(mix) + 1}:duration=first:normalize=0:"
-                     f"dropout_transition=0,alimiter=limit=0.97[amx]")
+                     f"dropout_transition=0[amx]")
         audio = "amx"
+    if info.has_audio and (sfx or abs(audio_gain_db) > 0.05):
+        # level=0: limiter TIDAK menaikkan volume sendiri; latency=1: tanpa geser 5 ms terhadap gambar
+        chain.append(f"[{audio}]volume={audio_gain_db:.2f}dB,"
+                     f"alimiter=limit=0.891:level=0:latency=1:attack=3:release=60[afin]")
+        audio = "afin"
 
     cmd = [ffmpeg_bin(), "-y", "-v", "error", "-progress", "pipe:1", "-nostats", *inputs,
            "-filter_complex", ";".join(chain), "-map", f"[{last}]"]

@@ -318,11 +318,20 @@ class Project:
                 files = ensure_sfx(self.clips_dir / "_sfx")
                 sfx_inputs = [(files[e.name], e.start, e.offset, e.volume) for e in sfx_events]
 
+        # --- kerasnya suara: samakan ke target (mis. -14 LUFS) dengan satu penguatan tetap -----------
+        gain_db, loudness = 0.0, None
+        if settings.export.loudness_target and info.has_audio:
+            from .media import measure_loudness, merge_ranges
+
+            loudness = measure_loudness(self.source, merge_ranges([(pt.start, pt.end) for pt in parts]))
+            if loudness is not None:
+                gain_db = max(min(settings.export.loudness_target - loudness, 15.0), -12.0)
+
         out = self.clips_dir / f"{stem}.mp4"
         render_clip(self.source, info, parts, spec, ass_path, settings.watermark, out,
                     lambda f: progress(0.2 + 0.8 * f, "Merender klip"),
                     transition=settings.hook.transition, flash_duration=settings.hook.flash_duration,
-                    sfx=sfx_inputs)
+                    sfx=sfx_inputs, audio_gain_db=gain_db)
         modes = sorted({pt.plan.mode for pt in parts if pt.kind == "main"})
         meta = clip.model_dump() | {"file": out.name, "encoder": spec.encoder,
                                     "width": spec.width, "height": spec.height,
@@ -330,6 +339,8 @@ class Project:
                                     "teaser_seconds": round(title_start, 2),
                                     "transition": settings.hook.transition,
                                     "sfx": [{"name": e.name, "at": round(e.at, 2)} for e in sfx_events],
+                                    "loudness": {"source_lufs": None if loudness is None else round(loudness, 1),
+                                                 "gain_db": round(gain_db, 1)},
                                     "trims": trims, "reframe": "+".join(modes),
                                     "shots": sum(1 for pt in parts if pt.kind == "main"),
                                     "warnings": spec.warnings}
