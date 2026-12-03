@@ -87,6 +87,48 @@ function Choice<T extends string>({ value, set, options, label }: { value: T; se
   );
 }
 
+type ModelChoice = { id: string; label: string; input: number | null; output: number | null };
+
+const usd = (v: number) => `$${v.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** Pilihan model untuk penyedia AI yang dipilih + "Lainnya" untuk mengetik nama model sendiri. */
+function ModelRow({ s, set }: { s: S; set: (v: string) => void }) {
+  const provider: string = s.llm.provider;
+  const current: string = s.llm[`${provider}_model`];
+  const list: ModelChoice[] = s.models?.[provider] ?? [];
+  const known = list.find((m) => m.id === current);
+  const [other, setOther] = useState(false);
+  const typing = other || !known;
+  const p: { input?: number | null; output?: number | null } | null = known ?? s.model_prices?.[current] ?? null;
+  const price = p != null && p.input != null && p.output != null
+    ? t(`Tarif ${usd(p.input)} masuk / ${usd(p.output)} keluar per 1 juta token.`,
+        `Price ${usd(p.input)} in / ${usd(p.output)} out per 1 million tokens.`)
+    : t("Tarif model ini belum ada di app: biayanya tercatat \"belum ada tarif\" di Pemakaian AI.",
+        "The app has no price for this model: its cost shows as \"unpriced\" in AI usage.");
+  return (
+    <Row label="Model" hint={typing
+      ? t("Ketik nama model persis seperti di dokumentasi penyedia, lalu klik di luar kotak. ", "Type the model name exactly as in the provider's documentation, then click outside the box. ") + (known ? "" : price)
+      : price}>
+      <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+        <select value={typing ? "__other" : current} aria-label="Model" key={provider}
+          onChange={(e) => {
+            if (e.target.value === "__other") { setOther(true); return; }
+            setOther(false);
+            if (e.target.value !== current) set(e.target.value);
+          }}>
+          {list.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+          <option value="__other">{t("Lainnya (ketik nama model)...", "Other (type a model name)...")}</option>
+        </select>
+        {typing ? (
+          <input type="text" key={`${provider}-${current}`} defaultValue={known ? "" : current} aria-label={t("Nama model", "Model name")}
+            placeholder={t("nama model", "model name")}
+            onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== current) { set(v); setOther(false); } }} />
+        ) : null}
+      </div>
+    </Row>
+  );
+}
+
 export function SettingsPage({ tab }: { tab?: string }) {
   const { go, toast, setLang } = useApp();
   const { data: s, error, setData, reload } = useLoad(api.settings, []);
@@ -132,10 +174,7 @@ export function SettingsPage({ tab }: { tab?: string }) {
               <Choice label="AI" value={s.llm.provider} set={set("llm", "provider")}
                 options={[["anthropic", "Claude (Anthropic)"], ["openai", "OpenAI"], ["gemini", "Gemini"]]} />
             </Row>
-            <Row label="Model" hint={t("Nama model sesuai penyedia yang dipilih.", "Model name for the chosen provider.")}>
-              <input type="text" key={s.llm.provider} defaultValue={s.llm[`${s.llm.provider}_model`]}
-                onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== s.llm[`${s.llm.provider}_model`] && set("llm", `${s.llm.provider}_model`)(e.target.value.trim())} />
-            </Row>
+            <ModelRow s={s} set={set("llm", `${s.llm.provider}_model`)} />
             {keyList().map(([k, label, where]) => {
               const st = s.api_keys[k] as { set: boolean; hint: string };
               return (

@@ -136,8 +136,9 @@ def test_server_waveform_of_a_range(env, monkeypatch):
 def fake_hooks(monkeypatch, teaser=None, hook="Judul dari AI", note="juri 7/10: baru"):
     calls = []
 
-    def fake(clips, sentences, words, settings, transcript, taken=None):
-        calls.append({"taken": taken, "always": settings.hook.always_teaser, "teaser_in": clips[0].teaser})
+    def fake(clips, sentences, words, settings, transcript, taken=None, require_pieces=False):
+        calls.append({"taken": taken, "always": settings.hook.always_teaser, "teaser_in": clips[0].teaser,
+                      "require": require_pieces})
         c = clips[0]
         c.hook = hook
         if teaser:
@@ -160,7 +161,7 @@ def test_rehook_finds_another_teaser_without_reusing_pieces(env, monkeypatch):
     j = wait_job(client, client.post(f"/api/projects/{PID}/clips/clip01/rehook", json={}).json()["id"])
     assert j["status"] == "done" and j["result"]["found"] is True
     assert sorted(calls[0]["taken"]) == [(100.0, 102.0), (120.0, 121.5)]  # teaser sekarang + klip lain
-    assert calls[0]["always"] is True and calls[0]["teaser_in"] == []
+    assert calls[0]["always"] is True and calls[0]["teaser_in"] == [] and calls[0]["require"] is True
     c = p.load_candidates()[0]
     assert c.teaser == [[140.0, 143.0]] and c.hook_text == "teks baru" and c.hook == "Judul saya"  # judul tetap
     j = wait_job(client, client.post(f"/api/projects/{PID}/clips/clip01/rehook", json={"title": True}).json()["id"])
