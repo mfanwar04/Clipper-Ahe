@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 from ..config import Settings, default_data_dir
 from ..pipeline import Project
 from ..select.sentences import parse_time
-from .. import sysbench
+from .. import notify, sysbench
 from . import system
 from .handlers import make_handlers
 from .i18n import parse_lang, reset_lang, set_lang, tr
@@ -96,6 +96,10 @@ class BenchmarkBody(BaseModel):
     apply: bool = False
 
 
+class NotifyTestBody(BaseModel):
+    ok: bool = True  # True = contoh "selesai", False = contoh "gagal"
+
+
 class RenderBody(BaseModel):
     clips: list[str] = Field(default_factory=list, description="Kosong = semua klip")
 
@@ -150,6 +154,8 @@ def _clip_view(p: Project, clip) -> dict:
 def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> FastAPI:
     data = Path(data_dir) if data_dir else default_data_dir()
     jobs = queue or JobQueue(data / "jobs.json", make_handlers(data))
+    if jobs.on_finish is None:  # notifikasi Windows + bunyi saat pekerjaan selesai/gagal
+        jobs.on_finish = lambda job: notify.job_finished(job, Settings.load(data))
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -489,6 +495,21 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
             raise HTTPException(409, tr("Scan sistem belum pernah dijalankan.", "The system scan has not been run yet."))
         applied = sysbench.apply(result["recommended"], data)
         return {"applied": applied, "settings": settings_view(Settings.load(data))}
+
+    @app.post("/api/system/notify-test")
+    def notify_test(body: NotifyTestBody) -> dict:
+        """Contoh notifikasi dengan pengaturan sekarang (pop-up dan/atau bunyi), untuk tombol di Pengaturan."""
+        n = Settings.load(data).notify
+        if not (n.popup or n.sound):
+            raise HTTPException(409, tr("Pop-up dan bunyi notifikasi sedang dimatikan.",
+                                        "Notification pop-ups and sounds are both turned off."))
+        title = tr("Contoh: render selesai", "Example: render finished") if body.ok             else tr("Contoh: render gagal", "Example: render failed")
+        text = tr("Begini notifikasi saat pekerjaan selesai atau gagal.",
+                  "This is how you are told when a job finishes or fails.")
+        sent = notify.send(title, text, ok=body.ok, popup=n.popup, sound=n.sound)
+        if sent["error"] and not (sent["popup"] or sent["sound"]):
+            raise HTTPException(500, tr(f"Notifikasi gagal: {sent['error']}", f"Notification failed: {sent['error']}"))
+        return sent
 
     @app.post("/api/projects/{pid}/open-folder")
     def open_clips_folder(pid: str) -> dict:

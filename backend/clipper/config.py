@@ -160,6 +160,12 @@ class UiSettings(BaseModel):
     language: Literal["auto", "id", "en"] = "auto"
 
 
+class NotifySettings(BaseModel):
+    # notifikasi Windows (pop-up) dan bunyi saat pekerjaan antrian selesai atau gagal (clipper/notify.py)
+    popup: bool = True
+    sound: bool = True
+
+
 SETTINGS_VERSION = 2
 
 
@@ -175,6 +181,7 @@ class Settings(BaseModel):
     watermark: WatermarkSettings = Field(default_factory=WatermarkSettings)
     export: ExportSettings = Field(default_factory=ExportSettings)
     ui: UiSettings = Field(default_factory=UiSettings)
+    notify: NotifySettings = Field(default_factory=NotifySettings)
 
     @classmethod
     def load(cls, data_dir: Path | None = None) -> "Settings":

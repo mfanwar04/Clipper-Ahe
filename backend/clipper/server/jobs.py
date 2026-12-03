@@ -122,9 +122,12 @@ Handler = Callable[[Job, Reporter], dict | None]
 
 
 class JobQueue:
-    def __init__(self, path: Path, handlers: dict[str, Handler], autostart: bool = True):
+    def __init__(self, path: Path, handlers: dict[str, Handler], autostart: bool = True,
+                 on_finish: Callable[[Job], Any] | None = None):
         self.path = path
         self.handlers = handlers
+        # dipanggil setelah pekerjaan berakhir (notifikasi Windows + bunyi); galatnya tidak memengaruhi antrian
+        self.on_finish = on_finish
         self.lock = threading.RLock()
         self._wake = threading.Condition(self.lock)
         self._stop = False
@@ -273,3 +276,8 @@ class JobQueue:
                 job.progress, job.approx = 1.0, False
             job.cancel_requested = False
             self._save()
+        if self.on_finish:
+            try:
+                self.on_finish(job)
+            except Exception:  # noqa: BLE001
+                log.warning("Notifikasi pekerjaan %s gagal:\n%s", job.id, traceback.format_exc())

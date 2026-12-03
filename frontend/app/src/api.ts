@@ -184,5 +184,6 @@ export const api = {
   saveSettings: (patch: Settings) => call<Settings>("PATCH", "/api/settings", patch),
   system: () => call<SystemStatus>("GET", "/api/system"),
   startBenchmark: (apply = false) => call<Job>("POST", "/api/system/benchmark", { apply }),
+  notifyTest: (ok: boolean) => call<{ popup: boolean; sound: boolean; error: string }>("POST", "/api/system/notify-test", { ok }),
   applyBenchmark: () => call<{ applied: SettingChange[]; settings: Settings }>("POST", "/api/system/apply"),
 };
