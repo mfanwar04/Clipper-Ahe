@@ -175,3 +175,24 @@ def test_same_teaser_piece_is_not_reused_across_clips(monkeypatch):
     # clip02 skornya lebih tinggi untuk baris 0, jadi clip01 memakai kandidat lainnya (baris 14)
     assert other.has_teaser and clip.has_teaser
     assert other.teaser[0][0] < sentences[1].start and clip.teaser[0][0] > sentences[13].start
+
+
+def test_taken_ranges_are_not_reused_and_are_named_to_the_generator(monkeypatch):
+    """Teaser lain untuk satu klip (#36): potongan yang sudah dipakai (klip lain atau teaser sekarang)
+    tidak dipakai lagi, dan penyusun diberi tahu baris mana yang sudah terpakai."""
+    tr, sentences, clip, st, by = setup()
+    seen = {}
+
+    def fake(settings, system, user, schema, **_):
+        if "pieces" in str(schema):
+            seen["user"] = user
+            return {"clips": [{"id": "clip01", "candidates": [cand([piece(0)], title="A"),
+                                                               cand([piece(14)], title="B")]}]}
+        return {"verdicts": [
+            {"id": "clip01#1", "stop_score": 9, "clear": True, "problem": "", "better_screen_text": ""},
+            {"id": "clip01#2", "stop_score": 6, "clear": True, "problem": "", "better_screen_text": ""}]}
+
+    monkeypatch.setattr(hooks, "complete_json", fake)
+    engineer_hooks([clip], sentences, tr.words, st, tr, taken=[(sentences[0].start, sentences[0].end)])
+    assert "SUDAH DIPAKAI" in seen["user"] and ": 0" in seen["user"]
+    assert clip.has_teaser and clip.teaser[0][0] > sentences[13].start  # baris 0 terpakai -> baris 14

@@ -136,6 +136,28 @@ def measure_loudness(src: Path, ranges: list[tuple[float, float]]) -> float | No
     return 10 * math.log10(energy / total) if total else None
 
 
+def waveform(src: Path, start: float, end: float, step: float = 0.1) -> list[int]:
+    """Gelombang suara [start, end] untuk timeline editor: puncak per `step` detik, 0-100.
+
+    Disamakan terhadap suara paling keras di rentang itu (persentil 99,5), tapi bagian yang hampir
+    hening tidak dibesarkan jadi seolah ramai."""
+    import numpy as np
+
+    rate = 2000
+    out = subprocess.run(
+        [ffmpeg_bin(), "-v", "error", "-ss", f"{max(start, 0):.3f}", "-t", f"{max(end - start, 0):.3f}",
+         "-i", str(src), "-vn", "-ac", "1", "-ar", str(rate), "-f", "s16le", "-"],
+        capture_output=True, check=True, timeout=120,
+    ).stdout
+    a = np.abs(np.frombuffer(out, dtype=np.int16).astype(np.float32))
+    n = max(int(rate * step), 1)
+    if len(a) < n:
+        return []
+    a = a[: len(a) // n * n].reshape(-1, n).max(axis=1)
+    top = max(float(np.percentile(a, 99.5)), 1500.0)
+    return [int(v) for v in np.clip(a / top * 100, 0, 100)]
+
+
 def merge_ranges(ranges: list[tuple[float, float]], gap: float = 0.05) -> list[tuple[float, float]]:
     """Gabungkan rentang yang bertumpuk/bersambung (shot klip utama yang berurutan jadi satu)."""
     out: list[list[float]] = []

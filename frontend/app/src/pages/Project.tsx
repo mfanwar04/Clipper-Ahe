@@ -4,6 +4,7 @@ import { api, Job, ProjectDetail } from "../api";
 import { t } from "../i18n";
 import { useApp, isActive } from "../state";
 import { cleanName, clsx, fmt, useLoad } from "../util";
+import { ClipEditor } from "./ClipEditor";
 import { Review } from "./Review";
 import { Results } from "./Results";
 import { SelectStep } from "./SelectStep";
@@ -22,7 +23,7 @@ export interface StepProps {
   jobs: Job[]; // pekerjaan proyek ini yang menunggu/berjalan
 }
 
-export function ProjectPage({ pid, step }: { pid: string; step?: string }) {
+export function ProjectPage({ pid, step, clip, from }: { pid: string; step?: string; clip?: string; from?: string }) {
   const { go, version, jobs } = useApp();
   const { data: p, error, reload } = useLoad(() => api.project(pid), [pid, version(pid)]);
   const rendering = jobs.some((j) => j.project_id === pid && j.kind === "render" && j.status === "running");
@@ -44,7 +45,8 @@ export function ProjectPage({ pid, step }: { pid: string; step?: string }) {
   if (!p) return <p className="muted">{t("Memuat proyek...", "Loading project...")}</p>;
 
   const STEPS = steps();
-  const cur = step && STEPS.some(([k]) => k === step) ? step : p.candidates.length ? "review" : p.has_transcript ? "pilih" : "transkrip";
+  const editing = step === "ubah" && clip;  // editor klip: /proyek/<id>/ubah/<klip>[/hasil]
+  const cur = editing ? (from === "hasil" ? "hasil" : "review") : step && STEPS.some(([k]) => k === step) ? step : p.candidates.length ? "review" : p.has_transcript ? "pilih" : "transkrip";
   const finished: Record<string, boolean> = { transkrip: p.has_transcript, pilih: p.clips > 0, review: p.rendered > 0, hasil: false };
   const mine = jobs.filter((j) => j.project_id === pid && isActive(j));
   const props: StepProps = { p, reload, jobs: mine };
@@ -65,10 +67,12 @@ export function ProjectPage({ pid, step }: { pid: string; step?: string }) {
           </button>
         ))}
       </nav>
-      {cur === "transkrip" ? <TranscriptStep {...props} /> : null}
-      {cur === "pilih" ? <SelectStep {...props} /> : null}
-      {cur === "review" ? <Review {...props} /> : null}
-      {cur === "hasil" ? <Results {...props} /> : null}
+      {editing ? <ClipEditor p={p} cid={clip} from={from ?? ""} jobs={mine} reload={reload} /> : <>
+        {cur === "transkrip" ? <TranscriptStep {...props} /> : null}
+        {cur === "pilih" ? <SelectStep {...props} /> : null}
+        {cur === "review" ? <Review {...props} /> : null}
+        {cur === "hasil" ? <Results {...props} /> : null}
+      </>}
     </>
   );
 }

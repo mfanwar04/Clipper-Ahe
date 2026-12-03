@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, Clip, ClipVersion, ProjectDetail, VersionChange } from "../api";
 import { Icon } from "../components/Icon";
-import { Later, Modal } from "../components/Modal";
+import { Modal } from "../components/Modal";
 import { dec, jobText, t } from "../i18n";
 import { useApp } from "../state";
 import { clsx, fmt, fmtDate, fmtSize } from "../util";
@@ -89,54 +89,6 @@ function Versions({ p, clip, playing, setPlaying, onChanged }: {
   );
 }
 
-function EditClip({ p, clip, onClose, onSaved }: { p: ProjectDetail; clip: Clip; onClose: () => void; onSaved: (c: Clip) => void }) {
-  const { toast } = useApp();
-  const [f, setF] = useState({ hook: clip.hook || clip.title, title: clip.title, caption: clip.caption, hashtags: clip.hashtags.join(" ") });
-  const [busy, setBusy] = useState(false);
-  const save = async () => {
-    setBusy(true);
-    try {
-      const tags = f.hashtags.split(/[\s,]+/).filter(Boolean).map((t) => (t.startsWith("#") ? t : `#${t}`));
-      onSaved(await api.editClip(p.id, clip.id, { hook: f.hook.trim(), title: f.title.trim(), caption: f.caption.trim(), hashtags: tags }));
-      toast(`${clip.id} ${t("disimpan", "saved")}`);
-      onClose();
-    } catch (e: any) {
-      toast(e.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Modal title={`${t("Ubah", "Edit")} ${clip.id}`} onClose={onClose}>
-      <div className="field">
-        <label className="f" htmlFor="eh">{t("Teks judul di video", "On-screen title")}</label>
-        <input id="eh" type="text" value={f.hook} onChange={(e) => setF({ ...f, hook: e.target.value })} />
-        <div className="hint">{t("Tulisan besar setelah teaser. Perlu render ulang agar terlihat di video.", "The big text after the teaser. Needs a re-render to show in the video.")}</div>
-      </div>
-      <div className="field">
-        <label className="f" htmlFor="et">{t("Judul postingan", "Post title")}</label>
-        <input id="et" type="text" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
-      </div>
-      <div className="field">
-        <label className="f" htmlFor="ec">{t("Caption", "Caption")}</label>
-        <textarea id="ec" className="plain" value={f.caption} onChange={(e) => setF({ ...f, caption: e.target.value })} style={{ minHeight: 90 }} />
-      </div>
-      <div className="field">
-        <label className="f" htmlFor="eg">{t("Hashtag", "Hashtags")}</label>
-        <input id="eg" type="text" value={f.hashtags} onChange={(e) => setF({ ...f, hashtags: e.target.value })} />
-      </div>
-      <div className="note" style={{ marginBottom: 12 }}>
-        {t("Rentang klip, potongan teaser, dan kamera per bagian diubah di editor klip", "The clip range, teaser pieces and camera per section are changed in the clip editor")}{" "}
-        <Later what={t("Kiriman B: editor klip dengan timeline gelombang suara", "Release B: clip editor with a waveform timeline")} />
-      </div>
-      <div className="row" style={{ justifyContent: "flex-end" }}>
-        <button className="btn ghost" onClick={onClose}>{t("Batal", "Cancel")}</button>
-        <button className="btn pri" disabled={busy} onClick={save}>{t("Simpan", "Save")}</button>
-      </div>
-    </Modal>
-  );
-}
-
 export function Review({ p, reload, jobs }: StepProps) {
   const { go, addJob, toast } = useApp();
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -145,8 +97,18 @@ export function Review({ p, reload, jobs }: StepProps) {
   const [menu, setMenu] = useState<string | null>(null);
   const [preview, setPreview] = useState<Clip | null>(null);
   const [playing, setPlaying] = useState(0); // versi yang diputar di pratinjau (0 = yang dipakai)
-  const [editing, setEditing] = useState<Clip | null>(null);
   const clips = p.candidates;
+  const edit = (c: Clip) => go(`/proyek/${p.id}/ubah/${c.id}`);
+  const aiFor = (c: Clip) => jobs.find((j) => j.kind === "rehook" && j.params.clip === c.id);
+  const rehook = async (c: Clip) => {
+    try {
+      addJob(await api.rehook(p.id, c.id, true));
+      markDirty(c);
+      toast(t(`${c.id}: AI membuat ulang judul & teaser`, `${c.id}: AI is rewriting the title & teaser`));
+    } catch (e: any) {
+      toast(e.message);
+    }
+  };
   const aiBusy = jobs.find((j) => ["select", "manual", "requests"].includes(j.kind));
 
   useEffect(() => {
@@ -280,7 +242,7 @@ export function Review({ p, reload, jobs }: StepProps) {
                   <button className={clsx("btn sm", picked.has(c.id) && "pri")} onClick={() => toggle(c.id)} aria-pressed={picked.has(c.id)}>
                     <Icon name="check" size={15} />{picked.has(c.id) ? t("Dipilih", "Picked") : t("Pilih", "Pick")}
                   </button>
-                  <button className="btn sm" onClick={() => setEditing(c)}><Icon name="edit" size={15} />{t("Ubah", "Edit")}</button>
+                  <button className="btn sm" onClick={() => edit(c)}><Icon name="edit" size={15} />{t("Ubah", "Edit")}</button>
                   <div className="menu">
                     <button className="btn sm" title={t("Lainnya", "More")} aria-label={t("Lainnya", "More")} onClick={(e) => { e.stopPropagation(); setMenu(menu === c.id ? null : c.id); }}>
                       <Icon name="more" size={15} />
@@ -294,8 +256,9 @@ export function Review({ p, reload, jobs }: StepProps) {
                         {c.teaser.length ? (
                           <button onClick={() => { setMenu(null); noTeaser(c); }}>{t("Tanpa teaser", "No teaser")}<small>{t("Klip langsung mulai dari judul", "The clip starts straight with the title")}</small></button>
                         ) : null}
-                        <button disabled title={t("Belum ada di app", "Not in the app yet")}>{t("Buat ulang judul & teaser dengan AI", "Rewrite title & teaser with AI")}{" "}
-                          <Later what={t("Kiriman A: AI menulis ulang judul dan teaser satu klip saja", "Release A: AI rewrites the title and teaser of one clip only")} /><small>{t("Hanya klip ini", "This clip only")}</small></button>
+                        <button disabled={Boolean(aiFor(c))} onClick={() => { setMenu(null); rehook(c); }}>
+                          {aiFor(c) ? t("AI sedang membuat judul & teaser...", "AI is writing the title & teaser...") : t("Buat ulang judul & teaser dengan AI", "Rewrite title & teaser with AI")}
+                          <small>{c.source === "request" ? t("Hanya klip ini; judul dari tim tetap", "This clip only; the team's title stays") : t("Hanya klip ini", "This clip only")}</small></button>
                         <button onClick={() => { setMenu(null); remove(c); }}>{t("Buang dari daftar", "Remove from list")}<small>{t("File video hasil tidak dihapus", "The rendered video file is kept")}</small></button>
                       </div>
                     ) : null}
@@ -337,11 +300,10 @@ export function Review({ p, reload, jobs }: StepProps) {
               onChanged={(c) => { setPreview(c); setPlaying(0); reload(); }} />
           ) : null}
           <div className="row" style={{ marginTop: 12 }}>
-            <button className="btn sm" onClick={() => { setEditing(preview); setPreview(null); }}><Icon name="edit" size={15} />{t("Ubah klip ini", "Edit this clip")}</button>
+            <button className="btn sm" onClick={() => { setPreview(null); go(`/proyek/${p.id}/ubah/${preview.id}`); }}><Icon name="edit" size={15} />{t("Ubah klip ini", "Edit this clip")}</button>
           </div>
         </Modal>
       ) : null}
-      {editing ? <EditClip p={p} clip={editing} onClose={() => setEditing(null)} onSaved={(c) => { if (c.hook !== editing.hook) markDirty(editing); reload(); }} /> : null}
     </>
   );
 }
