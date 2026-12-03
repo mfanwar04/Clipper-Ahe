@@ -54,6 +54,15 @@ def slugify(text: str) -> str:
     return re.sub(r"[\s_-]+", "-", text)[:50] or "video"
 
 
+TITLE_LOOK = ("style", "position", "uppercase", "font", "font_size", "color", "outline_color", "box_color",
+              "accent_color", "duration")
+
+
+def look_signature(settings: Settings) -> dict:
+    """Pengaturan tampilan judul + subtitle yang dipakai render (dibandingkan antar-versi render)."""
+    return {"title": settings.hook.model_dump(include=set(TITLE_LOOK)), "subtitle": settings.subtitle.model_dump()}
+
+
 def teaser_choice(clip: ClipCandidate, start: float, end: float) -> str:
     """Pilihan kamera untuk potongan teaser [start, end]: bagian teaser tersimpan yang paling banyak
     bertumpuk dengannya (waktu potongan bisa sedikit bergeser karena menempel ke potongan adegan)."""
@@ -464,6 +473,8 @@ class Project:
                                     "duration": round(total, 2),
                                     "teaser_seconds": round(title_start, 2),
                                     "transition": settings.hook.transition,
+                                    # gaya judul + subtitle (perubahan = "tampilan" di versi render)
+                                    "style": look_signature(settings),
                                     "sfx": [{"name": e.name, "at": round(e.at, 2)} for e in sfx_events],
                                     "loudness": {"source_lufs": None if loudness is None else round(loudness, 1),
                                                  "gain_db": round(gain_db, 1)},

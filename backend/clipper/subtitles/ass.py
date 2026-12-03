@@ -43,6 +43,22 @@ def escape(text: str) -> str:
     return text.replace("\\", "").replace("{", "(").replace("}", ")").replace("\n", " ")
 
 
+# posisi judul -> (pusat yang diinginkan, batas atas, batas bawah) dalam tinggi layar 0..1
+TITLE_BANDS = {"center": (0.5, 0.24, 0.72), "upper": (0.3, 0.18, 0.6), "lower": (0.7, 0.4, 0.8)}
+TITLE_HALF = 0.16  # judul headline 2-4 baris besar
+
+
+def title_band(obstacles: list[Obstacle] | None, start: float, end: float, hook: HookSettings) -> float:
+    """Pusat vertikal judul (0..1). Dengan `obstacles` (wajah), pilih pita bebas wajah dan catat judul sebagai
+    penghalang agar subtitle menghindarinya."""
+    preferred, lo, hi = TITLE_BANDS.get(hook.position, TITLE_BANDS["center"])
+    if obstacles is None:
+        return preferred
+    c = choose_band(obstacles, start, end, preferred=preferred, half=TITLE_HALF, lo=lo, hi=hi)
+    obstacles.append(Obstacle(start, end, c - TITLE_HALF, c + TITLE_HALF))
+    return c
+
+
 @dataclass
 class Phrase:
     words: list[Word]
@@ -135,6 +151,10 @@ class AssEngine:
         box_col = ass_color("#000000", 0x50)
         box = (f"Style: SubBox,{style.font},{size},{primary},{primary},{box_col},{box_col},{bold},0,0,0,"
                f"100,100,0,0,3,{pad:.1f},0,{align},{margin_lr},{margin_lr},{margin_v},1")
+        # gaya judul "box": tiap baris di atas kotak berwarna (BorderStyle 3, warna kotak = OutlineColour)
+        hook_box = (f"Style: HookBox,{hook.font},{hook_size},{ass_color(hook.color)},"
+                    f"{ass_color(hook.color)},{ass_color(hook.box_color)},{ass_color(hook.box_color)},"
+                    f"0,0,0,0,100,100,1,0,3,{18 * scale:.1f},0,5,{title_lr},{title_lr},0,1")
         return "\n".join([
             "[Script Info]",
             "ScriptType: v4.00+",
@@ -149,6 +169,7 @@ class AssEngine:
             sub,
             box,
             hook_style,
+            hook_box,
             "",
             "[Events]",
             "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -161,18 +182,31 @@ class AssEngine:
         """JUDUL besar di tengah (gaya video acuan): kapital putih, garis tepi tebal, muncul dengan pop."""
         if duration <= 0.05:
             return ""
-        text = escape(text.strip()).upper()
-        c = 0.5
-        if obstacles is not None:
-            half = 0.16  # judul headline 2-4 baris besar
-            c = choose_band(obstacles, start, start + duration, preferred=0.5, half=half, lo=0.24, hi=0.72)
-            obstacles.append(Obstacle(start, start + duration, c - half, c + half))  # subtitle menghindar
+        words = [escape(w) for w in text.split()]
+        if hook.uppercase:
+            words = [w.upper() for w in words]
+        c = title_band(obstacles, start, start + duration, hook)
         pos = f"\\an5\\pos({out_w // 2},{int(c * out_h)})"
         # "menghentak": jatuh dari besar ke ukuran normal bersamaan dengan efek suara hit
         pop = ("\\fscx125\\fscy125\\t(0,130,0.6,\\fscx94\\fscy94)"
                "\\t(130,230,\\fscx102\\fscy102)\\t(230,300,\\fscx100\\fscy100)")
-        return (f"Dialogue: 2,{ass_time(start)},{ass_time(start + duration)},Hook,,0,0,0,,"
-                f"{{{pos}{pop}\\fad(60,180)}}{text}")
+        t0, t1 = ass_time(start), ass_time(start + duration)
+        style, extra, lines = "Hook", "", []
+        if hook.style == "box":
+            style = "HookBox"
+        elif hook.style == "clean":
+            # tanpa garis tepi tebal: garis tepi hitam transparan yang dikaburkan = bayangan lembut
+            extra = f"\\3c&H000000&\\3a&H70&\\bord{9 * scale:.1f}\\blur{9 * scale:.1f}\\shad0"
+        elif hook.style == "accent" and len(words) > 1:
+            half = (len(words) + 1) // 2  # separuh akhir kata berwarna aksen
+            words = words[:half] + [f"{{\\c{ass_color(hook.accent_color)}}}{words[half]}"] + words[half + 1:]
+        elif hook.style == "dim":
+            # seluruh layar digelapkan selama judul tampil (gambar ASS di lapisan bawah judul)
+            rect = f"m 0 0 l {out_w} 0 {out_w} {out_h} 0 {out_h}"
+            lines.append(f"Dialogue: 1,{t0},{t1},Hook,,0,0,0,,{{\\an7\\pos(0,0)\\bord0\\shad0\\1c&H000000&"
+                         f"\\1a&H48&\\fad(120,180)\\p1}}{rect}")
+        lines.append(f"Dialogue: 2,{t0},{t1},{style},,0,0,0,,{{{pos}{extra}{pop}\\fad(60,180)}}{' '.join(words)}")
+        return "\n".join(lines)
 
     # pusat vertikal (0..1) tiap pilihan posisi, dipakai sebagai posisi awal penempatan bebas-wajah
     _PREFERRED = {"bottom": 0.80, "middle": 0.665, "center": 0.50, "top": 0.175}
