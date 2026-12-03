@@ -1,8 +1,12 @@
 """Diarisasi suara (siapa yang bicara dari audio) memakai sherpa-onnx: tanpa PyTorch, jalan di CPU.
 
 Dipakai untuk 2 orang ketika bacaan mulut gagal pada salah satu wajah. Hasilnya segmen
-(mulai, selesai, id_pembicara) untuk seluruh audio; id lalu dipetakan ke sisi kiri/kanan lewat
-korelasi dengan wajah yang bacaannya masih hidup (`assign_sides`).
+(mulai, selesai, id_pembicara); id lalu dipetakan ke sisi kiri/kanan lewat korelasi dengan wajah
+yang bacaannya masih hidup (`assign_sides`).
+
+Saat render, yang dianalisis HANYA rentang klip/potongan 2 orang (plus sedikit jeda di kedua sisi),
+dengan anggapan tepat 2 suara. Jauh lebih cepat daripada seluruh video (video 50 menit: ±26 menit,
+dan suaranya malah terpecah jadi puluhan "orang"), dan tidak bergantung pada panjang video.
 """
 from __future__ import annotations
 
@@ -49,13 +53,17 @@ def ensure_models() -> tuple[Path, Path]:
     return seg, emb
 
 
-def extract_audio(source: Path, out: Path) -> Path:
-    subprocess.run([ffmpeg_bin(), "-y", "-loglevel", "error", "-i", str(source), "-vn", "-ac", "1", "-ar", "16000",
-                    str(out)], check=True)
+def extract_audio(source: Path, out: Path, start: float = 0.0, end: float | None = None) -> Path:
+    rng = (["-ss", f"{start:.3f}"] if start > 0 else []) + (["-t", f"{end - start:.3f}"] if end else [])
+    subprocess.run([ffmpeg_bin(), "-y", "-loglevel", "error", *rng, "-i", str(source), "-vn", "-ac", "1",
+                    "-ar", "16000", str(out)], check=True)
     return out
 
 
-def diarize(source: Path, threshold: float = 0.5) -> list[tuple[float, float, int]]:
+def diarize(source: Path, threshold: float = 0.5, start: float = 0.0, end: float | None = None,
+            num_speakers: int = -1, quiet: bool = False) -> list[tuple[float, float, int]]:
+    """Segmen (mulai, selesai, id) dalam detik sumber. `start`/`end` membatasi rentang audio;
+    `num_speakers` > 0 memaksa jumlah suara (lebih stabil daripada ambang untuk rentang pendek)."""
     try:
         import sherpa_onnx
     except ImportError as e:  # pragma: no cover
@@ -66,7 +74,7 @@ def diarize(source: Path, threshold: float = 0.5) -> list[tuple[float, float, in
     seg, emb = ensure_models()
     wav = source.parent / "diarize-16k.wav"
     try:
-        extract_audio(source, wav)
+        extract_audio(source, wav, start, end)
         with wave.open(str(wav)) as w:
             audio = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768
     finally:
@@ -76,7 +84,7 @@ def diarize(source: Path, threshold: float = 0.5) -> list[tuple[float, float, in
             pyannote=sherpa_onnx.OfflineSpeakerSegmentationPyannoteModelConfig(model=str(seg)),
             num_threads=threads),
         embedding=sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=str(emb), num_threads=threads),
-        clustering=sherpa_onnx.FastClusteringConfig(num_clusters=-1, threshold=threshold),
+        clustering=sherpa_onnx.FastClusteringConfig(num_clusters=num_speakers, threshold=threshold),
         min_duration_on=0.2, min_duration_off=0.3)
     import time
 
@@ -85,7 +93,7 @@ def diarize(source: Path, threshold: float = 0.5) -> list[tuple[float, float, in
     def progress(done: int, total: int) -> int:
         """Cetak persen dan perkiraan sisa waktu (paling sering tiap 5 detik)."""
         now = time.time()
-        if total > 0 and (now - last[0] >= 5 or done >= total):
+        if not quiet and total > 0 and (now - last[0] >= 5 or done >= total):
             last[0] = now
             frac = done / total
             left = (now - t0) * (1 - frac) / frac if frac > 0.02 else None
@@ -93,9 +101,12 @@ def diarize(source: Path, threshold: float = 0.5) -> list[tuple[float, float, in
             print(f"\r  Analisis suara: {frac * 100:.0f}%{eta}      ", end="", flush=True)
         return 0
 
+    if len(audio) < 16000:  # < 1 detik: tidak ada yang bisa dianalisis
+        return []
     res = sherpa_onnx.OfflineSpeakerDiarization(cfg).process(audio, callback=progress).sort_by_start_time()
-    print()
-    return [(float(r.start), float(r.end), int(r.speaker)) for r in res]
+    if not quiet:
+        print()
+    return [(float(r.start) + start, float(r.end) + start, int(r.speaker)) for r in res]
 
 
 def save(segs, path: Path) -> None:
@@ -142,59 +153,97 @@ def assign_sides(segs, parts) -> dict[int, int]:
     return sides_from_stats(stats)
 
 
-class Voice:
-    """Pemilih pembicara dari suara untuk satu proyek. Analisis suara seluruh video dijalankan sekali
-    (lambat, ±5 menit untuk 13 menit video) saat pertama dibutuhkan, lalu disimpan di diarization.json.
-    Statistik pemetaan id->sisi ikut disimpan supaya makin stabil setiap klip baru."""
+WINDOW_PAD = 5.0     # detik audio tambahan di kiri-kanan rentang yang dianalisis
+ID_STRIDE = 100      # id suara jendela ke-k = k*ID_STRIDE + id lokal (unik antar-jendela)
 
-    def __init__(self, project_dir: Path, source: Path, threshold: float = 0.5):
+
+class Voice:
+    """Pemilih pembicara dari suara untuk satu proyek.
+
+    Tiap rentang 2 orang (klip atau potongan teaser) dianalisis sendiri sebagai satu "jendela"
+    (rentang + WINDOW_PAD), dengan anggapan 2 suara, lalu disimpan di diarization.json sehingga
+    render ulang tidak menganalisis lagi. Id suara unik per jendela; pemetaan id -> sisi memakai
+    statistik mulut kiri (sama seperti sebelumnya), jadi tiap jendela dipetakan sendiri.
+    Berkas lama hasil analisis seluruh video (tanpa "windows") diabaikan dan diganti."""
+
+    def __init__(self, project_dir: Path, source: Path, threshold: float = 0.5, num_speakers: int = 2):
         self.path = project_dir / "diarization.json"
-        self.source, self.threshold = source, threshold
-        self.segs: list[tuple[float, float, int]] | None = None
+        self.source, self.threshold, self.num_speakers = source, threshold, num_speakers
+        self.windows: list[list[float]] = []            # [mulai, selesai] per jendela
+        self.segs: list[tuple[float, float, int]] = []  # semua jendela; id = k*ID_STRIDE + lokal
         self.stats: dict[int, list[float]] = {}
         self.failed = False
+        self._loaded = False
 
-    def _ensure(self) -> bool:
+    def _load(self) -> None:
+        if self._loaded:
+            return
+        self._loaded = True
+        if not self.path.exists():
+            return
+        try:
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        if isinstance(raw, dict) and "windows" in raw:
+            self.windows = [list(map(float, w)) for w in raw["windows"]]
+            self.segs = [(a, b, int(s)) for a, b, s in raw["segments"]]
+            self.stats = {int(k): v for k, v in raw.get("stats", {}).items()}
+        else:
+            log.info("diarization.json lama (seluruh video) diganti analisis per klip")
+
+    def _window_for(self, t0: float, t1: float) -> int | None:
+        """Indeks jendela yang mencakup [t0, t1]; dianalisis dulu bila belum ada. None bila gagal."""
+        self._load()
+        for k, (a, b) in enumerate(self.windows):
+            if a <= t0 + 0.01 and t1 - 0.01 <= b:
+                return k
         if self.failed:
-            return False
-        if self.segs is None:
-            try:
-                if self.path.exists():
-                    raw = json.loads(self.path.read_text(encoding="utf-8"))
-                    if isinstance(raw, dict):
-                        self.segs = [(a, b, int(s)) for a, b, s in raw["segments"]]
-                        self.stats = {int(k): v for k, v in raw.get("stats", {}).items()}
-                    else:  # format lama: hanya daftar segmen
-                        self.segs = [(a, b, int(s)) for a, b, s in raw]
-                else:
-                    print("Menganalisis suara untuk menentukan siapa yang bicara "
-                          "(sekali per video, bisa beberapa menit)...")
-                    self.segs = diarize(self.source, self.threshold)
-                    self._save()
-            except (Exception, SystemExit) as e:  # model tak bisa diunduh, paket belum ada, dll.
-                log.warning("Diarisasi suara dilewati: %s", e)
-                self.failed = True
-                return False
-        return True
+            return None
+        a, b = max(t0 - WINDOW_PAD, 0.0), t1 + WINDOW_PAD
+        try:
+            import time
+
+            t_start = time.time()
+            print(f"  Analisis suara {b - a:.0f} dtk audio (perkiraan {max(5, round((b - a) * 0.4))} dtk)...",
+                  end="", flush=True)
+            local = diarize(self.source, self.threshold, start=a, end=b,
+                            num_speakers=self.num_speakers, quiet=True)
+            print(f" selesai {time.time() - t_start:.0f} dtk")
+        except (Exception, SystemExit) as e:  # model tak bisa diunduh, paket belum ada, dll.
+            print()
+            log.warning("Diarisasi suara dilewati: %s", e)
+            self.failed = True
+            return None
+        k = len(self.windows)
+        self.windows.append([a, b])
+        self.segs += [(s0, s1, k * ID_STRIDE + spk) for s0, s1, spk in local]
+        self._save()
+        return k
 
     def _save(self) -> None:
-        self.path.write_text(json.dumps({"segments": self.segs,
-                                         "stats": {str(k): v for k, v in self.stats.items()}}), encoding="utf-8")
+        try:
+            self.path.write_text(json.dumps({"windows": self.windows, "segments": self.segs,
+                                             "stats": {str(k): v for k, v in self.stats.items()}}),
+                                 encoding="utf-8")
+        except OSError:
+            pass
 
     def choose(self, abs_times: list[float], mouth: np.ndarray, seen: np.ndarray,
                min_shot: float) -> list[int] | None:
         """Pilihan per sampel (0 kiri / 1 kanan) atau None bila suara tak bisa dipakai di rentang ini."""
-        if not abs_times or not self._ensure():
+        if not abs_times:
             return None
-        accumulate_stats(self.stats, self.segs, abs_times, mouth, seen)
+        k = self._window_for(min(abs_times), max(abs_times))
+        if k is None:
+            return None
+        segs = [sg for sg in self.segs if sg[2] // ID_STRIDE == k]
+        accumulate_stats(self.stats, segs, abs_times, mouth, seen)
         sides = sides_from_stats(self.stats)
-        if not sides or not any(s in sides for t in abs_times for s in _speakers_at(self.segs, t)):
+        if not sides or not any(s in sides for t in abs_times for s in _speakers_at(segs, t)):
             return None
-        try:
-            self._save()
-        except OSError:
-            pass
-        return pick_by_voice(abs_times, self.segs, sides, min_shot)
+        self._save()
+        return pick_by_voice(abs_times, segs, sides, min_shot)
 
 
 def pick_by_voice(times: list[float], segs, sides: dict[int, int], min_shot: float = 1.5) -> list[int]:

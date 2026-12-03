@@ -120,9 +120,9 @@ TEASER (tugasnya: HOOK kuat di detik pertama, lalu klip memberi KONTEKS PENUH):
 - Pilih ucapan dengan stopping power: hasil atau klaim berani yang spesifik (angka, pencapaian,
   transformasi), emosi nyata (kaget, tidak percaya, tertawa, takut), konflik, pernyataan
   kontra-intuisi, atau pertanyaan yang memancing rasa penasaran.
-- Harus bisa dipahami ORANG ASING yang baru melihat video: jangan memakai potongan yang menyebut
-  nama orang di video (mis. "Mas Radit", "Bu Wiji", "dok") atau yang butuh tahu siapa "dia",
-  "kita", "saya dengan dia" maksudnya. Lebih baik klaim umum, angka, atau pertanyaan langsung.
+- Harus bisa dipahami ORANG ASING yang baru melihat video. Menyapa nama orang di video
+  (mis. "Mas Radit", "dok") BOLEH dan terasa natural, asalkan isi kalimatnya tetap jelas tanpa
+  konteks. Hindari potongan yang maknanya bergantung pada siapa "dia", "itu", atau "kita".
 - Tiap potongan harus terdengar utuh. Jangan diawali kata sambung atau pengisi (jadi, nah, terus,
   dan, tapi, karena, oke, ya) dan jangan diawali rujukan kabur (itu, dia, mereka, tersebut).
 - Jangan pakai salam, perkenalan nama, basa-basi, atau kalimat setengah jadi.
@@ -151,7 +151,8 @@ Kamu penonton TikTok/Reels yang scroll sangat cepat dan sulit terkesan. Kamu han
 pembuka sebuah video: potongan ucapan teaser (dipisah " / ") yang diputar di detik-detik pertama,
 lalu JUDUL besar di layar. Kamu TIDAK tahu konteks apa pun. Teks teaser adalah transkrip otomatis
 dari ucapan yang kamu DENGAR: salah eja kecil (istilah medis, merek, nama) jangan dihukum, nilai
-maknanya. Rujukan yang tidak jelas bagi orang asing (nama orang, "dia", "itu", "kita") tetap masalah.
+maknanya. Sapaan nama orang (mis. "Mas Radit", "dok") wajar dan bukan masalah; yang masalah adalah
+isi yang maknanya bergantung pada rujukan tak jelas ("dia", "itu", "kita") bagi orang asing.
 Nilai dengan jujur dan kritis:
 - stop_score 1-10: apakah kamu berhenti scroll? Rata-rata pembuka di media sosial pantas 3-5.
   Beri 7 ke atas hanya jika kamu hampir pasti berhenti; 9-10 hanya untuk yang luar biasa.

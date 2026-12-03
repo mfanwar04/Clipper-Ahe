@@ -24,6 +24,7 @@ menjadi klip pendek vertikal 30–90 detik untuk TikTok, Reels, dan Shorts.
 1. **Input:** upload file lokal atau link YouTube (yt-dlp terintegrasi; hanya konten milik sendiri).
 2. **Transkripsi** dengan timestamp per kata. Bahasa Indonesia dan Inggris (deteksi otomatis).
    - Pilihan mesin: `faster-whisper` lokal (default, model `large-v3-turbo` int8), OpenAI API, Groq API.
+   - **Koreksi transkrip setelah selesai (permintaan pengguna 2026-12-03):** sebelum memilih klip, pengguna bisa membenahi kata yang salah dengar (mis. "pelak" -> "plak", nama, istilah) di halaman transkrip sambil mendengar audionya; perbaikan tetap sinkron dengan timestamp per kata sehingga subtitle, teaser, dan judul memakai kata yang benar. Perbaikan berulang bisa disimpan ke kamus koreksi (`transcription.replacements`).
 3. **Pemilihan klip** dengan 3 mode:
    - **Auto:** LLM mencari momen terbaik (hook kuat, bisa berdiri sendiri, punya punchline/insight, 30–90 detik).
    - **Manual:** pengguna mengetik rentang waktu (mis. `12:30 – 13:45`).
@@ -92,7 +93,7 @@ menjadi klip pendek vertikal 30–90 detik untuk TikTok, Reels, dan Shorts.
 ## 9. Urutan pembangunan
 
 1. Pipeline inti: transkripsi → pilih klip → potong → reframe → subtitle (bisa dites).
-2. UI dasar: upload, daftar kandidat, render.
+2. UI dasar: upload, **koreksi transkrip** (bagian 3 butir 2), daftar kandidat, render.
 3. Editor: timeline + waveform, trim, edit subtitle.
 4. Pengaturan lengkap, preset, dan export.
 5. Installer (`setup.bat` / `start.bat`) + tombol update.
