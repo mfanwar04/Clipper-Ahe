@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api, Job } from "../api";
 import { dec, jobText, t } from "../i18n";
 import { isActive, useApp } from "../state";
+import { openReport } from "./Report";
 import { clsx, fmt } from "../util";
 
 const HIDE_DONE_AFTER = 60; // detik: pekerjaan selesai tetap tampil sebentar
@@ -75,6 +76,7 @@ export function Queue() {
                       <div className="qerr">{jobText(j.error)}</div>
                       <div className="row" style={{ marginTop: 6, gap: 6 }}>
                         <button className="btn sm" onClick={() => act(api.retryJob(j.id), t("Dicoba lagi", "Retrying"))}>{t("Coba lagi", "Try again")}</button>
+                        <button className="btn sm ghost" onClick={() => openReport({ jobId: j.id })}>{t("Laporkan", "Report")}</button>
                         <button className="btn sm ghost" onClick={() => setHidden(new Set(hidden).add(j.id))}>{t("Tutup", "Close")}</button>
                       </div>
                     </>

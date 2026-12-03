@@ -236,6 +236,9 @@ export interface UpdateStatus {
 
 const P = (pid: string) => `/api/projects/${encodeURIComponent(pid)}`;
 
+/** Hasil "Laporkan masalah" (clipper/report.py): zip di data/laporan/. */
+export interface ReportInfo { name: string; size: number; files: string[]; project: string; folder: string; created: number }
+
 export const api = {
   projects: () => call<ProjectSummary[]>("GET", "/api/projects"),
   project: (pid: string) => call<ProjectDetail>("GET", P(pid)),
@@ -268,6 +271,11 @@ export const api = {
   logoUrl: (v: string | number) => `/api/brand/logo?v=${encodeURIComponent(String(v))}`,
   system: () => call<SystemStatus>("GET", "/api/system"),
   startBenchmark: (apply = false) => call<Job>("POST", "/api/system/benchmark", { apply }),
+  makeReport: (body: { description: string; project_id: string; job_id: string; include_transcript: boolean }) =>
+    call<ReportInfo>("POST", "/api/report", body),
+  revealReport: (name: string) => call<{ ok: boolean }>("POST", `/api/report/${encodeURIComponent(name)}/reveal`),
+  reportUrl: (name: string) => `/api/report/${encodeURIComponent(name)}`,
+  openGithubReport: () => call<{ url: string }>("POST", "/api/report-github"),
   notifyTest: (ok: boolean) => call<{ popup: boolean; sound: boolean; error: string }>("POST", "/api/system/notify-test", { ok }),
   usage: (month = "") => call<UsageReport>("GET", `/api/usage?month=${encodeURIComponent(month)}`),
   usageCsvUrl: (month = "") => `/api/usage.csv?month=${encodeURIComponent(month)}`,

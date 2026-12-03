@@ -50,3 +50,18 @@ def open_folder(path: Path) -> None:
         os.startfile(path)  # noqa: S606 - folder proyek sendiri
     else:
         subprocess.Popen(["xdg-open", str(path)])
+
+
+def reveal_file(path: Path) -> None:
+    """Buka Explorer dengan file itu terpilih (mis. zip laporan, siap diseret ke WhatsApp/GitHub)."""
+    if sys.platform == "win32":
+        subprocess.Popen(["explorer", f"/select,{path}"])  # noqa: S603,S607
+    else:
+        subprocess.Popen(["xdg-open", str(path.parent)])
+
+
+def open_url(url: str) -> None:
+    """Buka alamat di browser bawaan Windows (tempat pengguna login GitHub)."""
+    import webbrowser
+
+    webbrowser.open(url)

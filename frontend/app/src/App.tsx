@@ -1,5 +1,6 @@
 import { Icon } from "./components/Icon";
 import { Queue } from "./components/Queue";
+import { openReport, ReportHost } from "./components/Report";
 import { t } from "./i18n";
 import { Home, Projects } from "./pages/Home";
 import { ProjectPage } from "./pages/Project";
@@ -74,12 +75,14 @@ function Shell() {
             {t("Berjalan di laptop ini saja.", "Runs on this laptop only.")}<br />
             {t("Tutup jendela server untuk berhenti.", "Close the server window to stop.")}
             <VersionInfo />
+            <button className="linkbtn" onClick={() => openReport()}><Icon name="warn" size={13} />{t("Laporkan masalah", "Report a problem")}</button>
           </div>
         </aside>
         <main className="main"><Page /></main>
       </div>
       <nav className="bnav" aria-label={t("Navigasi", "Navigation")}><Nav bottom /></nav>
       <Queue />
+      <ReportHost />
     </>
   );
 }

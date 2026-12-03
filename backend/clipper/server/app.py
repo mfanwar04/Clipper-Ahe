@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 from ..config import Settings, default_data_dir
 from ..pipeline import Project
 from ..select.sentences import parse_time
-from .. import notify, sysbench, updater, usage
+from .. import notify, report, sysbench, updater, usage
 from . import system
 from .handlers import make_handlers
 from .i18n import parse_lang, reset_lang, set_lang, tr
@@ -104,6 +104,13 @@ class NotifyTestBody(BaseModel):
 
 class UpdateApplyBody(BaseModel):
     tag: str  # rilis yang dipasang (lebih baru = update, lebih lama = kembali ke versi itu)
+
+
+class ReportBody(BaseModel):
+    description: str = ""
+    project_id: str = ""  # kosong = tanpa data proyek (atau proyek dari job_id)
+    job_id: str = ""  # pekerjaan antrian yang gagal, bila laporan dibuat dari situ
+    include_transcript: bool = False  # transkrip + subtitle berisi ucapan di video: hanya bila dipilih
 
 
 class RenderBody(BaseModel):
@@ -671,6 +678,38 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         folder = p.clips_dir if p.clips_dir.exists() else p.path
         system.open_folder(folder)
         return {"opened": str(folder)}
+
+    # --- laporkan masalah (issue #31) ----------------------------------------------------------------
+    @app.post("/api/report")
+    def make_report(body: ReportBody) -> dict:
+        pid = body.project_id
+        if not pid and body.job_id:
+            job = jobs.get(body.job_id)
+            pid = job.project_id if job else ""
+        project = open_project(pid) if pid else None
+        info = report.build_report(data, body.description, project.path if project else None, body.job_id,
+                                   body.include_transcript, app_root=app.state.app_root)
+        return {k: v for k, v in info.items() if k != "path"} | {"folder": str(Path(info["path"]).parent)}
+
+    def report_file(name: str) -> Path:
+        f = data / report.REPORTS_DIR / name
+        if not re.fullmatch(r"laporan-[\w-]+\.zip", name) or not f.is_file():
+            raise HTTPException(404, tr("File laporan tidak ditemukan.", "Report file not found."))
+        return f
+
+    @app.post("/api/report/{name}/reveal")
+    def reveal_report(name: str) -> dict:
+        system.reveal_file(report_file(name))
+        return {"ok": True}
+
+    @app.get("/api/report/{name}")
+    def download_report(name: str):
+        return FileResponse(report_file(name), media_type="application/zip", filename=name)
+
+    @app.post("/api/report-github")
+    def report_github() -> dict:
+        system.open_url(report.ISSUE_URL)
+        return {"url": report.ISSUE_URL}
 
     # --- tampilan web (hasil build React) ----------------------------------------------------------
     def index_page():
