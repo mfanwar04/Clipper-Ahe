@@ -30,8 +30,10 @@ class TranscriptionSettings(BaseModel):
     language: str = ""
     # koreksi kata hasil transkripsi (cocok persis, huruf besar/kecil dibedakan).
     # Untuk nama brand yang sering salah dengar.
+    # Penulisan resmi "Ahe" (A besar, h dan e kecil; Buku Hebat - Panduan Merek Ahe). "AHE" dari transkrip
+    # lama ikut dibetulkan saat render.
     replacements: dict[str, str] = Field(default_factory=lambda: {
-        "AAH": "AHE", "AH": "AHE", "AHI": "AHE", "AE": "AHE", "Ahe": "AHE", "Ahi": "AHE",
+        "AAH": "Ahe", "AH": "Ahe", "AHI": "Ahe", "AE": "Ahe", "AHE": "Ahe", "AhE": "Ahe", "Ahi": "Ahe",
     })
 
 
