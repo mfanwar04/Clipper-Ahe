@@ -9,9 +9,9 @@ import { SystemTab } from "./SystemTab";
 import { UpdateTab } from "./UpdateTab";
 import { UsageTab } from "./UsageTab";
 
-type Tab = "ai" | "pilih" | "judul" | "subtitle" | "export" | "transkripsi" | "pemakaian" | "sistem" | "update";
+type Tab = "ai" | "brand" | "pilih" | "judul" | "subtitle" | "export" | "transkripsi" | "pemakaian" | "sistem" | "update";
 const tabs = (): [Tab, string][] => [
-  ["ai", t("AI & kunci API", "AI & API keys")], ["pilih", t("Pilih klip", "Finding clips")], ["judul", t("Judul & teaser", "Title & teaser")],
+  ["ai", t("AI & kunci API", "AI & API keys")], ["brand", t("Profil brand", "Brand profile")], ["pilih", t("Pilih klip", "Finding clips")], ["judul", t("Judul & teaser", "Title & teaser")],
   ["subtitle", t("Subtitle", "Subtitles")], ["export", t("Export", "Export")], ["transkripsi", t("Transkripsi & kamus", "Transcription & dictionary")],
   ["pemakaian", t("Pemakaian AI", "AI usage")], ["sistem", t("Laptop ini", "This laptop")], ["update", t("Update app", "App updates")],
 ];
@@ -53,6 +53,8 @@ export function SettingsPage({ tab }: { tab?: string }) {
   const { data: s, error, setData, reload } = useLoad(api.settings, []);
   const [keys, setKeys] = useState<Record<string, string>>({});
   const [dict, setDict] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [logoVer, setLogoVer] = useState(() => Date.now());
   const TABS = tabs();
   const cur: Tab = TABS.some(([k]) => k === tab) ? (tab as Tab) : "ai";
 
@@ -152,12 +154,8 @@ export function SettingsPage({ tab }: { tab?: string }) {
             <Row label={t("Lama judul tampil (detik)", "Title shown for (seconds)")}>
               <input type="number" step={0.1} min={1} max={6} defaultValue={s.hook.duration} onBlur={num("hook", "duration", 1, 6)} />
             </Row>
-            <Row label={t("Warna garis tepi judul", "Title outline colour")} hint={t("Bawaan: Ungu Ahe #851a87.", "Default: Ahe Purple #851a87.")}>
-              <div className="row" style={{ flexWrap: "nowrap" }}>
-                <input type="color" value={s.hook.outline_color} onChange={(e) => set("hook", "outline_color")(e.target.value)} aria-label={t("Warna garis tepi", "Outline colour")} />
-                <code>{s.hook.outline_color}</code>
-                {s.hook.outline_color.toLowerCase() !== "#851a87" ? <button className="btn sm ghost" onClick={() => set("hook", "outline_color")("#851a87")}>{t("Ungu Ahe", "Ahe Purple")}</button> : null}
-              </div>
+            <Row label={t("Warna garis tepi judul", "Title outline colour")} hint={t("Diatur di Profil brand.", "Set in Brand profile.")}>
+              <button className="btn sm" onClick={() => go("/pengaturan/brand")}>{t("Buka Profil brand", "Open Brand profile")}</button>
             </Row>
           </>
         ) : null}
@@ -214,15 +212,86 @@ export function SettingsPage({ tab }: { tab?: string }) {
               <Choice label="Model" value={s.transcription.local_model} set={set("transcription", "local_model")}
                 options={[["large-v3-turbo", "large-v3-turbo"], ["large-v3", t("large-v3 (lebih lambat)", "large-v3 (slower)")], ["medium", "medium"], ["small", t("small (cepat)", "small (fast)")]]} />
             </Row>
+            <Row label={t("Kamus koreksi", "Correction dictionary")} hint={t("Diatur di Profil brand.", "Set in Brand profile.")}>
+              <button className="btn sm" onClick={() => go("/pengaturan/brand")}>{t("Buka Profil brand", "Open Brand profile")}</button>
+            </Row>
+          </>
+        ) : null}
+        {cur === "brand" ? (
+          <>
+            <p className="hint" style={{ marginTop: 0 }}>{t("Semua hal khusus brand di satu tempat. Bawaan: Ahe.", "Everything specific to your brand in one place. Default: Ahe.")}</p>
+            <Row label={t("Nama brand", "Brand name")} hint={t("Ejaan resmi. AI memakainya untuk menulis nama brand dengan benar, bukan untuk menyisipkan promosi. Kosong = tanpa brand.", "Official spelling. The AI uses it to spell the brand correctly, not to slip in promotion. Empty = no brand.")}>
+              <input type="text" key={`n${s.brand.name}`} defaultValue={s.brand.name} aria-label={t("Nama brand", "Brand name")}
+                onBlur={(e) => e.target.value.trim() !== s.brand.name && set("brand", "name")(e.target.value.trim())} />
+            </Row>
+            <Row label={t("Keterangan singkat", "Short description")} hint={t("Membantu AI mengenali istilah di video, mis. \"lembaga bimbingan belajar (bimbel)\".", "Helps the AI recognise terms in the video, e.g. \"tutoring centre\".")}>
+              <input type="text" key={`d${s.brand.description}`} defaultValue={s.brand.description} aria-label={t("Keterangan brand", "Brand description")}
+                onBlur={(e) => e.target.value.trim() !== s.brand.description && set("brand", "description")(e.target.value.trim())} />
+            </Row>
+            <Row label={t("Hashtag brand", "Brand hashtags")} hint={t("Selalu ditambahkan ke hashtag klip baru. Pisahkan dengan spasi.", "Always added to the hashtags of new clips. Separate with spaces.")}>
+              <input type="text" key={`h${s.brand.hashtags.join(" ")}`} defaultValue={s.brand.hashtags.join(" ")} placeholder="#Ahe" aria-label={t("Hashtag brand", "Brand hashtags")}
+                onBlur={(e) => {
+                  const tags = e.target.value.split(/[\s,]+/).filter(Boolean).map((x) => (x.startsWith("#") ? x : `#${x}`));
+                  if (tags.join(" ") !== s.brand.hashtags.join(" ")) set("brand", "hashtags")(tags);
+                }} />
+            </Row>
+            <Row label={t("Warna garis tepi judul", "Title outline colour")} hint={t("Bawaan: Ungu Ahe #851a87.", "Default: Ahe Purple #851a87.")}>
+              <div className="row" style={{ flexWrap: "nowrap" }}>
+                <input type="color" value={s.hook.outline_color} onChange={(e) => set("hook", "outline_color")(e.target.value)} aria-label={t("Warna garis tepi", "Outline colour")} />
+                <code>{s.hook.outline_color}</code>
+                {s.hook.outline_color.toLowerCase() !== "#851a87" ? <button className="btn sm ghost" onClick={() => set("hook", "outline_color")("#851a87")}>{t("Ungu Ahe", "Ahe Purple")}</button> : null}
+              </div>
+            </Row>
+            <Row label={t("Logo di video", "Logo on the video")} hint={s.watermark.image_path ? t("Logo disalin ke folder data app; file asli boleh dipindah.", "The logo is copied into the app's data folder; you can move the original file.") : t("PNG transparan paling bagus.", "A transparent PNG works best.")}>
+              <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+                {s.watermark.image_path ? (
+                  <img src={api.logoUrl(logoVer)} alt={t("Logo", "Logo")} style={{ height: 40, maxWidth: 120, objectFit: "contain", background: "repeating-conic-gradient(#8883 0 25%, transparent 0 50%) 0 0 / 12px 12px", borderRadius: 6 }} />
+                ) : null}
+                <button className="btn sm" disabled={picking} onClick={async () => {
+                  setPicking(true);
+                  try {
+                    const r = await api.pickLogo();
+                    if (r.picked) { setData(r.settings); setLogoVer(Date.now()); toast(t("Logo disimpan", "Logo saved")); }
+                  } catch (e: any) { toast(e.message); } finally { setPicking(false); }
+                }}>{picking ? t("Menunggu jendela pilih file...", "Waiting for the file picker...") : s.watermark.image_path ? t("Ganti logo", "Change logo") : t("Pilih logo", "Choose logo")}</button>
+                {s.watermark.image_path ? <button className="btn sm ghost" onClick={async () => {
+                  if (!confirm(t("Hapus logo dari app?", "Remove the logo from the app?"))) return;
+                  try { setData(await api.deleteLogo()); toast(t("Logo dihapus", "Logo removed")); } catch (e: any) { toast(e.message); }
+                }}>{t("Hapus", "Remove")}</button> : null}
+              </div>
+            </Row>
+            {s.watermark.image_path ? (
+              <>
+                <Row label={t("Tampilkan logo", "Show logo")}><Switch label={t("Tampilkan logo", "Show logo")} on={s.watermark.enabled} set={set("watermark", "enabled")} /></Row>
+                <Row label={t("Posisi logo", "Logo position")}>
+                  <Choice label={t("Posisi logo", "Logo position")} value={s.watermark.position} set={set("watermark", "position")}
+                    options={[["top-right", t("Kanan atas", "Top right")], ["top-left", t("Kiri atas", "Top left")], ["bottom-right", t("Kanan bawah", "Bottom right")], ["bottom-left", t("Kiri bawah", "Bottom left")]]} />
+                </Row>
+                <Row label={t("Lebar logo (% lebar video)", "Logo width (% of video width)")}>
+                  <input type="number" min={5} max={50} key={`w${s.watermark.scale}`} defaultValue={Math.round(s.watermark.scale * 100)} aria-label={t("Lebar logo", "Logo width")}
+                    onBlur={(e) => { const v = Number(e.target.value); if (v >= 5 && v <= 50 && v / 100 !== s.watermark.scale) set("watermark", "scale")(v / 100); else e.target.value = String(Math.round(s.watermark.scale * 100)); }} />
+                </Row>
+                <Row label={t("Kepekatan logo (%)", "Logo opacity (%)")} hint={t("100 = tidak tembus pandang.", "100 = fully opaque.")}>
+                  <input type="number" min={10} max={100} key={`o${s.watermark.opacity}`} defaultValue={Math.round(s.watermark.opacity * 100)} aria-label={t("Kepekatan logo", "Logo opacity")}
+                    onBlur={(e) => { const v = Number(e.target.value); if (v >= 10 && v <= 100 && v / 100 !== s.watermark.opacity) set("watermark", "opacity")(v / 100); else e.target.value = String(Math.round(s.watermark.opacity * 100)); }} />
+                </Row>
+              </>
+            ) : null}
             <div className="field" style={{ marginTop: 14 }}>
               <label className="f" htmlFor="dict">{t("Kamus koreksi (satu per baris: salah = benar)", "Correction dictionary (one per line: wrong = right)")}</label>
               <textarea id="dict" value={dictText} onChange={(e) => setDict(e.target.value)} style={{ minHeight: 160 }} />
-              <div className="hint">{t('Dipakai otomatis setelah transkripsi dan saat render (subtitle, judul). Penulisan merek: "Ahe".', 'Applied automatically after transcription and when rendering (subtitles, title). Brand spelling: "Ahe".')}</div>
+              <div className="hint">{t(`Kata yang sering salah dengar, mis. nama brand. Dipakai otomatis setelah transkripsi dan saat render (subtitle, judul).`, `Words that are often misheard, such as the brand name. Applied automatically after transcription and when rendering (subtitles, title).`)}</div>
               <button className="btn" style={{ marginTop: 8 }} disabled={dict == null} onClick={() => {
                 const rep: Record<string, string> = {};
                 for (const l of (dict ?? "").split("\n")) { const [a, b] = l.split("="); if (a?.trim() && b?.trim()) rep[a.trim()] = b.trim(); }
                 save({ transcription: { replacements: rep } }, t("Kamus disimpan", "Dictionary saved")).then(() => setDict(null));
               }}>{t("Simpan kamus", "Save dictionary")}</button>
+            </div>
+            <div style={{ marginTop: 18 }}>
+              <button className="btn sm ghost" onClick={() => confirm(t("Kembalikan nama, keterangan, hashtag, dan warna judul ke bawaan Ahe? Logo dan kamus tidak diubah.", "Reset the name, description, hashtags and title colour to the Ahe defaults? The logo and dictionary stay as they are.")) &&
+                save({ brand: { name: "Ahe", description: "lembaga bimbingan belajar (bimbel)", hashtags: [] }, hook: { outline_color: "#851a87" } }, t("Dikembalikan ke bawaan Ahe", "Reset to the Ahe defaults"))}>
+                {t("Kembalikan ke bawaan Ahe", "Reset to Ahe defaults")}
+              </button>
             </div>
           </>
         ) : null}

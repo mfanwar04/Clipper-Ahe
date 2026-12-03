@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
@@ -30,6 +31,7 @@ APP_NAME = "Clipper Hebat"
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 EDITABLE_CLIP_FIELDS = {"title", "hook", "caption", "hashtags", "teaser"}  # teaser [] = tanpa teaser
 STATIC_DIR = Path(__file__).parent / "static"  # hasil build frontend/app (npm run build)
+LOGO_TYPES = {".png", ".jpg", ".jpeg", ".webp"}
 
 
 # --- bentuk permintaan --------------------------------------------------------------------------------
@@ -524,6 +526,56 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         except Exception as exc:  # noqa: BLE001
             raise HTTPException(500, tr(f"Jendela pilih file gagal dibuka: {exc}. Tempel jalur file sebagai gantinya.",
                                         f"The file picker could not open: {exc}. Paste the file path instead."))
+
+    # --- profil brand: logo (watermark) -----------------------------------------------------------
+    def save_logo(src: Path) -> dict:
+        """Salin gambar ke data/brand/ (jalur tetap berlaku walau file asli dipindah) dan nyalakan logo."""
+        if src.suffix.lower() not in LOGO_TYPES or not src.is_file():
+            raise HTTPException(422, tr("Pilih gambar PNG, JPG, atau WEBP.", "Choose a PNG, JPG or WEBP image."))
+        if src.stat().st_size > 20 * 1024 * 1024:
+            raise HTTPException(422, tr("Gambar terlalu besar (maks 20 MB).", "The image is too large (20 MB max)."))
+        folder = data / "brand"
+        folder.mkdir(parents=True, exist_ok=True)
+        dest = folder / f"logo{src.suffix.lower()}"
+        if src.resolve() != dest.resolve():
+            shutil.copyfile(src, dest)
+        for old in folder.glob("logo.*"):
+            if old != dest:
+                old.unlink(missing_ok=True)
+        s = Settings.load(data)
+        s.watermark.image_path = str(dest)
+        s.watermark.enabled = True
+        s.save(data)
+        return settings_view(s)
+
+    @app.post("/api/brand/logo/pick")
+    def pick_logo() -> dict:
+        """Jendela pilih-gambar Windows; batal = pengaturan tidak berubah (`picked: false`)."""
+        try:
+            path = system.pick_image_file(tr("Pilih logo", "Choose a logo"))
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(500, tr(f"Jendela pilih file gagal dibuka: {exc}", f"The file picker could not open: {exc}"))
+        if not path:
+            return {"picked": False, "settings": settings_view(Settings.load(data))}
+        return {"picked": True, "settings": save_logo(Path(path))}
+
+    @app.get("/api/brand/logo")
+    def get_logo():
+        p = Settings.load(data).watermark.image_path
+        if not p or not Path(p).is_file():
+            raise HTTPException(404, tr("Belum ada logo.", "No logo yet."))
+        return FileResponse(p, headers={"Cache-Control": "no-cache"})
+
+    @app.delete("/api/brand/logo")
+    def delete_logo() -> dict:
+        s = Settings.load(data)
+        p = Path(s.watermark.image_path) if s.watermark.image_path else None
+        if p and (data / "brand").resolve() in p.resolve().parents:
+            p.unlink(missing_ok=True)  # hanya salinan milik app; file asli pengguna tidak disentuh
+        s.watermark.image_path = ""
+        s.watermark.enabled = False
+        s.save(data)
+        return settings_view(s)
 
     def benchmark_jobs():
         return [j for j in jobs.jobs if j.kind == "benchmark"]

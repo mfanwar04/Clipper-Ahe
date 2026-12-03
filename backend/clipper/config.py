@@ -155,6 +155,15 @@ class ExportSettings(BaseModel):
     loudness_target: float = -14.0
 
 
+class BrandSettings(BaseModel):
+    # Profil brand (Pengaturan > Profil brand). Nama + keterangan masuk ke prompt AI untuk ejaan dan
+    # mengenali sebutan brand, BUKAN untuk menyisipkan promosi. Kosongkan nama = tanpa brand di prompt.
+    name: str = "Ahe"  # penulisan resmi (Buku Hebat - Panduan Merek Ahe): A besar, h dan e kecil
+    description: str = "lembaga bimbingan belajar (bimbel)"
+    # selalu ditambahkan ke hashtag setiap klip baru (tanpa dobel)
+    hashtags: list[str] = Field(default_factory=list)
+
+
 class UiSettings(BaseModel):
     # bahasa tampilan web app; "auto" = ikut bahasa Windows (dibaca browser). CLI tetap bahasa Indonesia.
     language: Literal["auto", "id", "en"] = "auto"
@@ -192,7 +201,8 @@ class Settings(BaseModel):
     hook: HookSettings = Field(default_factory=HookSettings)
     watermark: WatermarkSettings = Field(default_factory=WatermarkSettings)
     export: ExportSettings = Field(default_factory=ExportSettings)
-    ui: UiSettings = Field(default_factory=UiSettings)
+    brand: BrandSettings = Field(default_factory=BrandSettings)
+    ui:UiSettings = Field(default_factory=UiSettings)
     notify: NotifySettings = Field(default_factory=NotifySettings)
     usage: UsageSettings = Field(default_factory=UsageSettings)
     update: UpdateSettings = Field(default_factory=UpdateSettings)

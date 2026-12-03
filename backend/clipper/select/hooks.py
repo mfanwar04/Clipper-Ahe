@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 
 from ..config import Settings
 from ..models import ClipCandidate, Sentence, Transcript, Word
-from .common import language_rule
+from .common import brand_rule, language_rule
 from .llm import LLMError, complete_json
 from .sentences import END_PUNCT, fmt_time, format_for_llm, pad_range
 
@@ -287,7 +287,7 @@ def engineer_hooks(clips: list[ClipCandidate], sentences: list[Sentence], words:
 
     # --- tahap 1: penyusun -----------------------------------------------------------------
     system = GEN_PROMPT.format(max_pieces=settings.hook.max_pieces, max_candidates=MAX_CANDIDATES,
-                               language=language_rule(settings, transcript, "screen_text"))
+                               language=language_rule(settings, transcript, "screen_text")) + brand_rule(settings)
     listing = "\n".join(
         f"- {key}: {clip_lines(c)}. Judul sementara: \"{c.title}\". Isi: {c.reason}"
         for key, c in by_key.items())
