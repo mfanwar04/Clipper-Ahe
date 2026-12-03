@@ -2,7 +2,7 @@
 
 Dijalankan di laptop pemilik (beta) **sebelum** sebuah versi dinaikkan ke saluran stabil untuk tim.
 Tes otomatis di GitHub tidak punya GPU, AI sungguhan, maupun akses YouTube; daftar ini menutup celah itu.
-Perkiraan waktu: ±10 menit untuk no. 1-9, ±15 menit untuk no. 10-16 (belum termasuk menunggu render).
+Perkiraan waktu: ±10 menit untuk no. 1-9, ±15 menit untuk no. 10-16, ±30 menit untuk no. 17-26 (belum termasuk menunggu render).
 
 | # | Cek | Lulus bila |
 |---|-----|-----------|
@@ -29,6 +29,23 @@ Pakai satu proyek lama yang sudah punya klip hasil render (mis. "Uji rilis v0.2.
 | 14 | Di editor, kartu **Kamera per bagian** pada klip 2 orang: teaser -> Tampil penuh, klip utama -> Atas-bawah, lalu Simpan & render ulang; kembalikan semua ke Otomatis dan render lagi | Video hasil memakai mode yang dipilih di bagian yang benar; mode render terakhir ditandai "(dipakai sekarang)"; Otomatis menghasilkan gambar seperti sebelum fitur ini ada |
 | 15 | Klip 1 orang: pilih "Gantian pembicara" atau "Atas-bawah" | Tidak gagal; jatuh ke mode terdekat dengan catatan |
 | 16 | Editor di lebar layar sempit (jendela app dikecilkan) | Tidak ada gulir ke samping; tombol tetap bisa ditekan |
+
+### Tambahan sejak v0.4.0 (hapus proyek, benchmark sekali, cek update, gaya subtitle/judul, animasi, efek suara, preset)
+
+Pakai proyek lama dengan klip 2 orang yang sudah dirender. Tidak ada cek yang memakai AI berbayar. Pasang Remotion mengunduh ±250 MB (±1-3 menit).
+
+| # | Cek | Lulus bila |
+|---|-----|-----------|
+| 17 | Proyek > hapus proyek uji: sekali "Hapus dari daftar saja", sekali "Hapus sekalian file-nya" (pakai proyek yang memang boleh dibuang) | Pilihan pertama: proyek hilang dari daftar, foldernya ada di `data\projects-arsip`; pilihan kedua: folder masuk Recycle Bin; proyek lain utuh |
+| 18 | Tutup dan buka app lagi (setelah update ke versi ini) | Benchmark **tidak** berjalan lagi otomatis; Pengaturan > Laptop ini menampilkan catatan benchmark dengan tombol Salin |
+| 19 | Buka app saat ada versi baru di saluran (mis. saat update dari versi sebelumnya ke beta ini) | Pop-up versi baru muncul sekali; dibuka lagi tidak muncul lagi untuk versi yang sama |
+| 20 | Pengaturan > Subtitle, mesin bawaan: gaya baru Muncul per kata / Kotak / Satu kata, render 1 klip tiap gaya | Video hasil memakai gaya yang dipilih, subtitle tidak menutupi wajah, judul tetap tampil |
+| 21 | Pengaturan > Subtitle > Mesin subtitle Remotion > **Pasang Remotion**, lalu render 1 klip per gaya Remotion (6 gaya) | Pemasangan selesai dengan progres + jam selesai; tiap render memakai gaya Remotion yang dipilih (bukan peringatan "pakai ASS"); waktu render wajar (±1 menit per klip 35 dtk) |
+| 22 | Pengaturan > Judul & teaser: tiap **Gaya judul** (5) dan posisi atas/tengah/bawah, lihat contoh gambar; lalu **Contoh bergerak** | Contoh gambar berubah sesuai pilihan; contoh bergerak ±5 dtk menampilkan animasi masuk/keluar dan transisi yang dipilih |
+| 23 | Ganti **Animasi masuk**/**keluar** dan **Transisi** (mis. zoom, lingkaran, kabur), render 1 klip | Video hasil memakai animasi + transisi itu; panjang klip sama dengan sebelumnya (transisi tidak memotong/menambah durasi); versi baru berketerangan perubahan tampilan |
+| 24 | **Set efek suara**: tekan Dengarkan tiap set (5), render 1 klip dengan set selain Klasik | Tiap set terdengar berbeda, Klasik = suara lama; volume efek di video seimbang dengan suara bicara |
+| 25 | Pengaturan > Preset: Pakai preset bawaan (mis. Energik), simpan pengaturan sekarang sebagai preset sendiri, hapus preset sendiri itu | Pengaturan ikut berubah, warna brand tidak berubah; preset sendiri muncul lalu hilang setelah dihapus |
+| 26 | Halaman proyek > **Gaya video**: pilih preset lain dari pengaturan umum, render 1 klip; lalu hapus preset itu dan buka proyeknya lagi | Render proyek memakai preset proyek (proyek lain tetap pakai pengaturan umum); setelah preset dihapus muncul peringatan, render tidak gagal |
 
 Catat hasilnya di PR rilis (centang per nomor). Satu saja gagal = jangan naikkan ke stabil.
 
