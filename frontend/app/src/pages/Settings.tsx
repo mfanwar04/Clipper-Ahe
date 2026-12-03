@@ -5,11 +5,13 @@ import { Later } from "../components/Modal";
 import { LangPref, t } from "../i18n";
 import { useApp } from "../state";
 import { clsx, useLoad } from "../util";
+import { SystemTab } from "./SystemTab";
 
-type Tab = "ai" | "pilih" | "judul" | "subtitle" | "export" | "transkripsi";
+type Tab = "ai" | "pilih" | "judul" | "subtitle" | "export" | "transkripsi" | "sistem";
 const tabs = (): [Tab, string][] => [
   ["ai", t("AI & kunci API", "AI & API keys")], ["pilih", t("Pilih klip", "Finding clips")], ["judul", t("Judul & teaser", "Title & teaser")],
   ["subtitle", t("Subtitle", "Subtitles")], ["export", t("Export", "Export")], ["transkripsi", t("Transkripsi & kamus", "Transcription & dictionary")],
+  ["sistem", t("Laptop ini", "This laptop")],
 ];
 
 const keyList = (): [string, string, string][] => [
@@ -46,7 +48,7 @@ function Choice<T extends string>({ value, set, options, label }: { value: T; se
 
 export function SettingsPage({ tab }: { tab?: string }) {
   const { go, toast, setLang } = useApp();
-  const { data: s, error, setData } = useLoad(api.settings, []);
+  const { data: s, error, setData, reload } = useLoad(api.settings, []);
   const [keys, setKeys] = useState<Record<string, string>>({});
   const [dict, setDict] = useState<string | null>(null);
   const TABS = tabs();
@@ -193,11 +195,16 @@ export function SettingsPage({ tab }: { tab?: string }) {
             </Row>
           </>
         ) : null}
+        {cur === "sistem" ? <SystemTab onApplied={reload} /> : null}
         {cur === "transkripsi" ? (
           <>
             <Row label={t("Cara transkripsi", "Transcription")} hint={t("Di laptop ini gratis (butuh kartu grafis agar cepat); lewat internet berbayar kecil.", "On this laptop it is free (a graphics card makes it fast); over the internet it costs a little.")}>
               <Choice label={t("Mesin transkripsi", "Transcription engine")} value={s.transcription.engine} set={set("transcription", "engine")}
                 options={[["local", t("Di laptop ini (Whisper)", "On this laptop (Whisper)")], ["groq", t("Lewat internet: Groq", "Over the internet: Groq")], ["openai", t("Lewat internet: OpenAI", "Over the internet: OpenAI")]]} />
+            </Row>
+            <Row label={t("Transkripsi memakai", "Transcribe with")} hint={t("Dipilih oleh scan sistem (tab Laptop ini); bisa diubah.", "Chosen by the system scan (This laptop tab); you can change it.")}>
+              <Choice label={t("Perangkat transkripsi", "Transcription device")} value={s.transcription.device} set={set("transcription", "device")}
+                options={[["auto", t("Otomatis (kartu grafis dulu)", "Automatic (graphics card first)")], ["cuda", t("Kartu grafis", "Graphics card")], ["cpu", t("Prosesor", "Processor")]]} />
             </Row>
             <Row label={t("Model Whisper", "Whisper model")} hint={t("large-v3-turbo = cepat dan akurat.", "large-v3-turbo = fast and accurate.")}>
               <Choice label="Model" value={s.transcription.local_model} set={set("transcription", "local_model")}
@@ -222,7 +229,9 @@ export function SettingsPage({ tab }: { tab?: string }) {
             set={(v) => save({ ui: { language: v } }, v === "en" ? "Saved" : v === "id" ? "Disimpan" : t("Disimpan", "Saved")).then(() => setLang(v))}
             options={[["auto", t("Ikuti Windows", "Same as Windows")], ["en", "English (UK)"], ["id", "Bahasa Indonesia"]]} />
         </Row>
-        <Row label={t("Scan sistem & benchmark", "System scan & benchmark")}><Later what={t("Kiriman A: memilih pengaturan tercepat untuk laptop ini", "Release A: picks the fastest settings for this laptop")} /></Row>
+        <Row label={t("Scan sistem & benchmark", "System scan & benchmark")} hint={t("Memilih pengaturan tercepat untuk laptop ini.", "Picks the fastest settings for this laptop.")}>
+          <button className="btn sm" onClick={() => go("/pengaturan/sistem")}>{t("Buka", "Open")}</button>
+        </Row>
         <Row label={t("Update app & yt-dlp", "Update app & yt-dlp")}><Later what={t("Kiriman A: update satu klik, saluran beta/stabil", "Release A: one-click update, beta/stable channels")} /></Row>
       </div>
     </>

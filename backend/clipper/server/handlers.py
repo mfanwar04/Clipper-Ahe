@@ -92,5 +92,12 @@ def make_handlers(data_dir: Path) -> dict:
             done += w
         return {"clips": clip_ids(clips), "files": files}
 
+    def system_benchmark(job: Job, rep: Reporter) -> dict:
+        from ..sysbench import benchmark
+
+        r = benchmark(rep, data_dir, do_apply=bool(job.params.get("apply")))
+        return {"issues": r["issues"], "applied": r["applied"], "recommended": r["recommended"]}
+
     return {"import": import_video, "transcribe": transcribe, "select": select, "manual": manual,
-            "requests": requests, "render": render, "fix_transcript": fix_transcript}
+            "requests": requests, "render": render, "fix_transcript": fix_transcript,
+            "benchmark": system_benchmark}

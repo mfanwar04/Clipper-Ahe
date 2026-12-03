@@ -105,6 +105,11 @@ class Reporter:
             raise Cancelled()
         self._set(frac, label, approx=False)
 
+    def check(self) -> None:
+        """Untuk langkah yang menunggu proses lain (mis. tes benchmark): lempar Cancelled bila Batal ditekan."""
+        if self.job.cancel_requested:
+            raise Cancelled()
+
     def approximate(self, frac: float, label: str) -> None:
         # dipanggil dari thread penghitung waktu `waiting`: jangan melempar Cancelled di sana
         self._set(frac, label, approx=True)

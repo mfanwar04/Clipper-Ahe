@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import sys
 import time
@@ -54,6 +55,39 @@ def cmd_check(_: argparse.Namespace) -> None:
         print("GPU CUDA   :", ctranslate2.get_cuda_device_count(), "perangkat")
     except Exception as exc:  # noqa: BLE001
         print("GPU CUDA   : tidak terdeteksi", exc)
+
+
+def cmd_scan(args: argparse.Namespace) -> None:
+    """Scan sistem + benchmark (sama dengan Pengaturan > Laptop ini di web app)."""
+    from . import sysbench
+
+    print("Scan sistem + benchmark: 2-5 menit (unduhan model pertama bisa lebih lama).\n")
+    r = sysbench.benchmark(_progress, do_apply=args.apply)
+    i = r["scan"]
+    gpus = ", ".join(f"{g['name']}" + (f" {g['vram_gb']} GB" if g.get("vram_gb") else "") for g in i["gpus"]) or "-"
+    print(f"\nWindows    : {i['os']['name']} {i['os']['release']} ({'64-bit' if i['os']['bits64'] else '32-bit'})")
+    print(f"CPU        : {i['cpu']['name']} ({i['cpu']['threads']} thread)")
+    print(f"RAM        : {i['ram']['total_gb']} GB (kosong {i['ram']['free_gb']} GB)")
+    print(f"GPU        : {gpus} | CUDA {i['cuda_devices']} perangkat")
+    d = i["disk"]
+    print(f"Disk       : kosong {d['free_gb']} dari {d['total_gb']} GB, tulis {d['write_mb_s'] or '?'} MB/dtk")
+    print(f"FFmpeg     : {i['ffmpeg']['version'] or 'TIDAK ADA'} | NVENC H.264 "
+          f"{'OK' if i['ffmpeg']['nvenc_h264'] else 'tidak'}")
+    print(f"Audio uji  : {r['sample'] or '-'}")
+    for t in r["whisper"]:
+        res = f"{t['speed']}x kecepatan putar audio" if t["ok"] else f"GAGAL ({t['error']})"
+        print(f"Transkripsi: {t['model']} {t['device']}/{t['compute']}: {res}")
+    for t in r["render"]:
+        res = f"{t['seconds']} dtk untuk {sysbench.RENDER_SECONDS} dtk video" if t["ok"] else f"GAGAL ({t['error']})"
+        print(f"Render     : {t['encoder']}: {res}")
+    print("\nPilihan    :", json.dumps(r["recommended"]))
+    if args.apply:
+        print("Diterapkan :", ", ".join(f"{c['section']}.{c['key']} = {c['recommended']}" for c in r["applied"])
+              or "pengaturan sudah sesuai")
+    else:
+        print("Belum diterapkan. Jalankan dengan --apply, atau tekan 'Pakai saran ini' di web app.")
+    for code in r["issues"]:
+        print(" PERHATIAN:", sysbench.ISSUE_TEXT.get(code, code))
 
 
 BENCH_CONFIGS = [
@@ -595,6 +629,10 @@ def main(argv: list[str] | None = None) -> None:
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("check", help="cek FFmpeg, NVENC, dan GPU").set_defaults(func=cmd_check)
+
+    scan = sub.add_parser("scan", help="scan sistem + benchmark, pilih pengaturan tercepat")
+    scan.add_argument("--apply", action="store_true", help="langsung terapkan pengaturan pilihan")
+    scan.set_defaults(func=cmd_scan)
 
     bench = sub.add_parser("bench", help="tes kecepatan transkripsi di GPU/CPU")
     bench.add_argument("video", nargs="?", help="default: video proyek terakhir")

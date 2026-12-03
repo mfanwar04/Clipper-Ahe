@@ -97,6 +97,22 @@ export interface RequestCheck {
   warnings: string[];
 }
 
+export interface SettingChange { section: string; key: string; current: unknown; recommended: unknown }
+export interface WhisperTrial { model: string; device: string; compute: string; ok: boolean; error?: string; speed?: number; run_s?: number; audio_s?: number; load_s?: number }
+export interface RenderTrial { encoder: string; ok: boolean; error?: string; seconds?: number; speed?: number }
+export interface SystemResult {
+  when: number;
+  duration_s: number;
+  scan: Record<string, any>; // bentuknya mengikuti clipper/sysbench.py scan()
+  sample: "project" | "tts" | null;
+  whisper: WhisperTrial[];
+  render: RenderTrial[];
+  recommended: Record<string, Record<string, unknown>>;
+  issues: string[];
+  applied: SettingChange[];
+}
+export interface SystemStatus { result: SystemResult | null; changes: SettingChange[]; job: Job | null; auto_start: boolean }
+
 export type Settings = Record<string, any>; // bentuknya mengikuti clipper/config.py (Settings)
 
 export class ApiError extends Error {
@@ -166,4 +182,7 @@ export const api = {
   retryJob: (id: string) => call<Job>("POST", `/api/jobs/${id}/retry`),
   settings: () => call<Settings>("GET", "/api/settings"),
   saveSettings: (patch: Settings) => call<Settings>("PATCH", "/api/settings", patch),
+  system: () => call<SystemStatus>("GET", "/api/system"),
+  startBenchmark: (apply = false) => call<Job>("POST", "/api/system/benchmark", { apply }),
+  applyBenchmark: () => call<{ applied: SettingChange[]; settings: Settings }>("POST", "/api/system/apply"),
 };

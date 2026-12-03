@@ -9,7 +9,7 @@ const HIDE_DONE_AFTER = 60; // detik: pekerjaan selesai tetap tampil sebentar
 
 const pct = (p: number | null) => `${dec((p ?? 0) * 100)}%`;
 
-function line(j: Job): string {
+export function line(j: Job): string {
   if (j.status === "running") {
     const parts = [j.progress == null ? "" : `${j.approx ? "~" : ""}${pct(j.progress)}`, `${t("berjalan", "elapsed")} ${fmt(j.elapsed)}`];
     if (j.remaining != null) parts.push(`${t("sisa", "left")} ~${fmt(j.remaining)}`, `${t("selesai", "done at")} ~${j.finish_at}`);

@@ -81,6 +81,13 @@ const JOB_TEXT: [RegExp, string][] = [
   [/^(\S+) - render video$/, "$1 - rendering video"],
   [/^(\S+) - selesai$/, "$1 - done"],
   [/^Membatalkan\.\.\.$/, "Cancelling..."],
+  // scan sistem + benchmark (clipper/sysbench.py)
+  [/^Scan sistem \+ benchmark$/, "System scan + benchmark"],
+  [/^Scan sistem$/, "Scanning the system"],
+  [/^Menyiapkan audio uji$/, "Preparing the test audio"],
+  [/^Tes transkripsi: (\S+) di (GPU|CPU) \((\w+)\)$/, "Transcription test: $1 on $2 ($3)"],
+  [/^Tes render (\d+) dtk: (GPU|CPU)$/, "Render test, $1 s: $2"],
+  [/^Memilih pengaturan$/, "Choosing settings"],
   [/^Terputus: app ditutup atau laptop mati saat pekerjaan berjalan\.$/, "Interrupted: the app was closed or the laptop shut down while this was running."],
   [/^Tidak ada klip untuk dirender\.$/, "There are no clips to render."],
   [/^Tidak ada rentang waktu yang terbaca\. Contoh baris rentang: (.*)$/, "No time range could be read. Example range line: $1"],

@@ -433,12 +433,17 @@ def test_job_titles_and_steps_have_english_text(env, monkeypatch):
     titles.append(client.post(f"/api/projects/{PID}/requests", json={"text": "1.00 - 1.45\nJudul"}).json()["title"])
     titles.append(client.post(f"/api/projects/{PID}/transcript/suggest").json()["title"])
     titles.append(client.post(f"/api/projects/{PID}/render", json={}).json()["title"])
+    titles.append(client.post("/api/system/benchmark", json={}).json()["title"])
     steps = ["Menyalin video ke folder proyek", "Mengunduh video", "Unduhan selesai, menggabungkan", "Video siap",
              "Memuat model Whisper", "Transkripsi (CUDA)", "Transkripsi lewat API", "Memilih klip + teaser (AI)",
              "Klip manual: judul + teaser (AI)", "Menyiapkan klip permintaan (AI)", "AI memeriksa transkrip (1/3)",
              "AI memeriksa transkrip", "14 usulan", "Analisis suara", "clip01 - analisis wajah",
              "clip01 - render video", "clip01 - selesai", "Membatalkan...",
-             "Terputus: app ditutup atau laptop mati saat pekerjaan berjalan."]
+             "Terputus: app ditutup atau laptop mati saat pekerjaan berjalan.",
+             # scan sistem + benchmark (clipper/sysbench.py)
+             "Scan sistem", "Menyiapkan audio uji", "Tes transkripsi: large-v3-turbo di GPU (int8_float16)",
+             "Tes transkripsi: small di CPU (int8)", "Tes render 5 dtk: GPU", "Tes render 5 dtk: CPU",
+             "Memilih pengaturan"]
     table = _job_text_table()
     for text in titles + steps:
         hit = next(((re, en) for re, en in table if re.search(text)), None)
@@ -455,3 +460,49 @@ def test_request_check_notes_have_english_text(env):
     table = _job_text_table()
     for m in msgs:
         assert any(re.search(m) for re, _ in table), f"tidak ada terjemahan Inggris untuk: {m!r}"
+
+
+# --- scan sistem + benchmark ---------------------------------------------------------------------------
+def test_system_benchmark_auto_start_once_and_apply(env, monkeypatch):
+    from clipper import sysbench
+
+    client, jobs, data = env
+    st = client.get("/api/system").json()
+    assert st["result"] is None and st["auto_start"] is True and st["changes"] == []
+    assert client.post("/api/system/apply").status_code == 409
+
+    gate = threading.Event()
+    rec = {"transcription": {"local_model": "small", "device": "cpu", "compute_type": "auto"},
+           "export": {"encoder": "auto"}}
+
+    def fake_benchmark(progress, data_dir, do_apply=False):
+        gate.wait(5)
+        result = {"version": sysbench.RESULT_VERSION, "recommended": rec, "issues": ["no_gpu"],
+                  "applied": sysbench.apply(rec, data_dir) if do_apply else []}
+        (data_dir / sysbench.RESULT_FILE).write_text(json.dumps(result), encoding="utf-8")
+        return result
+
+    monkeypatch.setattr(sysbench, "benchmark", fake_benchmark)
+    first = client.post("/api/system/benchmark", json={"apply": False}).json()
+    again = client.post("/api/system/benchmark", json={"apply": False}).json()
+    assert again["id"] == first["id"]  # tidak dobel di antrian
+    assert client.get("/api/system").json()["job"]["id"] == first["id"]
+    gate.set()
+    assert wait_job(client, first["id"])["status"] == "done"
+
+    st = client.get("/api/system").json()
+    assert st["auto_start"] is False and st["job"] is None
+    assert {(c["key"], c["recommended"]) for c in st["changes"]} == {("local_model", "small"), ("device", "cpu")}
+    out = client.post("/api/system/apply").json()
+    assert out["settings"]["transcription"]["local_model"] == "small"
+    assert client.get("/api/system").json()["changes"] == []
+
+
+def test_system_auto_start_not_repeated_after_cancel(env, monkeypatch):
+    client, jobs, _ = env
+    monkeypatch.setitem(jobs.handlers, "benchmark", lambda job, rep: {})
+    job = client.post("/api/system/benchmark", json={"apply": True}).json()
+    client.post(f"/api/jobs/{job['id']}/cancel")
+    wait_job(client, job["id"])
+    # dibatalkan atau selesai tanpa hasil: web app tidak memulainya lagi sendiri (bisa dari Pengaturan)
+    assert client.get("/api/system").json()["auto_start"] is False
