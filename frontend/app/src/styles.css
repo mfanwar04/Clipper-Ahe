@@ -260,4 +260,4 @@ pre.notes { white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.55 ui
 
 /* Pratinjau gaya judul/subtitle (issue #66) */
 .look-preview { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
-.look-preview img { width: 180px; max-width: 100%; border-radius: 10px; background: #2b2b3a; transition: opacity .15s; box-shadow: 0 1px 4px #0003; }
+.look-preview img, .look-preview video { width: 180px; max-width: 100%; border-radius: 10px; background: #2b2b3a; transition: opacity .15s; box-shadow: 0 1px 4px #0003; }
