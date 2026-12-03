@@ -112,17 +112,17 @@ class AssEngine:
         outline = ass_color(style.outline_color)
         shadow_col = ass_color("#000000", 0x80)
         hook_size = int(hook.font_size * scale)
-        # judul dibungkus sempit (±60% lebar) menjadi 2-4 baris, seperti video acuan
-        title_lr = int(out_w * 0.2)
+        # judul gaya headline: dibungkus ±85% lebar layar menjadi 2-4 baris besar
+        title_lr = int(out_w * 0.075)
         fields = ("Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
                   "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
                   "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding")
         sub = (f"Style: Sub,{style.font},{size},{primary},{primary},{outline},{shadow_col},{bold},0,0,0,"
                f"100,100,0,0,1,{style.outline_width * scale:.1f},{style.shadow * scale:.1f},{align},"
                f"{margin_lr},{margin_lr},{margin_v},1")
-        hook_style = (f"Style: Hook,{style.font},{hook_size},{ass_color(hook.color)},"
+        hook_style = (f"Style: Hook,{hook.font},{hook_size},{ass_color(hook.color)},"
                       f"{ass_color(hook.color)},{ass_color(hook.outline_color)},{ass_color('#000000', 0x90)},"
-                      f"-1,0,0,0,100,100,0,0,1,{8 * scale:.1f},{2 * scale:.1f},5,{title_lr},{title_lr},"
+                      f"0,0,0,0,100,100,1,0,1,{10 * scale:.1f},{3 * scale:.1f},5,{title_lr},{title_lr},"
                       f"0,1")
         return "\n".join([
             "[Script Info]",
@@ -152,8 +152,8 @@ class AssEngine:
         text = escape(text.strip()).upper()
         c = 0.5
         if obstacles is not None:
-            half = 0.10  # judul 2-4 baris
-            c = choose_band(obstacles, start, start + duration, preferred=0.5, half=half, lo=0.22, hi=0.74)
+            half = 0.16  # judul headline 2-4 baris besar
+            c = choose_band(obstacles, start, start + duration, preferred=0.5, half=half, lo=0.24, hi=0.72)
             obstacles.append(Obstacle(start, start + duration, c - half, c + half))  # subtitle menghindar
         pos = f"\\an5\\pos({out_w // 2},{int(c * out_h)})"
         pop = "\\fscx70\\fscy70\\t(0,120,\\fscx108\\fscy108)\\t(120,200,\\fscx100\\fscy100)"

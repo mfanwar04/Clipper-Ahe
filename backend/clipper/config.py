@@ -106,7 +106,7 @@ class HookSettings(BaseModel):
     # Tidak ada kalimat yang terdengar dua kali (pelajaran dari video acuan).
     spoken: bool = True
     # teaser hanya dipakai jika skor "juri dingin" (1-10) minimal segini
-    min_score: int = 7
+    min_score: int = 5
     max_pieces: int = 3
     # zoom pelan (push-in) selama teaser: 1.12 = membesar sampai 112% (1.0 = mati)
     punch_in: float = 1.12
@@ -115,7 +115,9 @@ class HookSettings(BaseModel):
     # JUDUL besar di tengah layar, muncul tepat setelah teaser (atau di awal jika tanpa teaser)
     enabled: bool = True
     duration: float = 2.6
-    font_size: int = 80
+    # gaya headline: huruf kapital tebal-sempit (Anton) yang memenuhi ±85% lebar layar
+    font: str = "Anton"
+    font_size: int = 165  # pada lebar output 1080
     color: str = "#FFFFFF"
     outline_color: str = "#E53935"
 

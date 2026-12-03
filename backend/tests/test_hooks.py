@@ -110,7 +110,7 @@ def test_engineer_picks_best_judged_teaser_and_title(monkeypatch):
 def test_engineer_keeps_title_but_drops_weak_teaser(monkeypatch):
     tr, sentences, clip, st, by = setup()
     fake_llm(monkeypatch, {"clips": [{"id": "clip01", "candidates": [cand([piece(0)], title="Judul kuat")]}]},
-             {"verdicts": [{"id": "clip01#1", "stop_score": 5, "clear": True, "problem": "datar",
+             {"verdicts": [{"id": "clip01#1", "stop_score": 4, "clear": True, "problem": "datar",
                             "better_screen_text": ""}]})
     engineer_hooks([clip], sentences, tr.words, st, tr)
     assert not clip.has_teaser and clip.hook == "Judul kuat" and "tanpa teaser" in clip.hook_note
