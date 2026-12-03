@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clipper AHE (mockup v2)</title>
+<style>
+@font-face{font-family:AntonLocal;src:url("../../backend/clipper/assets/fonts/Anton-Regular.ttf")}
+@font-face{font-family:PoppinsLocal;font-weight:800;src:url("../../backend/clipper/assets/fonts/Poppins-ExtraBold.ttf")}
+:root{
+  --bg:#f5f6f8; --panel:#ffffff; --panel2:#f0f2f5; --line:#e2e5ea; --text:#1b1f27; --muted:#667085;
+  --accent:#e53935; --accent-soft:#fdecea; --ok:#1f9d55; --ok-soft:#e6f6ec; --warn:#b7791f; --warn-soft:#fdf5e6;
+  --info:#2563eb; --info-soft:#e8f0fe; --later:#7c3aed; --later-soft:#f1eafe;
+  --shadow:0 1px 2px rgba(16,24,40,.06),0 2px 8px rgba(16,24,40,.05); --radius:12px;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#111318; --panel:#1a1d24; --panel2:#22262f; --line:#2e333d; --text:#e9ebef; --muted:#9aa3b2;
+    --accent:#ef5350; --accent-soft:#3a1f1f; --ok:#3ecf7a; --ok-soft:#173326; --warn:#e5a94b; --warn-soft:#3a2f1a;
+    --info:#6b9bff; --info-soft:#1c2740; --later:#b39dff; --later-soft:#2a2340; --shadow:none;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111318; --panel:#1a1d24; --panel2:#22262f; --line:#2e333d; --text:#e9ebef; --muted:#9aa3b2;
+  --accent:#ef5350; --accent-soft:#3a1f1f; --ok:#3ecf7a; --ok-soft:#173326; --warn:#e5a94b; --warn-soft:#3a2f1a;
+  --info:#6b9bff; --info-soft:#1c2740; --later:#b39dff; --later-soft:#2a2340; --shadow:none;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--info)}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.9em;background:var(--panel2);padding:1px 5px;border-radius:5px}
+.app{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+.side{background:var(--panel);border-right:1px solid var(--line);padding:18px 12px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 10px 18px;font-weight:700;font-size:17px}
+.logo{width:34px;height:34px;border-radius:9px;background:var(--accent);color:#fff;display:grid;place-items:center;font-family:AntonLocal,Impact,sans-serif;font-size:15px;letter-spacing:.5px}
+.nav{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:9px;cursor:pointer;color:var(--muted);font-weight:500;border:0;background:none;text-align:left;width:100%}
+.nav:hover{background:var(--panel2);color:var(--text)}
+.nav.on{background:var(--accent-soft);color:var(--accent)}
+.nav svg{width:19px;height:19px;flex:none}
+.side .foot{margin-top:14px;font-size:12px;color:var(--muted);padding:10px;border-top:1px solid var(--line)}
+.main{padding:24px 28px 110px;max-width:1240px;width:100%;min-width:0}
+h1{font-size:24px;margin:0 0 4px;line-height:1.25}
+h2{font-size:18px;margin:0 0 12px}
+h3{font-size:15px;margin:0 0 8px}
+.sub{color:var(--muted);margin:0 0 20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow);min-width:0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.between{justify-content:space-between}
+.btn{border:1px solid var(--line);background:var(--panel);padding:9px 15px;border-radius:9px;cursor:pointer;font-weight:600;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;text-decoration:none;color:var(--text)}
+.btn:hover{background:var(--panel2)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.pri:hover{filter:brightness(1.07)}
+.btn.sm{padding:5px 10px;font-size:13px}
+.btn.ghost{border-color:transparent;background:none}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;padding:2px 9px;border-radius:99px;background:var(--panel2);color:var(--muted);white-space:nowrap}
+.pill.ok{background:var(--ok-soft);color:var(--ok)}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.pill.info{background:var(--info-soft);color:var(--info)}
+.pill.red{background:var(--accent-soft);color:var(--accent)}
+.pill.later{background:var(--later-soft);color:var(--later);cursor:help}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+input[type=text],input[type=password],input[type=number],select,textarea{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:9px 12px;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+textarea{resize:vertical;min-height:120px;font-family:ui-monospace,Consolas,monospace;font-size:13.5px}
+label.f{display:block;font-weight:600;font-size:13px;margin:0 0 6px}
+.field{margin-bottom:14px}
+.hint{font-size:12.5px;color:var(--muted);margin-top:5px}
+.drop{border:2px dashed var(--line);border-radius:var(--radius);padding:26px;text-align:center;cursor:pointer;transition:.15s}
+.drop:hover{border-color:var(--accent);background:var(--accent-soft)}
+.drop svg{width:38px;height:38px;color:var(--accent)}
+.or{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;margin:14px 0}
+.or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
+.prog{height:7px;background:var(--panel2);border-radius:99px;overflow:hidden}
+.prog>i{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .9s linear}
+.prog.fail>i{background:var(--warn)}
+.eta{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--muted);margin-top:5px;word-break:break-word}
+.plist .p{display:flex;gap:14px;align-items:center;padding:12px;border-radius:10px;cursor:pointer}
+.plist .p:hover{background:var(--panel2)}
+.plist video,.plist .noth{width:112px;aspect-ratio:16/9;border-radius:8px;flex:none;background:#20242d;object-fit:cover}
+.p .t{font-weight:600;line-height:1.3}
+.steps{display:flex;gap:6px;margin:0 0 20px;overflow-x:auto;padding-bottom:2px}
+.step{display:flex;align-items:center;gap:8px;padding:9px 14px;border-radius:99px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:600;font-size:14px;white-space:nowrap;color:var(--muted)}
+.step .n{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--panel2);font-size:12px}
+.step.done .n{background:var(--ok);color:#fff}
+.step.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.step.on .n{background:var(--accent);color:#fff}
+video{display:block;background:#000}
+.player{width:100%;aspect-ratio:16/9;border-radius:var(--radius);background:#000}
+/* transcript */
+.tx{max-height:560px;overflow:auto;padding-right:6px}
+.seg{display:grid;grid-template-columns:52px 1fr;gap:10px;padding:6px;border-radius:8px}
+.seg.cur{background:var(--info-soft)}
+.seg .tm{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:var(--info);cursor:pointer;padding-top:2px;border:0;background:none;text-align:left}
+.w{border-radius:4px;padding:0 1px;cursor:text}
+.w:hover{background:var(--panel2)}
+.w.fixed{background:var(--ok-soft);color:var(--ok);font-weight:600}
+.w.hit{background:var(--warn-soft);outline:1px solid var(--warn)}
+.w.edit{outline:2px solid var(--accent);background:var(--panel)}
+.w.out{color:var(--muted)}
+.w.tz{background:var(--info-soft);color:var(--info)}
+/* modes */
+.modes{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.mode{border:1.5px solid var(--line);border-radius:var(--radius);padding:14px;cursor:pointer;background:var(--panel);text-align:left}
+.mode:hover{border-color:var(--muted)}
+.mode.on{border-color:var(--accent);background:var(--accent-soft)}
+.mode b{display:block;margin-bottom:3px}
+.mode span{font-size:13px;color:var(--muted)}
+/* candidates */
+.cands{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+.cand{background:var(--panel);border:1.5px solid var(--line);border-radius:var(--radius);overflow:hidden;display:flex;flex-direction:column;box-shadow:var(--shadow)}
+.cand.sel{border-color:var(--ok)}
+.cand.rej{opacity:.45}
+.vwrap{position:relative;aspect-ratio:9/16;width:100%;background:#111;cursor:pointer;overflow:hidden}
+.vwrap video{width:100%;height:100%;object-fit:cover}
+.vwrap .play{position:absolute;inset:0;display:grid;place-items:center;opacity:0;transition:.15s;background:rgba(0,0,0,.2)}
+.vwrap:hover .play{opacity:1}
+.vwrap .play span{width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.92);color:#000;display:grid;place-items:center}
+.vbadge{position:absolute;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;gap:6px;pointer-events:none}
+.vbadge .pill{background:rgba(0,0,0,.6);color:#fff}
+.vbadge .pill.st-dirty{background:var(--warn);color:#000}
+.vbadge .pill.st-run{background:var(--info);color:#fff}
+.cand .body{padding:12px 14px;display:flex;flex-direction:column;gap:8px;flex:1}
+.cand .tt{font-weight:600;line-height:1.3}
+.note{font-size:12.5px;padding:8px 10px;border-radius:8px;background:var(--panel2);color:var(--muted)}
+.note.warn{background:var(--warn-soft);color:var(--warn)}
+.note.ok{background:var(--ok-soft);color:var(--ok)}
+.note.info{background:var(--info-soft);color:var(--info)}
+.cand .acts{display:flex;gap:6px;margin-top:auto;padding-top:4px;flex-wrap:wrap}
+.cand .acts .btn{flex:1;justify-content:center}
+.menu{position:relative}
+.menu .dd{position:absolute;right:0;bottom:calc(100% + 6px);background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);min-width:250px;padding:6px;z-index:15}
+.menu .dd button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:7px;cursor:pointer;font-size:13.5px}
+.menu .dd button:hover{background:var(--panel2)}
+.menu .dd small{display:block;color:var(--muted);font-size:12px}
+.sticky{position:sticky;bottom:16px;margin-top:20px;z-index:5}
+.sticky .card{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-color:var(--accent)}
+.copybox{display:flex;gap:8px;align-items:flex-start}
+.copybox div{flex:1;font-size:13px;background:var(--panel2);padding:8px 10px;border-radius:8px;min-width:0;overflow-wrap:anywhere}
+/* editor */
+.ed{display:grid;grid-template-columns:300px 1fr;gap:18px;align-items:start}
+.ed .vert{border-radius:var(--radius);overflow:hidden;aspect-ratio:9/16;background:#000}
+.ed .vert video{width:100%;height:100%;object-fit:contain}
+.tlwrap{position:relative;user-select:none;touch-action:none}
+#tl{width:100%;height:96px;display:block;border-radius:10px;background:var(--panel2);cursor:pointer}
+.tlx{display:flex;justify-content:space-between;font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--muted);margin-top:4px}
+.trimrow{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.trimrow .g{display:flex;align-items:center;gap:4px;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.trimrow .g b{font-family:inherit;min-width:62px;text-align:center}
+.piece{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
+.piece .txt{flex:1;font-size:13.5px}
+.edtx{max-height:260px;overflow:auto;padding:10px;border:1px solid var(--line);border-radius:10px;line-height:1.9}
+/* queue */
+.queue{position:fixed;left:12px;bottom:12px;width:208px;z-index:20}
+.queue .card{padding:12px 14px;border-color:var(--info)}
+.queue .head{display:flex;justify-content:space-between;align-items:center;cursor:pointer;gap:6px}
+.qitem{margin-top:12px}
+.qitem .lbl{display:flex;justify-content:space-between;gap:6px;font-size:12.5px;font-weight:600;margin-bottom:5px}
+.qitem .x{border:0;background:none;cursor:pointer;color:var(--muted);padding:0 2px;font-size:15px;line-height:1}
+.qerr{font-size:12px;color:var(--warn);margin-top:4px}
+/* banners */
+.banner{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:10px;margin-bottom:12px;border:1px solid}
+.banner.warn{background:var(--warn-soft);border-color:var(--warn)}
+.banner.red{background:var(--accent-soft);border-color:var(--accent)}
+.banner.info{background:var(--info-soft);border-color:var(--info)}
+.banner .m{flex:1;font-size:14px}
+.banner .m b{display:block}
+/* misc */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:18px;overflow-x:auto}
+.tab{padding:10px 14px;border:0;background:none;cursor:pointer;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;white-space:nowrap}
+.tab.on{color:var(--accent);border-color:var(--accent)}
+.seg-ctl{display:inline-flex;background:var(--panel2);border-radius:9px;padding:3px;gap:2px;flex-wrap:wrap}
+.seg-ctl button{border:0;background:none;padding:6px 12px;border-radius:7px;cursor:pointer;font-weight:600;font-size:13px;color:var(--muted)}
+.seg-ctl button.on{background:var(--panel);color:var(--text);box-shadow:var(--shadow)}
+.sw{position:relative;width:40px;height:22px;flex:none;display:inline-block}
+.sw input{opacity:0;width:0;height:0}
+.sw i{position:absolute;inset:0;background:var(--line);border-radius:99px;cursor:pointer;transition:.15s}
+.sw i:before{content:"";position:absolute;width:16px;height:16px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.15s}
+.sw input:checked+i{background:var(--ok)}
+.sw input:checked+i:before{transform:translateX(18px)}
+.setrow{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 0;border-bottom:1px solid var(--line)}
+.setrow:last-child{border-bottom:0}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+.tablewrap{overflow-x:auto}
+.toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:9px;font-weight:600;font-size:14px;z-index:60;opacity:0;transition:.2s;pointer-events:none;max-width:calc(100vw - 32px)}
+.toast.on{opacity:1}
+.sim{position:fixed;right:14px;bottom:12px;z-index:25}
+.sim>.btn{border-color:var(--later);color:var(--later);background:var(--panel)}
+.sim .dd{bottom:calc(100% + 6px);right:0}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;z-index:40;padding:16px}
+.modal{background:var(--panel);border-radius:14px;max-width:440px;width:100%;padding:18px;max-height:94vh;overflow:auto}
+.modal video{width:100%;max-height:72vh;border-radius:10px}
+.bnav{display:none}
+.legend{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin:-8px 0 18px}
+@media (max-width:980px){ .ed{grid-template-columns:240px 1fr} .modes{grid-template-columns:1fr 1fr} }
+@media (max-width:760px){
+  .app{grid-template-columns:1fr}
+  .side{display:none}
+  .main{padding:16px 16px 150px}
+  body.hasq .main{padding-top:82px}
+  .grid2,.ed{grid-template-columns:1fr}
+  .ed .vert{max-width:260px;margin:0 auto;width:100%}
+  .bnav{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);z-index:30;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+  .bnav .nav{flex-direction:column;gap:2px;font-size:11px;padding:6px 2px;align-items:center}
+  .queue{left:8px;right:8px;width:auto;top:8px;bottom:auto}
+  .queue .card{padding:8px 12px}
+  .sticky{bottom:76px}
+  .sticky .card{padding:10px 12px}
+  .sticky .card .row{flex:1;flex-wrap:nowrap}
+  .sticky .card .row .btn{flex:1;justify-content:center;white-space:normal;text-align:center}
+  .hide-m{display:none}
+  .ed>div:first-child{order:2}
+  .cands{grid-template-columns:1fr 1fr;gap:10px}
+  .cand .body{padding:10px}
+  .plist video,.plist .noth{width:84px}
+}
+@media (max-width:440px){ .cands{grid-template-columns:1fr} .modes{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side" id="side"></aside>
+  <main class="main" id="main"></main>
+</div>
+<nav class="bnav" id="bnav"></nav>
+<div class="queue" id="queue"></div>
+<div class="sim menu" id="sim"></div>
+<div class="toast" id="toast"></div>
+<div id="modal"></div>
+
+<!-- Data asli dari proyek di laptop ini (dibuat oleh build_data.py, tidak masuk Git) -->
+<script src="../../data/mockup/mockup-data.js"></script>
+<script>
+// =============== dasar ===============
+const I = {
+  home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V21H3z"/><path d="M9 21v-6h6v6"/></svg>',
+  film:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4"/></svg>',
+  gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>',
+  up:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5M12 3v12"/></svg>',
+  play:'<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>',
+  copy:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>',
+  check:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>',
+  x:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+  edit:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4z"/></svg>',
+  dl:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>',
+  warn:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></svg>',
+  more:'<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
+};
+const $ = s => document.querySelector(s);
+const esc = s => String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt = s => { s=Math.max(0,s); return String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0') };
+const fmt1 = s => fmt(s)+'.'+Math.floor((s%1)*10);
+const clock = d => d.toTimeString().slice(0,8);
+const later = (what='tahap berikutnya') => `<span class="pill later" title="Belum ada di app. Rencana: ${what}" onclick="event.stopPropagation();toast('Belum ada di app. Rencana: ${what.replace(/'/g,'')}')">nanti</span>`;
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),2600)}
+
+const M = window.MOCK;
+if(!M){
+  document.body.innerHTML = `<div style="max-width:560px;margin:60px auto;padding:20px;font:15px/1.6 system-ui">
+  <h2>Data mockup belum dibuat</h2><p>Mockup ini memakai video dan transkrip asli dari laptop. Jalankan <b>lihat-mockup.bat</b> di folder aplikasi (atau
+  <code>backend\\.venv\\Scripts\\python.exe frontend\\mockup\\build_data.py</code>), lalu buka halaman ini lagi.</p></div>`;
+  throw new Error('MOCK kosong');
+}
+const P = M.projects.find(p=>p.id===M.main);
+const BASE = M.base + P.rel + '/';
+const SRC = BASE + 'source.mp4';
+const clipURL = c => BASE + 'clips/' + (c.render && c.render.file || c.id + '.mp4');
+const cleanName = n => n.replace(/\s*\[[^\]]+\]\s*$/,'');
+// kata transkrip, diratakan
+const WORDS = []; M.segments.forEach((s,si)=>s.w.forEach(w=>WORDS.push({s:w[0],e:w[1],t:w[2],seg:si})));
+const wordAt = t => { let lo=0,hi=WORDS.length-1; while(lo<hi){const m=(lo+hi+1)>>1; if(WORDS[m].s<=t) lo=m; else hi=m-1} return lo };
+const textRange = (a,b) => WORDS.filter(w=>w.s>=a-0.05&&w.e<=b+0.05).map(w=>w.t).join(' ');
+// perkiraan waktu dari data/timings.json (dipelajari app) dan pengukuran render nyata (4 klip 1:54)
+const T = Object.assign({select_s_per_video_min:7.4, request_s_per_clip:16.8}, M.timings);
+const RENDER_S = 29;
+
+// status klip (keadaan mockup)
+const C = M.candidates.map(c=>({...c, sel:false, rej:false, status:c.render?'ok':'none', teaserOn:!!(c.teaser&&c.teaser.length), dirty:false}));
+C.forEach(c=>{ if(c.score>=75) c.sel=true; });
+const state = {page:'beranda', step:'klip', mode:'auto', settab:'ai', edits:{}, editId:null, filter:'semua', banners:[], openMenu:null, simOpen:false};
+function go(p,extra){Object.assign(state,{page:p},extra||{});state.openMenu=null;render();window.scrollTo(0,0)}
+
+// =============== antrian: satu per satu, bisa dibatalkan, bisa gagal ===============
+const jobs = [];
+let queueOpen = window.innerWidth > 760;
+function etaLine(j){
+  const pct = Math.min(100, j.done/j.total*100);
+  const el = (Date.now()-j.started)/1000;
+  const rem = pct>0 ? el*(100-pct)/pct : j.total;
+  return `${pct.toFixed(1)}% | berjalan ${fmt(el)} | sisa ~${fmt(rem)} | selesai ~${clock(new Date(Date.now()+rem*1000))}`;
+}
+function addJob(o){ const j=Object.assign({done:0,rate:1,status:'wait',started:0},o); jobs.push(j); if(window.innerWidth>760)queueOpen=true; renderQueue(); return j }
+function cancelJob(j){ j.status='cancel'; j.onCancel&&j.onCancel(); j.ended=Date.now(); toast('Dibatalkan: '+j.label); renderQueue(); render() }
+function retryJob(j){ j.status='wait'; j.done=0; j.started=0; j.failAt=null; j.err=null; renderQueue() }
+setInterval(()=>{
+  const j = jobs.find(x=>x.status==='run') || jobs.find(x=>x.status==='wait');
+  if(j){
+    if(j.status==='wait'){ j.status='run'; j.started=Date.now()-1000; j.onStart&&j.onStart(); }
+    j.done += j.rate;
+    if(j.failAt && j.done>=j.failAt){ j.status='fail'; j.ended=Date.now(); j.onFail&&j.onFail(); toast('Gagal: '+j.label); render(); }
+    else if(j.done>=j.total){ j.done=j.total; j.status='done'; j.ended=Date.now(); j.onDone&&j.onDone(); }
+  }
+  for(let i=jobs.length-1;i>=0;i--) if((jobs[i].status==='done'||jobs[i].status==='cancel') && Date.now()-jobs[i].ended>8000) jobs.splice(i,1);
+  renderQueue();
+},1000);
+function renderQueue(){
+  const q=$('#queue'); document.body.classList.toggle('hasq', jobs.length>0); if(!jobs.length){q.innerHTML='';return}
+  const run=jobs.find(j=>j.status==='run'), wait=jobs.filter(j=>j.status==='wait').length, fail=jobs.filter(j=>j.status==='fail').length;
+  const sum = [run?'1 jalan':'', wait?wait+' menunggu':'', fail?fail+' gagal':''].filter(Boolean).join(', ') || 'selesai';
+  const item = j => {
+    const pct = Math.min(100,j.done/j.total*100);
+    const line = {run:etaLine(j), wait:'menunggu giliran', done:'100.0% | selesai '+clock(new Date(j.ended||Date.now())), cancel:'dibatalkan', fail:`berhenti di ${pct.toFixed(1)}%`}[j.status];
+    return `<div class="qitem"><div class="lbl"><span>${esc(j.label)}</span>${(j.status==='run'||j.status==='wait')?`<button class="x" title="Batalkan" onclick="cancelJob(jobs[${jobs.indexOf(j)}])">&times;</button>`:j.status==='done'?'<span class="pill ok">ok</span>':j.status==='fail'?'<span class="pill warn">gagal</span>':''}</div>
+      <div class="prog ${j.status==='fail'?'fail':''}"><i style="width:${pct}%"></i></div><div class="eta">${line}</div>
+      ${j.status==='fail'?`<div class="qerr">${j.err}</div><div class="row" style="margin-top:6px;gap:6px">${(j.fixes||[]).map((f,k)=>`<button class="btn sm" onclick="jobs[${jobs.indexOf(j)}].fixes[${k}].fn()">${f.label}</button>`).join('')}<button class="btn sm" onclick="retryJob(jobs[${jobs.indexOf(j)}])">Coba lagi</button><button class="btn sm ghost" onclick="jobs.splice(${jobs.indexOf(j)},1);renderQueue()">Tutup</button></div>`:''}</div>`;
+  };
+  const shown = run || jobs.find(j=>j.status==='fail');
+  q.innerHTML = `<div class="card"><div class="head" onclick="queueOpen=!queueOpen;renderQueue()"><b>Antrian <span class="pill ${fail?'warn':'info'}">${sum}</span></b><span class="muted small">${queueOpen?'ciutkan':'buka'}</span></div>
+    ${queueOpen?jobs.map(item).join('')+'<div class="hint">Satu per satu. Jendela boleh ditutup; proses tetap jalan. Bila laptop mati, antrian dilanjutkan dari langkah terakhir yang tersimpan.</div>'
+      : shown?`<div class="eta">${esc(shown.label)}: ${shown.status==='run'?etaLine(shown).replace(/ \| berjalan [^|]+\|/,' |'):'gagal - buka untuk detail'}</div>`:''}</div>`;
+}
+
+// =============== simulasi kondisi gagal ===============
+const SIMS = {
+  apikey:['Kunci API ditolak', ()=>banner('red','Kunci API Anthropic ditolak (401)','AI tidak bisa memilih klip. Kemungkinan kunci salah ketik, kedaluwarsa, atau saldo habis. Transkrip dan klip lama tetap aman.',[['Buka pengaturan',"go('pengaturan',{settab:'ai'})"]])],
+  youtube:['Link YouTube gagal', ()=>{ addJob({label:'Ambil video YouTube', total:40, rate:4, failAt:12, err:'YouTube menolak unduhan (HTTP 403). Biasanya selesai dengan memperbarui pengunduh.', fixes:[{label:'Update yt-dlp',fn:()=>toast('Memperbarui yt-dlp... (simulasi)')}]}) }],
+  gpu:['Kartu grafis tidak terdeteksi', ()=>banner('warn','Kartu grafis tidak terdeteksi','Render tetap jalan memakai prosesor, kira-kira 3x lebih lambat. Coba nyalakan ulang laptop; bila tetap, jalankan Tes GPU.',[['Tes GPU',"toast('Tes GPU... (simulasi)')"]])],
+  disk:['Disk hampir penuh', ()=>banner('warn','Sisa ruang disk D: 4,2 GB','Satu video 50 menit butuh sekitar 3 GB. Hapus video sumber proyek lama (klip hasil tidak ikut terhapus).',[['Lihat proyek lama',"go('proyek')"]])],
+  render:['Render klip gagal', ()=>{ const c=C.find(x=>x.sel)||C[0]; addJob({label:`${c.id} - render video`, total:RENDER_S, rate:2, failAt:17, err:'FFmpeg berhenti (kode 1). Klip lain tetap diproses.', fixes:[{label:'Kirim data perbaikan',fn:()=>toast('Zip info klip dibuat (tanpa video)')}], onStart:()=>{c.status='run';render()}, onFail:()=>{c.status='fail';render()}}) }],
+  restart:['Laptop baru menyala lagi', ()=>banner('info','App dibuka lagi setelah laptop mati','2 pekerjaan di antrian dilanjutkan. Transkrip yang sudah selesai tidak diulang; render clip05 diulang dari awal klip itu.',[])],
+};
+function banner(kind,title,msg,acts){ state.banners.push({kind,title,msg,acts}); state.simOpen=false; render(); window.scrollTo(0,0) }
+function renderSim(){}
+function openSim(){
+  $('#modal').innerHTML=`<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal">
+    <div class="row between"><b>Simulasi kondisi</b><button class="btn sm ghost" onclick="closeModal()">${I.x}</button></div>
+    <p class="small muted">Khusus mockup: lihat cara app memberi tahu saat ada masalah, dan tombol jalan keluarnya.</p>
+    <div class="menu"><div class="dd" style="position:static;box-shadow:none;border:0;padding:0">${Object.entries(SIMS).map(([k,[l]])=>`<button onclick="closeModal();SIMS.${k}[1]()">${l}</button>`).join('')}</div></div></div></div>`;
+}
+function banners(){ return state.banners.map((b,i)=>`<div class="banner ${b.kind}"><div class="m"><b>${b.title}</b>${b.msg}</div><div class="row" style="gap:6px">${b.acts.map(([l,f])=>`<button class="btn sm" onclick="${f}">${l}</button>`).join('')}<button class="btn sm ghost" onclick="state.banners.splice(${i},1);render()">${I.x}</button></div></div>`).join('') }
+
+// =============== navigasi ===============
+function renderNav(){
+  const items=[['beranda','Beranda',I.home],['proyek','Proyek',I.film],['pengaturan','Pengaturan',I.gear]];
+  const on = p => (state.page===p || (p==='proyek'&&(state.page==='detail')))?'on':'';
+  const sim = `<button class="nav" style="color:var(--later)" onclick="openSim()">${I.warn}Simulasi</button>`;
+  $('#side').innerHTML = `<div class="brand"><div class="logo">AHE</div>Clipper</div>`+
+    items.map(([p,l,ic])=>`<button class="nav ${on(p)}" onclick="go('${p}')">${ic}${l}</button>`).join('')+ sim +
+    `<div class="foot">Mockup v2, data asli ${M.generated}.<br>Buka dari HP (Wi-Fi sama) nanti lewat alamat yang tampil di sini.</div>`;
+  $('#bnav').innerHTML = items.map(([p,l,ic])=>`<button class="nav ${on(p)}" onclick="go('${p}')">${ic}${l}</button>`).join('') + sim;
+}
+
+// =============== beranda & proyek ===============
+function pBeranda(){
+  return `<h1>Clipper AHE</h1><p class="sub">Video panjang masuk, AI mengusulkan klip, tim memilih, app merender.</p>
+  <div class="legend"><span class="pill later">nanti</span><span>= belum ada di app (arahkan kursor/ketuk untuk melihat rencananya). Yang lain sudah ada di app versi .bat dan tinggal dibuatkan tampilannya.</span></div>
+  <div class="grid2">
+    <div class="card"><h2>Video baru</h2>
+      <div class="drop" onclick="newVideo()">${I.up}<div style="font-weight:600;margin-top:6px">Tarik video ke sini atau klik untuk memilih</div><div class="muted small">MP4, MOV, MKV. Pakai video tanpa subtitle bawaan.</div></div>
+      <div class="or">atau tempel link YouTube</div>
+      <div class="row"><input type="text" placeholder="https://youtube.com/watch?v=..." style="flex:1;min-width:0"><button class="btn pri" onclick="SIMS.youtube[1]()">Ambil</button></div>
+      <div class="hint">Hanya video milik AHE sendiri. Perkiraan transkripsi di GPU: video 50 menit sekitar 6 menit (terukur).</div>
+    </div>
+    <div class="card"><div class="row between" style="margin-bottom:6px"><h2 style="margin:0">Proyek</h2><button class="btn sm ghost" onclick="go('proyek')">Lihat semua</button></div>
+      <div class="plist">${M.projects.slice(0,3).map(projRow).join('')}</div>
+    </div>
+  </div>`;
+}
+function projRow(p){
+  const st = p.rendered?`<span class="pill ok">${p.rendered} klip jadi</span>`:p.candidates?'<span class="pill warn">Perlu dipilih</span>':p.has_transcript?'<span class="pill info">Siap pilih klip</span>':'<span class="pill">Belum ditranskrip</span>';
+  const isMain = p.id===M.main;
+  const thumb = p.has_source?`<video muted preload="metadata" src="${M.base+p.rel}/source.mp4#t=30"></video>`:'<div class="noth"></div>';
+  return `<div class="p" onclick="${isMain?"go('detail',{step:'klip'})":"toast('Mockup hanya memuat data lengkap untuk proyek Pak Giyas')"}">${thumb}<div style="min-width:0"><div class="t">${esc(cleanName(p.name))}</div><div class="muted small">${fmt(p.duration)} | ${new Date(p.created*1000).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})} | ${p.candidates} kandidat</div><div style="margin-top:4px">${st}${p.has_source?'':' <span class="pill">video sumber dihapus</span>'}</div></div></div>`;
+}
+function newVideo(){ addJob({label:'Video baru - transkripsi', total:60, rate:2}); toast('Video masuk antrian (simulasi).') }
+function pProyek(){
+  return `<div class="row between"><div><h1>Proyek</h1><p class="sub">Satu proyek = satu video sumber. Ruang disk: video sumber bisa dihapus, klip hasil tetap ada.</p></div><button class="btn pri" onclick="go('beranda')">+ Video baru</button></div>
+  <div class="card"><div class="plist">${M.projects.map(projRow).join('')}</div></div>`;
+}
+
+// =============== detail proyek ===============
+function stepper(){
+  const steps=[['transkrip','Transkrip'],['pilih','Pilih klip'],['klip','Review klip'],['hasil','Hasil']];
+  const cur = state.step==='editor'?'klip':state.step; const idx=steps.findIndex(s=>s[0]===cur);
+  return `<div class="steps">${steps.map(([k,l],i)=>`<button class="step ${k===cur?'on':''} ${i<idx?'done':''}" onclick="state.step='${k}';render()"><span class="n">${i<idx?'&#10003;':i+1}</span>${l}</button>`).join('')}</div>`;
+}
+function pDetail(){
+  const body = {transkrip:sTranskrip,pilih:sPilih,klip:sKlip,hasil:sHasil,editor:sEditor}[state.step]();
+  return `<button class="btn sm ghost" onclick="go('proyek')" style="margin-left:-10px">&larr; Semua proyek</button>
+  <h1 style="margin-top:6px">${esc(cleanName(P.name))}</h1><p class="sub">${fmt(P.duration)} | ${P.width}x${P.height}, ${P.fps} fps | ${M.segments.length} kalimat, ${WORDS.length} kata</p>${stepper()}${body}`;
+}
+
+// ---------- 1. transkrip ----------
+function wordHTML(i,cls=''){ const w=WORDS[i]; const fixed=state.edits[i]!==undefined; return `<span class="w ${fixed?'fixed':''} ${cls}" data-i="${i}" title="${fmt1(w.s)}${fixed?' | asli: '+esc(w.t):''}">${esc(fixed?state.edits[i]:w.t)}</span>` }
+function sTranskrip(){
+  let k=0;
+  const segs = M.segments.map((s,si)=>{ const ws=s.w.map(()=>wordHTML(k++)).join(' '); return `<div class="seg" data-s="${s.s}" data-e="${s.e}"><button class="tm" onclick="seekSrc(${s.s})">${fmt(s.s)}</button><div>${ws}</div></div>` }).join('');
+  const nfix = Object.keys(state.edits).length;
+  return `<div class="grid2">
+    <div>
+      <video id="src" class="player" controls preload="metadata" src="${SRC}"></video>
+      <div class="card" style="margin-top:16px"><h3>Cari &amp; ganti</h3>
+        <div class="grid2" style="gap:8px"><input type="text" id="fa" value="buka akhir" oninput="markHits()" placeholder="kata salah"><input type="text" id="fb" value="buka AHE" placeholder="kata benar"></div>
+        <div class="hint" id="hitinfo"></div>
+        <label class="row small" style="margin:10px 0"><input type="checkbox" id="tokamus"> Simpan juga ke kamus koreksi (dipakai otomatis di video berikutnya)</label>
+        <div class="row"><button class="btn" onclick="replaceAll()">Ganti semua</button><button class="btn ghost" onclick="nextHit()">Lompat ke berikutnya</button></div>
+        <div class="hint">Contoh salah dengar asli di video ini: "buka akhir" (buka AHE), "kontraan" (kontrakan), "banku" (bangku), "istiaroh" (istikharah).</div>
+        <div class="hint">Kamus sekarang: ${Object.entries(M.replacements).map(([a,b])=>esc(a)+' &rarr; '+esc(b)).join(', ')||'kosong'}</div>
+      </div>
+      <div class="card" style="margin-top:16px"><div class="row between"><h3 style="margin:0">Tandai kata yang AI ragukan</h3>${later('transkripsi menyimpan tingkat keyakinan Whisper per kata; kata ragu diberi garis kuning')}</div>
+        <p class="small muted" style="margin:6px 0 0">Transkrip sekarang belum menyimpan seberapa yakin Whisper pada tiap kata, jadi tanda ini belum bisa ditampilkan.</p></div>
+    </div>
+    <div class="card"><div class="row between" style="margin-bottom:8px"><h2 style="margin:0">Transkrip</h2><span class="pill ${nfix?'ok':''}" id="fixcount">${nfix} kata dibetulkan</span></div>
+      <p class="muted small" style="margin-top:0">Klik kata untuk membetulkan, Enter untuk simpan, Esc untuk batal. Klik waktu untuk memutar. Kalimat yang sedang diputar disorot.</p>
+      <div class="tx" id="tx">${segs}</div>
+    </div>
+  </div>
+  <div class="sticky"><div class="card"><span class="small"><b>Waktu tiap kata tetap</b> <span class="muted">- subtitle, teaser, dan judul ikut memakai kata yang dibetulkan</span></span><button class="btn pri" onclick="state.step='pilih';render()">Lanjut pilih klip &rarr;</button></div></div>`;
+}
+function seekSrc(t,stopAt){ const v=$('#src'); if(!v) return; v.currentTime=t; v.play().catch(()=>{}); v._stop=stopAt||null }
+function bindTranscript(){
+  const v=$('#src'), tx=$('#tx');
+  let cur=null;
+  v.addEventListener('timeupdate',()=>{
+    if(v._stop && v.currentTime>=v._stop){ v.pause(); v._stop=null }
+    const segs=tx.querySelectorAll('.seg'); let hit=null;
+    for(const s of segs){ if(+s.dataset.s<=v.currentTime && v.currentTime<+s.dataset.e+0.3){hit=s;break} }
+    if(hit!==cur){ cur&&cur.classList.remove('cur'); hit&&hit.classList.add('cur'); cur=hit; if(hit && !v.paused){ const r=hit.offsetTop-tx.offsetTop-120; tx.scrollTo({top:r,behavior:'smooth'}) } }
+  });
+  tx.addEventListener('click',e=>{ const w=e.target.closest('.w'); if(w && !w.isContentEditable) editWord(w) });
+  markHits();
+}
+function editWord(w){
+  const i=+w.dataset.i; const old=w.textContent;
+  w.contentEditable='true'; w.classList.add('edit'); w.focus();
+  const r=document.createRange(); r.selectNodeContents(w); const s=getSelection(); s.removeAllRanges(); s.addRange(r);
+  const done = save => { w.contentEditable='false'; w.classList.remove('edit'); w.onkeydown=w.onblur=null;
+    const nv=w.textContent.trim();
+    if(save && nv && nv!==WORDS[i].t){ state.edits[i]=nv; w.textContent=nv; w.classList.add('fixed'); w.title=fmt1(WORDS[i].s)+' | asli: '+WORDS[i].t; toast(`"${WORDS[i].t}" diganti "${nv}"`) }
+    else if(save && nv===WORDS[i].t){ delete state.edits[i]; w.classList.remove('fixed') }
+    else { w.textContent=old }
+    const n=Object.keys(state.edits).length; const fc=$('#fixcount'); if(fc){fc.textContent=n+' kata dibetulkan'; fc.className='pill '+(n?'ok':'')} };
+  w.onkeydown=e=>{ if(e.key==='Enter'){e.preventDefault();done(true)} if(e.key==='Escape'){e.preventDefault();done(false)} };
+  w.onblur=()=>done(true);
+}
+function findPhrase(a){
+  const toks=a.trim().toLowerCase().split(/\s+/).filter(Boolean); const out=[]; if(!toks.length) return out;
+  const cur = i => (state.edits[i]??WORDS[i].t).toLowerCase().replace(/[.,?!]/g,'');
+  for(let i=0;i+toks.length<=WORDS.length;i++){ if(toks.every((t,k)=>cur(i+k)===t)) out.push(i) }
+  return out;
+}
+let hitPos=-1;
+function markHits(){
+  document.querySelectorAll('#tx .w.hit').forEach(w=>w.classList.remove('hit'));
+  const a=$('#fa').value; const hits=findPhrase(a); const n=a.trim().split(/\s+/).length;
+  hits.forEach(i=>{ for(let k=0;k<n;k++){ const el=document.querySelector(`#tx .w[data-i="${i+k}"]`); el&&el.classList.add('hit') } });
+  $('#hitinfo').textContent = a.trim()? `${hits.length} ditemukan di transkrip ini` : '';
+  hitPos=-1; return hits;
+}
+function nextHit(){ const hits=findPhrase($('#fa').value); if(!hits.length) return toast('Tidak ditemukan'); hitPos=(hitPos+1)%hits.length; const el=document.querySelector(`#tx .w[data-i="${hits[hitPos]}"]`); el.scrollIntoView({block:'center',behavior:'smooth'}); seekSrc(WORDS[hits[hitPos]].s-1, WORDS[hits[hitPos]].e+1.5) }
+function replaceAll(){
+  const a=$('#fa').value, b=$('#fb').value.trim(); const hits=findPhrase(a); const n=a.trim().split(/\s+/).length; const bt=b.split(/\s+/);
+  hits.forEach(i=>{ for(let k=0;k<n;k++){ const nv = k<bt.length ? (k===n-1? bt.slice(k).join(' '): bt[k]) : ''; if(nv===WORDS[i+k].t) delete state.edits[i+k]; else state.edits[i+k]=nv } });
+  const keep=window.scrollY, txs=$('#tx').scrollTop; render(); window.scrollTo(0,keep); $('#tx').scrollTop=txs;
+  toast(hits.length?`${hits.length} tempat diganti${$('#tokamus')&&$('#tokamus').checked?' dan disimpan ke kamus':''}`:'Tidak ditemukan');
+}
+
+// ---------- 2. pilih klip ----------
+function sPilih(){
+  const m=state.mode; const mins=P.duration/60;
+  const modes=[['auto','Otomatis','AI mencari momen terbaik'],['arahan','Arahan','Beri petunjuk ke AI'],['manual','Manual','Ketik menit sendiri'],['permintaan','Daftar permintaan','Tempel daftar dari tim']];
+  let form='', est='';
+  if(m==='auto'){ form=`<div class="row"><div class="field" style="flex:1"><label class="f">Jumlah klip maksimal</label><input type="number" value="10"></div><div class="field" style="flex:1"><label class="f">Durasi klip (detik)</label><input type="text" value="30 - 90"></div></div><div class="hint">AI boleh memberi lebih sedikit jika momen bagus tidak cukup. Kriteria bisa diubah di Pengaturan.</div>`; est=`AI ~${fmt(T.select_s_per_video_min*mins)}`; }
+  if(m==='arahan'){ form=`<div class="field"><label class="f">Petunjuk untuk AI</label><textarea id="arah" style="font-family:inherit;min-height:90px">Cari bagian yang pembicaraannya banyak berbalas antara host dan narasumber</textarea></div><div class="row small muted">Contoh: <button class="btn sm" onclick="$('#arah').value=this.textContent">fokus di menit 5-15</button><button class="btn sm" onclick="$('#arah').value=this.textContent">bagian yang bahas biaya buka unit</button></div>`; est=`AI ~${fmt(T.select_s_per_video_min*mins)}`; }
+  if(m==='manual'){ form=`<div class="field"><label class="f">Rentang waktu (satu per baris)</label><textarea style="min-height:90px">06:52 - 07:55\n03:19 - 03:56</textarea></div><div class="hint">Batas klip digeser ke awal/akhir kalimat terdekat. AI hanya menulis judul, caption, dan teaser.</div>`; est=`AI ~${fmt(T.request_s_per_clip*2)}`; }
+  if(m==='permintaan'){ form=`<div class="field"><label class="f">Tempel daftar dari tim</label><textarea id="req" style="min-height:170px">Klip 1 - Pak Giyas
+11.55-13.26
+Ahe, ekosistem terbaik untuk pembelajaran di setiap permukiman
+
+Klip 2
+9.54 - 10-15
+support dari istri hebat
+
+Klip 3
+10.33-11.55
+Dari 15 murid menjadi 250 murid dalam 4 tahun.
+
+Klip 4
+9.54 - 10-15
+support dari istri hebat</textarea></div>
+  <button class="btn" onclick="checkReq()">Periksa daftar</button><div id="reqres" style="margin-top:14px"></div>`; est=`AI ~${fmt(T.request_s_per_clip*3)}`; }
+  return `<div class="modes">${modes.map(([k,l,d])=>`<button class="mode ${k===m?'on':''}" onclick="state.mode='${k}';render()"><b>${l}</b><span>${d}</span></button>`).join('')}</div>
+  <div class="card">${form}</div>
+  <div class="sticky"><div class="card"><span class="small muted">Perkiraan: ${est} (dari waktu yang dipelajari app). Biaya AI per video: kecil, angka pasti ${later('tahap 4: catat pemakaian token per panggilan AI')}. Klip lama tetap disimpan.</span><button class="btn pri" onclick="runSelect()">${m==='permintaan'?'Buat klip dari daftar':'Cari klip'} &rarr;</button></div></div>`;
+}
+function checkReq(){
+  $('#reqres').innerHTML = `<div class="tablewrap"><table><tr><th>#</th><th>Rentang</th><th>Judul (dipakai apa adanya)</th><th>Catatan</th></tr>
+  <tr><td>1</td><td>11:55 - 13:26</td><td>Ahe, ekosistem terbaik untuk pembelajaran di setiap permukiman</td><td><span class="pill ok">OK</span></td></tr>
+  <tr><td>2</td><td>09:54 - 10:15</td><td>support dari istri hebat</td><td><span class="pill warn">"10-15" dibaca 10:15</span><div class="hint">Disesuaikan ke kalimat: 09:47 - 10:11</div></td></tr>
+  <tr><td>3</td><td>10:33 - 11:55</td><td>Dari 15 murid menjadi 250 murid dalam 4 tahun.</td><td><span class="pill ok">OK</span></td></tr>
+  <tr style="opacity:.55"><td>4</td><td>09:54 - 10:15</td><td>support dari istri hebat</td><td><span class="pill red">Ganda, dilewati</span></td></tr></table></div>
+  <p class="hint">Ini hasil asli saat daftar yang sama dijalankan lewat klip-permintaan.bat (jadi clip10-clip13). 3 klip akan dibuat; AI hanya menulis caption, hashtag, dan teaser.</p>`;
+}
+function runSelect(){
+  addJob({label:'Menunggu AI memilih klip', total:20, rate:2, onDone:()=>toast('Kandidat klip siap direview')});
+  state.step='klip'; render(); toast('AI bekerja. Kandidat yang sudah ada tetap bisa direview.');
+}
+
+// ---------- 3. review ----------
+function hasTwo(c){ return (c.parts||[]).some(p=>p.mode==='switch'||p.mode==='stack') }
+function stPill(c){ return {ok:'',none:'<span class="pill">belum dirender</span>',dirty:'<span class="pill st-dirty">perlu render ulang</span>',wait:'<span class="pill st-run">di antrian</span>',run:'<span class="pill st-run">dirender...</span>',fail:'<span class="pill st-dirty">render gagal</span>'}[c.status]||'' }
+function thumb(c){
+  const at=(c.render&&c.render.teaser_seconds||0)+2.0;  // judul sudah tampil penuh
+  return `<div class="vwrap" onclick="preview('${c.id}')"><video muted preload="metadata" src="${clipURL(c)}#t=${at.toFixed(1)}"></video>
+    <div class="play"><span>${I.play}</span></div>
+    <div class="vbadge"><span class="pill">${fmt(c.render?c.render.duration:c.end-c.start)}</span><span class="row" style="gap:4px">${stPill(c)}${hasTwo(c)?'<span class="pill">2 orang</span>':''}</span></div></div>`;
+}
+function judgeNote(c){
+  const n=c.hook_note||''; const forced=/dipaksa/.test(n); const low=(c.hook_score||0)<5;
+  return `<div class="note ${forced||low?'warn':''}">${c.teaserOn&&c.teaser&&c.teaser.length?'<b>Teaser:</b> "'+esc(c.hook_text||textRange(...c.teaser[0]))+'"<br>':''}${esc(n.replace(/^juri/,'Juri'))}</div>`;
+}
+function sKlip(){
+  const sel=C.filter(c=>c.sel).length;
+  const list=C.filter(c=>state.filter==='semua'||(state.filter==='dipilih'&&c.sel)||(state.filter==='cek'&&(/dipaksa/.test(c.hook_note||'')||(c.hook_score||0)<5||c.status==='dirty'||c.status==='fail')));
+  const cards = list.map(c=>`<div class="cand ${c.sel?'sel':''} ${c.rej?'rej':''}">
+    ${thumb(c)}
+    <div class="body">
+      <div class="row between"><span class="pill ${c.score>=80?'ok':c.score>=65?'info':''}" title="Skor dari AI: seberapa kuat momen ini berdiri sendiri (1-100)">${c.score?'Skor '+c.score:'Permintaan tim'}</span><span class="small muted">${fmt(c.start)} - ${fmt(c.end)}</span></div>
+      <div class="tt">${esc(c.title)}</div>
+      ${c.hook&&c.hook.toLowerCase()!==c.title.toLowerCase()?`<div class="small muted">Di video: "${esc(c.hook)}"</div>`:''}
+      ${judgeNote(c)}
+      <div class="acts">
+        <button class="btn sm ${c.sel?'pri':''}" onclick="toggle('${c.id}',1)">${I.check}${c.sel?'Dipilih':'Pilih'}</button>
+        <button class="btn sm" onclick="openEditor('${c.id}')">${I.edit}Ubah</button>
+        <div class="menu"><button class="btn sm" onclick="state.openMenu=state.openMenu==='${c.id}'?null:'${c.id}';render()" title="Lainnya">${I.more}</button>
+        ${state.openMenu===c.id?`<div class="dd">
+          <button onclick="regenHook('${c.id}')">Buat ulang judul &amp; teaser dengan AI<small>Hanya klip ini, ~${Math.round(T.request_s_per_clip)} dtk. Klip lain tidak berubah.</small></button>
+          <button onclick="toggleTeaser('${c.id}')">${c.teaserOn?'Tanpa teaser':'Pakai teaser lagi'}<small>${c.teaserOn?'Klip langsung mulai dari judul':'Kembalikan potongan teaser'}</small></button>
+          <button onclick="rerender('${c.id}')">Render ulang klip ini<small>~${RENDER_S} dtk</small></button>
+          <button onclick="toggle('${c.id}',0)">${c.rej?'Batal buang':'Buang dari daftar'}<small>Bisa dikembalikan</small></button>
+        </div>`:''}</div>
+      </div>
+    </div></div>`).join('');
+  return `<div class="row between" style="margin-bottom:14px"><p class="muted small" style="margin:0">${C.length} kandidat asli dari proyek ini (${C.filter(c=>c.source==='request').length} dari daftar permintaan tim). Klik video untuk memutar.</p>
+    <div class="seg-ctl">${[['semua','Semua'],['dipilih','Dipilih'],['cek','Perlu dicek']].map(([k,l])=>`<button class="${state.filter===k?'on':''}" onclick="state.filter='${k}';render()">${l}</button>`).join('')}</div></div>
+  <div class="cands">${cards||'<p class="muted">Tidak ada klip di filter ini.</p>'}</div>
+  <div class="sticky"><div class="card"><span><b>${sel} klip dipilih</b> <span class="muted small">- render ~${fmt(sel*RENDER_S)} (terukur ~${RENDER_S} dtk per klip)</span></span>
+    <div class="row"><button class="btn" onclick="C.forEach(c=>{if(c.score>=75&&!c.rej)c.sel=true});render()">Pilih skor &ge; 75</button><button class="btn pri" ${sel?'':'disabled'} onclick="renderSelected()">Render ${sel} klip &rarr;</button></div></div></div>`;
+}
+function toggle(id,on){ const c=C.find(x=>x.id===id); state.openMenu=null; if(on){c.sel=!c.sel;c.rej=false} else {c.rej=!c.rej;c.sel=false} render() }
+function regenHook(id){ const c=C.find(x=>x.id===id); state.openMenu=null; addJob({label:`${id} - AI judul & teaser`, total:Math.round(T.request_s_per_clip), rate:2, onDone:()=>{c.hook_note='Juri 7/10 (hasil simulasi buat ulang): teaser baru dipilih dari bagian lain video.'; c.status='dirty'; toast(id+': judul & teaser baru siap, perlu render ulang'); render()}}); render() }
+function toggleTeaser(id){ const c=C.find(x=>x.id===id); state.openMenu=null; c.teaserOn=!c.teaserOn; c.status='dirty'; render() }
+function rerender(id){ const c=C.find(x=>x.id===id); state.openMenu=null; c.status='wait'; addJob({label:`${id} - render video`, total:RENDER_S, rate:3, onStart:()=>{c.status='run';render()}, onDone:()=>{c.status='ok';render()}, onCancel:()=>{c.status='dirty'}}); render() }
+function renderSelected(){ C.filter(c=>c.sel).forEach(c=>rerender(c.id)); state.step='hasil'; render() }
+function preview(id){
+  const c=C.find(x=>x.id===id);
+  $('#modal').innerHTML=`<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal">
+    <div class="row between" style="margin-bottom:10px"><b>${c.id} - ${esc(c.title)}</b><button class="btn sm ghost" onclick="closeModal()">${I.x}</button></div>
+    <video controls autoplay playsinline src="${clipURL(c)}"></video>
+    <div class="small" style="margin-top:10px"><b>Urutan:</b> ${c.render&&c.render.teaser_seconds?'teaser '+c.render.teaser_seconds.toFixed(1)+' dtk &rarr; kilatan putih &rarr; ':''}judul &rarr; klip ${fmt(c.start)}-${fmt(c.end)}</div>
+    <div class="small muted">${(c.parts||[]).map(p=>esc(p.note||'')).filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' ')}</div>
+    <div class="row" style="margin-top:12px"><button class="btn sm" onclick="closeModal();openEditor('${c.id}')">${I.edit}Ubah klip ini</button></div>
+  </div></div>`;
+}
+function closeModal(){ $('#modal').innerHTML='' }
+
+// ---------- editor klip (tahap 3) ----------
+let E=null;
+function openEditor(id){
+  const c=C.find(x=>x.id===id); state.openMenu=null;
+  E={id, s:c.start, e:c.end, title:c.title, hook:c.hook||c.title, teaser:(c.teaser||[]).map(p=>[...p]), teaserOn:c.teaserOn,
+     cams:(c.parts||[]).map(p=>p.mode), ws:Math.max(0,c.start-15), we:Math.min(P.duration,c.end+15)};
+  state.step='editor'; render(); window.scrollTo(0,0);
+}
+function sEditor(){
+  const c=C.find(x=>x.id===E.id); const dur=E.e-E.s;
+  const durWarn = dur<30||dur>90 ? `<span class="pill warn">${Math.round(dur)} dtk, di luar 30-90</span>`:`<span class="pill ok">${Math.round(dur)} dtk</span>`;
+  const wIdx=[]; for(let i=0;i<WORDS.length;i++){ const w=WORDS[i]; if(w.e>=E.ws&&w.s<=E.we) wIdx.push(i) }
+  const inTeaser = w => E.teaser.some(([a,b])=>w.s>=a-0.05&&w.e<=b+0.05);
+  const pieces = E.teaser.map(([a,b],k)=>`<div class="piece"><button class="btn sm" onclick="playSrc(${a},${b})">${I.play}</button><div class="txt"><b>${fmt1(a)} - ${fmt1(b)}</b> (${(b-a).toFixed(1)} dtk)<br>"${esc(textRange(a,b))}"</div><button class="btn sm ghost" title="Hapus potongan" onclick="E.teaser.splice(${k},1);render()">${I.x}</button></div>`).join('');
+  const camOpts=[['auto','Otomatis'],['track','Ikuti satu wajah'],['switch','Gantian pembicara'],['stack','Atas-bawah'],['fit','Tampil penuh']];
+  const cams = (c.parts||[]).map((p,k)=>`<div class="setrow"><div><b>${p.kind==='teaser'?'Teaser':'Klip utama'} ${fmt(p.start)}-${fmt(p.end)}</b><div class="hint">${esc(p.note||'')}</div></div><select style="max-width:200px" onchange="E.cams[${k}]=this.value">${camOpts.map(([v,l])=>`<option value="${v}" ${E.cams[k]===v?'selected':''}>${l}${v===p.mode?' (dipakai sekarang)':''}</option>`).join('')}</select></div>`).join('');
+  return `<div class="row between" style="margin-bottom:12px"><button class="btn sm ghost" onclick="state.step='klip';render()" style="margin-left:-10px">&larr; Kembali ke review</button><span class="legend" style="margin:0">Editor klip = tahap 3 ${later('tahap 3: editor + timeline')} (tampilan ini usulan)</span></div>
+  <div class="ed">
+    <div>
+      <div class="vert"><video controls preload="metadata" src="${clipURL(c)}"></video></div>
+      <div class="hint" style="text-align:center">Hasil render terakhir (${c.id}.mp4)</div>
+    </div>
+    <div style="min-width:0">
+      <div class="card">
+        <div class="grid2" style="gap:10px"><div class="field"><label class="f">Teks judul di video</label><input type="text" value="${esc(E.hook)}" oninput="E.hook=this.value"></div>
+        <div class="field"><label class="f">Judul postingan</label><input type="text" value="${esc(E.title)}" oninput="E.title=this.value"></div></div>
+        <video id="src" class="player" controls preload="metadata" src="${SRC}#t=${E.s}"></video>
+        <div class="row between" style="margin:12px 0 6px"><b>Rentang klip</b>${durWarn}</div>
+        <div class="tlwrap"><canvas id="tl"></canvas></div>
+        <div class="tlx"><span>${fmt(E.ws)}</span><span class="small">tarik garis merah untuk memotong, klik untuk melompat</span><span>${fmt(E.we)}</span></div>
+        <div class="trimrow">
+          <div class="g">Awal <button class="btn sm" onclick="nudge('s',-0.5)">-0,5</button><b>${fmt1(E.s)}</b><button class="btn sm" onclick="nudge('s',0.5)">+0,5</button></div>
+          <div class="g">Akhir <button class="btn sm" onclick="nudge('e',-0.5)">-0,5</button><b>${fmt1(E.e)}</b><button class="btn sm" onclick="nudge('e',0.5)">+0,5</button></div>
+          <button class="btn sm" onclick="playSrc(E.s,E.e)">${I.play}Putar rentang</button>
+        </div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="row between"><h3 style="margin:0">Teks di sekitar klip</h3><span class="small muted">Blok teks, lalu pilih:</span></div>
+        <div class="row" style="margin:8px 0"><button class="btn sm" onclick="selToRange()">Jadikan rentang klip</button><button class="btn sm" onclick="selToTeaser()">Tambah sebagai potongan teaser</button></div>
+        <div class="edtx" id="edtx">${wIdx.map(i=>{const w=WORDS[i]; const out=w.e<E.s||w.s>E.e; return wordHTML(i, inTeaser(w)?'tz':out?'out':'')}).join(' ')}</div>
+        <div class="hint">Teks abu-abu = di luar klip. Kata yang dibetulkan di Transkrip ikut tampil di sini.</div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="row between"><h3 style="margin:0">Teaser pembuka</h3><label class="row small">${'<span class="sw"><input type="checkbox" '+(E.teaserOn?'checked':'')+' onchange="E.teaserOn=this.checked;render()"><i></i></span>'} Pakai teaser</label></div>
+        <p class="small muted" style="margin:6px 0 10px">Potongan diambil dari <b>luar</b> klip supaya tidak ada kalimat yang terdengar dua kali. Cari teks di tab Transkrip, atau blok teks di atas bila letaknya dekat.</p>
+        ${E.teaserOn?(pieces||'<p class="small muted">Belum ada potongan.</p>'):'<p class="small muted">Klip langsung mulai dari judul.</p>'}
+        <div class="row" style="margin-top:6px"><button class="btn sm" onclick="regenHook('${c.id}')">Minta AI cari teaser lain (~${Math.round(T.request_s_per_clip)} dtk)</button></div>
+        <div class="hint">${esc(c.hook_note||'')}</div>
+      </div>
+      <div class="card" style="margin-top:16px"><h3>Kamera per bagian</h3>${cams||'<p class="small muted">Belum ada analisis wajah untuk klip ini.</p>'}<div class="hint">Saat ini app memilih otomatis; pilihan manual per bagian ${later('tahap 3')}</div></div>
+    </div>
+  </div>
+  <div class="sticky"><div class="card"><span class="small muted hide-m">Perubahan belum disimpan.</span><div class="row"><button class="btn" style="flex:0 0 auto" onclick="state.step='klip';render()">Batal</button><button class="btn pri" onclick="saveEditor()">Simpan &amp; render ulang (~${RENDER_S} dtk)</button></div></div></div>`;
+}
+function playSrc(a,b){ const v=$('#src'); v.currentTime=a; v.play().catch(()=>{}); v._stop=b }
+function snapStart(t){ return WORDS[wordAt(t+0.2)].s }
+function snapEnd(t){ const i=wordAt(t); return WORDS[i].e }
+function nudge(k,d){ E[k]=Math.round((E[k]+d)*10)/10; if(E.e-E.s<5) E[k]-=d; const v=$('#src'); if(v){v.currentTime=k==='s'?E.s:Math.max(E.s,E.e-2)} refreshEditor() }
+function refreshEditor(){ const sy=window.scrollY, st=$('#edtx')&&$('#edtx').scrollTop; const t=$('#src')&&$('#src').currentTime; render(); window.scrollTo(0,sy); if($('#edtx'))$('#edtx').scrollTop=st; if(t&&$('#src'))$('#src').currentTime=t }
+function selIdx(){
+  const s=getSelection(); if(!s.rangeCount||s.isCollapsed) return null;
+  const ws=[...document.querySelectorAll('#edtx .w')].filter(w=>s.containsNode(w,true)).map(w=>+w.dataset.i);
+  return ws.length?[Math.min(...ws),Math.max(...ws)]:null;
+}
+function selToRange(){ const r=selIdx(); if(!r) return toast('Blok dulu teks di kotak "Teks di sekitar klip"'); E.s=WORDS[r[0]].s; E.e=WORDS[r[1]].e; toast(`Rentang klip: ${fmt1(E.s)} - ${fmt1(E.e)}`); refreshEditor() }
+function selToTeaser(){
+  const r=selIdx(); if(!r) return toast('Blok dulu teks yang mau dijadikan teaser'); const a=WORDS[r[0]].s, b=WORDS[r[1]].e;
+  if(b>E.s && a<E.e) return toast('Teaser tidak boleh dari dalam klip: kalimatnya akan terdengar dua kali');
+  E.teaser.push([a,b]); E.teaserOn=true; toast('Potongan teaser ditambahkan'); refreshEditor();
+}
+function saveEditor(){ const c=C.find(x=>x.id===E.id); Object.assign(c,{start:E.s,end:E.e,title:E.title,hook:E.hook,teaser:E.teaser,teaserOn:E.teaserOn}); c.sel=true; state.step='klip'; rerender(c.id); toast(c.id+' disimpan dan masuk antrian render') }
+function css(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim() }
+function drawTL(){
+  const cv=$('#tl'); if(!cv) return; const dpr=window.devicePixelRatio||1; const W=cv.clientWidth, H=cv.clientHeight;
+  cv.width=W*dpr; cv.height=H*dpr; const g=cv.getContext('2d'); g.scale(dpr,dpr);
+  const x=t=>(t-E.ws)/(E.we-E.ws)*W; const step=M.peak_step;
+  g.fillStyle=css('--accent-soft'); g.fillRect(x(E.s),0,x(E.e)-x(E.s),H);
+  const bw=Math.max(1, W/((E.we-E.ws)/step)-0.6);
+  for(let t=E.ws;t<E.we;t+=step){ const v=M.waveform[Math.round(t/step)]||0; const h=Math.max(1,v/100*(H-14)); g.fillStyle=(t>=E.s&&t<=E.e)?css('--accent'):css('--muted'); g.globalAlpha=(t>=E.s&&t<=E.e)?0.9:0.45; g.fillRect(x(t),(H-h)/2,bw,h) }
+  g.globalAlpha=1;
+  // batas kalimat (titik kecil di bawah)
+  g.fillStyle=css('--muted'); M.segments.forEach(s=>{ if(s.s>E.ws&&s.s<E.we) g.fillRect(x(s.s)-0.5,H-5,1,5) });
+  [E.s,E.e].forEach(t=>{ g.fillStyle=css('--accent'); g.fillRect(x(t)-1.5,0,3,H); g.beginPath(); g.roundRect?g.roundRect(x(t)-6,H/2-14,12,28,4):g.rect(x(t)-6,H/2-14,12,28); g.fill() });
+  const v=$('#src'); if(v){ g.fillStyle=css('--info'); g.fillRect(x(v.currentTime)-1,0,2,H) }
+}
+function bindEditor(){
+  const cv=$('#tl'), v=$('#src'); drawTL();
+  v.addEventListener('timeupdate',()=>{ if(v._stop&&v.currentTime>=v._stop){v.pause();v._stop=null} drawTL() });
+  let drag=null;
+  const tAt=e=>{ const r=cv.getBoundingClientRect(); return E.ws+(e.clientX-r.left)/r.width*(E.we-E.ws) };
+  const px=t=>(t-E.ws)/(E.we-E.ws)*cv.getBoundingClientRect().width;
+  cv.onpointerdown=e=>{ const r=cv.getBoundingClientRect(), mx=e.clientX-r.left;
+    if(Math.abs(mx-px(E.s))<12) drag='s'; else if(Math.abs(mx-px(E.e))<12) drag='e'; else { v.currentTime=tAt(e); drawTL(); return }
+    cv.setPointerCapture(e.pointerId) };
+  cv.onpointermove=e=>{ if(!drag){ const mx=e.clientX-cv.getBoundingClientRect().left; cv.style.cursor=(Math.abs(mx-px(E.s))<12||Math.abs(mx-px(E.e))<12)?'ew-resize':'pointer'; return }
+    const t=Math.min(E.we,Math.max(E.ws,tAt(e))); if(drag==='s') E.s=Math.min(t,E.e-5); else E.e=Math.max(t,E.s+5); v.currentTime=drag==='s'?E.s:E.e; drawTL() };
+  cv.onpointerup=()=>{ if(!drag) return; if(drag==='s') E.s=snapStart(E.s); else E.e=snapEnd(E.e); toast('Digeser ke batas kata terdekat'); drag=null; refreshEditor() };
+}
+window.addEventListener('resize',()=>{ if(state.step==='editor') drawTL() });
+
+// ---------- 4. hasil ----------
+function sHasil(){
+  const list=C.filter(c=>c.sel);
+  if(!list.length) return `<div class="card">Belum ada klip yang dipilih. <a href="#" onclick="state.step='klip';render();return false">Kembali ke review</a></div>`;
+  return `<div class="row between" style="margin-bottom:14px"><p class="muted small" style="margin:0">File ada di folder proyek <code>clips\\</code>. Caption dan hashtag tinggal disalin.</p>
+    <div class="row"><button class="btn" onclick="toast('Di app asli: membuka folder di Windows Explorer')">Buka folder</button><button class="btn" disabled title="Belum ada">${I.dl}Unduh semua (.zip)</button>${later('tahap 4: unduh semua klip sekaligus, nama file mengikuti judul')}</div></div>
+  <div class="cands">${list.map(c=>{ const cap=c.caption||''; const tags=(c.hashtags||[]).join(' '); const all=cap+'\n\n'+tags;
+    return `<div class="cand">${thumb(c)}<div class="body">
+    <div class="tt">${esc(c.title)}</div>
+    <div class="copybox"><div>${esc(cap)}</div><button class="btn sm" onclick="copyText(${JSON.stringify(cap).replace(/"/g,'&quot;')},'Caption')" title="Salin caption">${I.copy}</button></div>
+    <div class="copybox"><div style="color:var(--info)">${esc(tags)}</div><button class="btn sm" onclick="copyText(${JSON.stringify(tags).replace(/"/g,'&quot;')},'Hashtag')" title="Salin hashtag">${I.copy}</button></div>
+    <div class="small muted">${all.length} karakter: muat untuk TikTok dan Reels (2.200). Judul YouTube Shorts maks 100: ${c.title.length} <span class="pill ${c.title.length<=100?'ok':'warn'}">${c.title.length<=100?'muat':'terlalu panjang'}</span></div>
+    <div class="acts"><a class="btn sm" href="${clipURL(c)}" download="${esc(c.id)}.mp4">${I.dl}Unduh</a><button class="btn sm" onclick="openEditor('${c.id}')">${I.edit}Ubah</button></div>
+  </div></div>`}).join('')}</div>`;
+}
+function copyText(t,what){ (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast(what+' disalin'),()=>toast(what+' disalin (simulasi)')) }
+
+// =============== pengaturan (nilai bawaan diambil dari backend/clipper/config.py) ===============
+function sw(on,later_){return `<span class="sw"><input type="checkbox" ${on?'checked':''}><i></i></span>`}
+function segc(opts,on){ return `<div class="seg-ctl">${opts.map(o=>`<button class="${o===on?'on':''}">${o}</button>`).join('')}</div>` }
+function pPengaturan(){
+  const tabs=[['ai','AI & transkripsi'],['judul','Judul & teaser'],['sub','Subtitle'],['video','Kamera & watermark'],['export','Export'],['app','Aplikasi']];
+  const t=state.settab; let b='';
+  if(t==='ai') b=`<div class="grid2"><div>
+      <div class="field"><label class="f">Penyedia AI pemilih klip</label><select><option ${M.llm.provider==='anthropic'?'selected':''}>Anthropic (Claude)</option><option ${M.llm.provider==='openai'?'selected':''}>OpenAI</option><option ${M.llm.provider==='gemini'?'selected':''}>Gemini</option></select></div>
+      <div class="field"><label class="f">Model</label><input type="text" value="${esc(M.llm.model)}"></div>
+      <div class="field"><label class="f">Kunci API</label><div class="row"><input type="password" value="${M.llm.has_key?'tersimpan-di-laptop':''}" placeholder="tempel kunci di sini" style="flex:1;min-width:0">${M.llm.has_key?'<span class="pill ok">Tersimpan</span>':'<span class="pill warn">Belum diisi</span>'}<button class="btn sm" onclick="toast('Tes kunci: berhasil (simulasi)')">Tes</button></div><div class="hint">Disimpan hanya di laptop ini, tidak ikut ke GitHub.</div></div>
+      <div class="field"><label class="f">Kriteria klip bagus (prompt AI)</label><textarea style="min-height:90px;font-family:inherit">Hook kuat di 3 detik pertama, bisa berdiri sendiri, ada punchline atau insight, 30-90 detik...</textarea></div>
+    </div><div>
+      <div class="field"><label class="f">Transkripsi</label><select><option>Lokal di GPU (gratis; video 50 menit ~6 menit)</option><option>OpenAI API</option><option>Groq API</option></select></div>
+      <div class="field"><label class="f">Bahasa</label>${segc(['Otomatis','Indonesia','Inggris'],'Otomatis')}</div>
+      <div class="field"><label class="f">Bahasa caption &amp; hashtag</label>${segc(['Ikuti video','Indonesia','Inggris'],'Ikuti video')}</div>
+      <div class="field"><label class="f">Kamus koreksi kata</label><textarea style="min-height:110px">${Object.entries(M.replacements).map(([a,b])=>a+' = '+b).join('\n')}</textarea><div class="hint">Satu per baris: salah = benar. Huruf besar/kecil dibedakan.</div></div>
+    </div></div>`;
+  if(t==='judul') b=`<div class="grid2"><div>
+      <div class="setrow"><div><b>Teaser di awal klip</b><div class="hint">Potongan dari luar klip, lalu kilatan putih dan judul</div></div>${sw(1)}</div>
+      <div class="setrow"><div><b>Paksa teaser bila juri ragu</b><div class="hint">Nilai minimal juri 5/10; di bawah itu tetap dipakai dengan catatan</div></div>${sw(1)}</div>
+      <div class="setrow"><div><b>Transisi teaser ke judul</b></div>${segc(['Kilatan','Gelap','Potong'],'Kilatan')}</div>
+      <div class="setrow"><div><b>Efek suara</b><div class="hint">Whoosh, hit, swish; menyesuaikan keras suara video</div></div>${sw(1)}</div>
+      <div class="setrow"><div><b>Sembunyikan subtitle saat judul tampil</b></div>${sw(1)}</div>
+      <div class="setrow"><div><b>Lama judul tampil</b></div><input type="number" value="2.6" step="0.1" style="max-width:90px"></div>
+      <div class="field" style="margin-top:14px"><label class="f">Warna garis tepi judul</label><div class="row"><input type="color" value="#E53935" style="width:48px;height:38px;border:0;background:none;padding:0"><input type="text" value="#E53935" style="max-width:120px"><span class="hint">Menunggu kode warna resmi AHE</span></div></div>
+    </div><div><div class="hint" style="margin-bottom:8px">Contoh hasil asli:</div><div style="max-width:250px;margin:auto">${thumb(C[1])}</div></div></div>`;
+  if(t==='sub') b=`<div class="grid2"><div>
+      <div class="setrow"><div><b>Tampilkan subtitle</b></div>${sw(1)}</div>
+      <div class="field" style="margin-top:12px"><label class="f">Gaya animasi</label>${segc(['Karaoke','Pop','Sorot','Minimal','Geser'],'Pop')}</div>
+      <div class="field"><label class="f">Posisi</label>${segc(['Bawah','Tengah','Atas'],'Tengah')}<div class="hint">Otomatis menghindari wajah.</div></div>
+      <div class="row"><div class="field" style="flex:1"><label class="f">Kata per baris</label><input type="number" value="3"></div><div class="field" style="flex:1"><label class="f">Font</label><select><option>Poppins</option><option>Anton</option><option>Bebas Neue</option></select></div></div>
+      <div class="setrow"><div><b>Huruf kapital semua</b></div>${sw(1)}</div>
+      <div class="field" style="margin-top:12px"><label class="f">Preset ${later('tahap 4: simpan kombinasi gaya sebagai preset, mis. "Brand AHE"')}</label><div class="row"><select style="flex:1" disabled><option>Brand AHE</option></select><button class="btn sm" disabled>Simpan preset</button></div></div>
+    </div><div class="card" style="background:#14161b;color:#fff;text-align:center;font:800 24px/1.2 PoppinsLocal,'Segoe UI',sans-serif;display:grid;place-items:center;min-height:220px;letter-spacing:.5px"><span>SAYA CUMA PEGANG <span style="color:#ffd54f">UANG</span><br>WAKTU ITU 4 JUTA</span></div></div>`;
+  if(t==='video') b=`<div class="grid2"><div>
+      <h3>Dua orang dalam satu layar</h3>
+      <div class="field">${segc(['Otomatis','Gantian','Atas-bawah'],'Otomatis')}<div class="hint">Otomatis: gantian saat giliran bicara panjang, atas-bawah saat saling sahut cepat.</div></div>
+      <div class="setrow"><div><b>Deteksi pembicara dari suara</b><div class="hint">Lebih akurat dari gerak mulut (99% vs 87% di video Bu Wiji)</div></div>${sw(1)}</div>
+      <div class="setrow"><div><b>Bila wajah tidak terlihat</b></div>${segc(['Tengah','Latar blur'],'Latar blur')}</div>
+    </div><div>
+      <h3>Watermark / logo</h3>
+      <div class="setrow"><div><b>Pakai logo</b></div>${sw(0)}</div>
+      <div class="field" style="margin-top:12px"><label class="f">File logo (PNG transparan)</label><input type="text" placeholder="belum dipilih"></div>
+      <div class="field"><label class="f">Posisi</label>${segc(['Kiri atas','Kanan atas','Kiri bawah','Kanan bawah'],'Kanan atas')}</div>
+      <div class="field"><label class="f">Transparansi</label><input type="range" min="0" max="100" value="80" style="width:100%"></div>
+    </div></div>`;
+  if(t==='export') b=`<div class="grid2"><div>
+      <div class="field"><label class="f">Resolusi</label>${segc(['720p','1080p','2K','4K'],'1080p')}<div class="hint">Peringatan muncul bila melebihi resolusi sumber (${P.width}x${P.height}).</div></div>
+      <div class="field"><label class="f">FPS</label>${segc(['Sumber','24','25','30','50','60'],'30')}</div>
+      <div class="field"><label class="f">Rasio</label>${segc(['9:16','1:1','4:5'],'9:16')}</div>
+    </div><div>
+      <div class="field"><label class="f">Bitrate</label>${segc(['Rendah','Rekomendasi','Tinggi','Custom'],'Rekomendasi')}</div>
+      <div class="field"><label class="f">Codec</label>${segc(['H.264','HEVC'],'H.264')}<div class="hint">Dirender dengan kartu grafis (NVENC) bila tersedia; klip proyek ini memakai ${esc((C[0].render||{}).encoder||'-')}.</div></div>
+      <div class="field"><label class="f">Keras suara</label><select><option>-14 LUFS (standar TikTok/Reels/Shorts)</option><option>Mati</option></select></div>
+    </div></div>`;
+  if(t==='app') b=`<div class="setrow"><div><b>Update app</b><div class="hint">Mengambil versi terbaru dari GitHub (sekarang: update-app.bat)</div></div><button class="btn" onclick="toast('Mengecek pembaruan... (simulasi)')">Update app</button></div>
+    <div class="setrow"><div><b>Pengunduh YouTube (yt-dlp)</b><div class="hint">Perbarui bila link YouTube gagal</div></div><button class="btn" onclick="toast('Memperbarui yt-dlp... (simulasi)')">Update yt-dlp</button></div>
+    <div class="setrow"><div><b>Cek kartu grafis</b></div><button class="btn" onclick="toast('Tes GPU... (simulasi)')">Tes GPU</button></div>
+    <div class="setrow"><div><b>Kirim data untuk perbaikan</b><div class="hint">Zip info klip tanpa video</div></div><button class="btn" onclick="toast('Zip dibuat (simulasi)')">Buat zip</button></div>
+    <div class="setrow"><div><b>Ruang disk</b><div class="hint">Hapus video sumber proyek lama; klip hasil tetap ada</div></div><button class="btn" onclick="go('proyek')">Kelola</button></div>
+    <div class="setrow"><div><b>Tampilan</b></div><div class="seg-ctl" id="themes"><button onclick="setTheme('light',this)">Terang</button><button onclick="setTheme('dark',this)">Gelap</button><button class="on" onclick="setTheme('',this)">Ikuti Windows</button></div></div>`;
+  return `<h1>Pengaturan</h1><p class="sub">Nilai di sini = nilai bawaan app sekarang. Perubahan tersimpan otomatis.</p>
+  <div class="tabs">${tabs.map(([k,l])=>`<button class="tab ${k===t?'on':''}" onclick="state.settab='${k}';render()">${l}</button>`).join('')}</div><div class="card">${b}</div>`;
+}
+function setTheme(t,btn){ if(t) document.documentElement.dataset.theme=t; else delete document.documentElement.dataset.theme; try{localStorage.setItem('mock-theme',t)}catch(e){} }
+try{ const t=localStorage.getItem('mock-theme'); if(t) document.documentElement.dataset.theme=t }catch(e){}
+
+// =============== render ===============
+function render(){
+  renderNav();
+  const m=$('#main');
+  const page = state.page==='beranda'?pBeranda():state.page==='proyek'?pProyek():state.page==='detail'?pDetail():pPengaturan();
+  // pakai ulang elemen video yang sudah termuat supaya tidak berkedip hitam tiap klik
+  const old={}; m.querySelectorAll('video').forEach(v=>{ if(!v.id) old[v.getAttribute('src')]=v });
+  m.innerHTML = banners() + page;
+  m.querySelectorAll('video').forEach(v=>{ const o=old[v.getAttribute('src')]; if(o && !v.id){ v.replaceWith(o); delete old[v.getAttribute('src')] } });
+  const so=m.querySelector('.step.on'); if(so){ const p=so.parentElement; p.scrollLeft=so.offsetLeft-p.offsetLeft-(p.clientWidth-so.offsetWidth)/2 }
+  if(state.page==='detail'&&state.step==='transkrip') bindTranscript();
+  if(state.page==='detail'&&state.step==='editor') bindEditor();
+  m.querySelectorAll('.seg-ctl').forEach(g=>{ if(g.closest('.row.between')&&g.parentElement.querySelector('.seg-ctl button[onclick*="filter"]')) return; g.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{g.querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on')})) });
+  renderQueue(); renderSim();
+}
+document.addEventListener('click',e=>{ if(state.openMenu && !e.target.closest('.menu')){ state.openMenu=null; render() } if(state.simOpen && !e.target.closest('#sim')){ state.simOpen=false; renderSim() } });
+render();
+</script>
+</body>
+</html>

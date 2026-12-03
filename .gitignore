@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Data lokal pengguna (video, proyek, pengaturan berisi API key)
+data/
+*.mp4
+*.mkv
+*.mov
+*.webm
+*.wav
+*.m4a
+!backend/tests/fixtures/**
+*.egg-info/
+tools/

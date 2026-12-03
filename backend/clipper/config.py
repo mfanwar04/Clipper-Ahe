@@ -1,0 +1,203 @@
+"""Pengaturan aplikasi. Disimpan sebagai JSON di folder data lokal (tidak masuk Git)."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+def default_data_dir() -> Path:
+    env = os.environ.get("CLIPPER_DATA_DIR")
+    if env:
+        return Path(env)
+    # <repo>/data
+    return Path(__file__).resolve().parents[2] / "data"
+
+
+class TranscriptionSettings(BaseModel):
+    engine: Literal["local", "openai", "groq"] = "local"
+    local_model: str = "large-v3-turbo"
+    # "auto" = pakai GPU jika ada, kalau tidak CPU
+    device: Literal["auto", "cuda", "cpu"] = "auto"
+    # mode hitung Whisper; "auto" = pilihan bawaan app. Ganti jika GPU bermasalah (lihat tes-gpu.bat)
+    compute_type: Literal["auto", "int8_float16", "int8", "float16", "float32"] = "auto"
+    openai_model: str = "whisper-1"
+    groq_model: str = "whisper-large-v3-turbo"
+    # kosong = deteksi otomatis (id/en)
+    language: str = ""
+    # koreksi kata hasil transkripsi (cocok persis, huruf besar/kecil dibedakan).
+    # Untuk nama brand yang sering salah dengar.
+    replacements: dict[str, str] = Field(default_factory=lambda: {
+        "AAH": "AHE", "AH": "AHE", "AHI": "AHE", "AE": "AHE", "Ahe": "AHE", "Ahi": "AHE",
+    })
+
+
+class LLMSettings(BaseModel):
+    provider: Literal["anthropic", "openai", "gemini"] = "anthropic"
+    anthropic_model: str = "claude-opus-5-5"
+    openai_model: str = "gpt-5"
+    gemini_model: str = "gemini-2.5-flash"
+
+
+class ApiKeys(BaseModel):
+    anthropic: str = ""
+    openai: str = ""
+    gemini: str = ""
+    groq: str = ""
+
+
+DEFAULT_CRITERIA = """\
+Kamu adalah editor video pendek profesional untuk TikTok, Instagram Reels, dan YouTube Shorts.
+Pilih bagian dari transkrip yang paling berpotensi viral. Kriteria klip yang bagus:
+- Bisa berdiri sendiri: penonton paham tanpa menonton video lengkapnya.
+- Hook kuat di 3 detik pertama (pernyataan berani, pertanyaan, angka mengejutkan, konflik).
+- Punya isi yang jelas: insight, tips praktis, cerita, punchline, atau opini kuat.
+- Diakhiri di titik yang tuntas (bukan terpotong di tengah pemikiran).
+- Hindari bagian basa-basi, perkenalan, iklan, atau penutup.
+"""
+
+
+class SelectionSettings(BaseModel):
+    max_clips: int = 10
+    min_duration: float = 30.0
+    max_duration: float = 90.0
+    criteria_prompt: str = DEFAULT_CRITERIA
+    # bahasa metadata (judul/caption/hashtag): auto | id | en
+    metadata_language: Literal["auto", "id", "en"] = "auto"
+
+
+class ReframeSettings(BaseModel):
+    # layout untuk video berisi 2 orang:
+    #   auto   = satu orang di layar saat bicara panjang, atas-bawah saat saling sahut (seperti video acuan)
+    #   switch = selalu satu orang (gantian), stack = selalu atas-bawah
+    two_person_layout: Literal["auto", "switch", "stack"] = "auto"
+    # jeda minimal sebelum kamera boleh pindah pembicara (detik)
+    min_shot_seconds: float = 1.5
+    # pilih pembicara dari suara (diarisasi) bila tersedia; jika mati/gagal, pakai gerak mulut
+    use_voice: bool = True
+    # sampel analisis wajah per detik
+    analysis_fps: float = 5.0
+    # jika tidak ada wajah: crop tengah atau blur background
+    no_face_fallback: Literal["center", "blur"] = "blur"
+
+
+class SubtitleStyle(BaseModel):
+    enabled: bool = True
+    template: Literal["karaoke", "pop", "highlight", "minimal", "slide"] = "pop"
+    font: str = "Poppins"
+    bold: bool = True
+    font_size: int = 96  # pada lebar output 1080
+    primary_color: str = "#FFFFFF"
+    highlight_color: str = "#FFD400"
+    outline_color: str = "#000000"
+    outline_width: float = 6.0
+    shadow: float = 0.0
+    position: Literal["bottom", "middle", "center", "top"] = "middle"
+    margin_v: int = 0  # 0 = otomatis
+    words_per_line: int = 3
+    uppercase: bool = True
+
+
+class HookSettings(BaseModel):
+    # TEASER: montase 1-3 potongan pendek dari LUAR rentang klip, diputar sebelum klip.
+    # Tidak ada kalimat yang terdengar dua kali (pelajaran dari video acuan).
+    spoken: bool = True
+    # teaser hanya dipakai jika skor "juri dingin" (1-10) minimal segini
+    min_score: int = 5
+    # setiap klip tetap diberi teaser terbaik yang ada walau skor juri di bawah min_score
+    always_teaser: bool = True
+    max_pieces: int = 3
+    # zoom pelan (push-in) selama teaser: 1.12 = membesar sampai 112% (1.0 = mati)
+    punch_in: float = 1.12
+    # perpindahan dari teaser ke klip: flash = kilatan putih, dip = memudar lewat putih, cut = langsung
+    transition: Literal["dip", "flash", "cut"] = "flash"
+    # lama kilatan putih (detik): putih penuh sesaat lalu memudar
+    flash_duration: float = 0.3
+    # efek suara buatan app: whoosh di kilatan, hit saat judul muncul, swish antar-potongan teaser
+    sfx: bool = True
+    sfx_volume: float = 1.0  # 0 = mati, 1 = normal, 1.5 = lebih keras
+    # JUDUL besar di tengah layar, muncul tepat setelah teaser (atau di awal jika tanpa teaser)
+    enabled: bool = True
+    duration: float = 2.6
+    # sembunyikan subtitle selama judul tampil (agar tidak bertumpuk)
+    hide_subtitles: bool = True
+    # gaya headline: huruf kapital tebal-sempit (Anton) yang memenuhi ±85% lebar layar
+    font: str = "Anton"
+    font_size: int = 165  # pada lebar output 1080
+    color: str = "#FFFFFF"
+    outline_color: str = "#E53935"
+
+
+class WatermarkSettings(BaseModel):
+    enabled: bool = False
+    image_path: str = ""
+    position: Literal["top-left", "top-right", "bottom-left", "bottom-right"] = "top-right"
+    opacity: float = 0.8
+    scale: float = 0.18  # lebar logo relatif terhadap lebar video
+    margin: int = 40
+
+
+class ExportSettings(BaseModel):
+    aspect: Literal["9:16", "1:1", "4:5"] = "9:16"
+    resolution: Literal["720p", "1080p", "2k", "4k"] = "1080p"
+    fps: Literal["source", "24", "25", "30", "50", "60"] = "30"
+    bitrate: Literal["low", "recommended", "high", "custom"] = "recommended"
+    custom_bitrate_mbps: float = 10.0
+    codec: Literal["h264", "hevc"] = "h264"
+    # auto = NVENC jika tersedia
+    encoder: Literal["auto", "gpu", "cpu"] = "auto"
+    # kerasnya suara klip (LUFS) seperti standar TikTok/Reels/Shorts; 0 = ikut video sumber
+    loudness_target: float = -14.0
+
+
+SETTINGS_VERSION = 2
+
+
+class Settings(BaseModel):
+    version: int = SETTINGS_VERSION
+    transcription: TranscriptionSettings = Field(default_factory=TranscriptionSettings)
+    llm: LLMSettings = Field(default_factory=LLMSettings)
+    api_keys: ApiKeys = Field(default_factory=ApiKeys)
+    selection: SelectionSettings = Field(default_factory=SelectionSettings)
+    reframe: ReframeSettings = Field(default_factory=ReframeSettings)
+    subtitle: SubtitleStyle = Field(default_factory=SubtitleStyle)
+    hook: HookSettings = Field(default_factory=HookSettings)
+    watermark: WatermarkSettings = Field(default_factory=WatermarkSettings)
+    export: ExportSettings = Field(default_factory=ExportSettings)
+
+    @classmethod
+    def load(cls, data_dir: Path | None = None) -> "Settings":
+        path = (data_dir or default_data_dir()) / "settings.json"
+        if not path.exists():
+            return cls()
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if raw.get("version") != SETTINGS_VERSION:
+            # berkas lama menyimpan SEMUA nilai bawaan lama; hanya API key dan pilihan AI yang dipertahankan
+            raw = {k: raw[k] for k in ("api_keys", "llm") if k in raw}
+        return cls.model_validate(raw)
+
+    def save(self, data_dir: Path | None = None) -> Path:
+        d = data_dir or default_data_dir()
+        d.mkdir(parents=True, exist_ok=True)
+        path = d / "settings.json"
+        # hanya nilai yang diubah pengguna yang disimpan, agar perbaikan default ikut berlaku
+        data = self.model_dump(exclude_defaults=True)
+        data["version"] = SETTINGS_VERSION
+        path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        return path
+
+    def api_key(self, name: str) -> str:
+        """Kunci dari pengaturan, atau dari variabel lingkungan sebagai cadangan."""
+        value = getattr(self.api_keys, name, "")
+        if value:
+            return value
+        env = {
+            "anthropic": "ANTHROPIC_API_KEY",
+            "openai": "OPENAI_API_KEY",
+            "gemini": "GEMINI_API_KEY",
+            "groq": "GROQ_API_KEY",
+        }[name]
+        return os.environ.get(env, "")
