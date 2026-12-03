@@ -155,6 +155,31 @@ function LookPreview({ s, part }: { s: S; part: "title" | "subtitle" }) {
   );
 }
 
+// Pratinjau video (issue #68): dibuat saat tombol ditekan, memakai pengaturan tersimpan.
+function VideoPreview() {
+  const { toast } = useApp();
+  const [url, setUrl] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const make = async () => {
+    setBusy(true);
+    try {
+      setUrl((await api.previewVideo()).url);
+    } catch (e: any) {
+      toast(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="look-preview">
+      {url ? <video key={url} src={url} controls autoPlay playsInline /> : null}
+      <button className="btn sm" disabled={busy} onClick={make}>
+        {busy ? t("Membuat contoh...", "Making the sample...") : url ? t("Buat ulang dengan pengaturan sekarang", "Remake with current settings") : t("Putar contoh", "Play a sample")}
+      </button>
+    </div>
+  );
+}
+
 function hash(text: string): number {
   let h = 0;
   for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
@@ -320,7 +345,15 @@ export function SettingsPage({ tab }: { tab?: string }) {
               <Switch label={t("Selalu teaser", "Always teaser")} on={s.hook.always_teaser} set={set("hook", "always_teaser")} />
             </Row>
             <Row label={t("Transisi teaser ke judul", "Teaser-to-title transition")}>
-              <Choice label={t("Transisi", "Transition")} value={s.hook.transition} set={set("hook", "transition")} options={[["flash", t("Kilatan putih", "White flash")], ["dip", t("Gelap sesaat", "Dip to black")], ["cut", t("Potong langsung", "Straight cut")]]} />
+              <Choice label={t("Transisi", "Transition")} value={s.hook.transition} set={set("hook", "transition")} options={[["flash", t("Kilatan putih", "White flash")], ["dip", t("Memudar lewat putih", "Fade through white")], ["black", t("Gelap sesaat", "Dip to black")], ["zoom", t("Zoom masuk", "Zoom in")], ["slide", t("Geser", "Slide")], ["circle", t("Lingkaran membuka", "Circle open")], ["blur", t("Kabur", "Blur")], ["cut", t("Potong langsung", "Straight cut")]]} />
+            </Row>
+            {s.hook.transition !== "cut" ? (
+              <Row label={t("Lama transisi (detik)", "Transition length (seconds)")} hint={t("Bawaan 0,3.", "Default 0.3.")}>
+                <input type="number" step={0.05} min={0.1} max={1} key={`fd${s.hook.flash_duration}`} defaultValue={s.hook.flash_duration} onBlur={num("hook", "flash_duration", 0.1, 1)} />
+              </Row>
+            ) : null}
+            <Row label={t("Zoom pelan selama teaser", "Slow zoom during the teaser")} hint={t("1,12 = membesar sampai 112%. 1 = mati.", "1.12 = grows to 112%. 1 = off.")}>
+              <input type="number" step={0.02} min={1} max={1.4} key={`pi${s.hook.punch_in}`} defaultValue={s.hook.punch_in} onBlur={num("hook", "punch_in", 1, 1.4)} />
             </Row>
             <Row label={t("Efek suara", "Sound effects")} hint={t("Whoosh di kilatan, hit saat judul muncul.", "A whoosh at the flash, a hit when the title appears.")}>
               <Switch label={t("Efek suara", "Sound effects")} on={s.hook.sfx} set={set("hook", "sfx")} />
@@ -334,6 +367,17 @@ export function SettingsPage({ tab }: { tab?: string }) {
             {s.hook.enabled ? (
               <>
                 <Row label={t("Pratinjau judul", "Title preview")}><LookPreview s={s} part="title" /></Row>
+                <Row label={t("Animasi judul", "Title animation")}>
+                  <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+                    <Choice label={t("Animasi masuk", "Entrance")} value={s.hook.title_in ?? "pop"} set={set("hook", "title_in")}
+                      options={[["pop", t("Masuk: menghentak", "In: punch")], ["slide", t("Masuk: naik dari bawah", "In: rise from below")], ["zoom", t("Masuk: membesar", "In: zoom")], ["type", t("Masuk: per kata", "In: word by word")], ["drop", t("Masuk: jatuh", "In: drop")], ["fade", t("Masuk: memudar", "In: fade")]]} />
+                    <Choice label={t("Animasi keluar", "Exit")} value={s.hook.title_out ?? "fade"} set={set("hook", "title_out")}
+                      options={[["fade", t("Keluar: memudar", "Out: fade")], ["zoom", t("Keluar: membesar", "Out: zoom")], ["shrink", t("Keluar: mengecil", "Out: shrink")], ["none", t("Keluar: langsung hilang", "Out: cut")]]} />
+                  </div>
+                </Row>
+                <Row label={t("Contoh bergerak", "Moving sample")} hint={t("Teaser, transisi, judul dan efek suara seperti hasil render (±2 detik untuk membuat).", "Teaser, transition, title and sound effects as rendered (about 2 seconds to make).")}>
+                  <VideoPreview />
+                </Row>
                 <Row label={t("Gaya judul", "Title style")}>
                   <Choice label={t("Gaya judul", "Title style")} value={s.hook.style ?? "headline"} set={set("hook", "style")}
                     options={[["headline", t("Headline (garis tepi tebal)", "Headline (thick outline)")], ["box", t("Kotak warna", "Colour box")], ["dim", t("Layar digelapkan", "Darkened screen")], ["accent", t("Dua warna", "Two colours")], ["clean", t("Bersih (bayangan lembut)", "Clean (soft shadow)")]]} />

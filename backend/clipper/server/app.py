@@ -740,6 +740,25 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
             body = out.read_bytes()
         return Response(body, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
+    @app.post("/api/preview/look-video")
+    def preview_look_video() -> dict:
+        """Video pendek teaser -> transisi -> judul (issue #68) dengan pengaturan tersimpan; ±1-2 dtk."""
+        from ..preview import PreviewError, render_preview_video
+
+        out = data / "preview" / "look.mp4"
+        try:
+            render_preview_video(Settings.load(data), data, out)
+        except PreviewError as exc:
+            raise HTTPException(500, tr(f"Pratinjau gagal dibuat: {exc}", f"The preview could not be made: {exc}"))
+        return {"url": f"/api/preview/look.mp4?v={int(out.stat().st_mtime * 1000)}"}
+
+    @app.get("/api/preview/look.mp4")
+    def preview_look_mp4():
+        out = data / "preview" / "look.mp4"
+        if not out.is_file():
+            raise HTTPException(404, tr("Pratinjau belum dibuat.", "No preview yet."))
+        return FileResponse(out, media_type="video/mp4", headers={"Cache-Control": "no-store"})
+
     def benchmark_jobs():
         return [j for j in jobs.jobs if j.kind == "benchmark"]
 

@@ -55,7 +55,7 @@ def slugify(text: str) -> str:
 
 
 TITLE_LOOK = ("style", "position", "uppercase", "font", "font_size", "color", "outline_color", "box_color",
-              "accent_color", "duration")
+              "accent_color", "duration", "title_in", "title_out", "punch_in", "flash_duration")
 
 
 def look_signature(settings: Settings) -> dict:

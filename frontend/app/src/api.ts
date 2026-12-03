@@ -304,6 +304,7 @@ export const api = {
   saveSettings: (patch: Settings) => call<Settings>("PATCH", "/api/settings", patch),
   pickLogo: () => call<{ picked: boolean; settings: Settings }>("POST", "/api/brand/logo/pick"),
   deleteLogo: () => call<Settings>("DELETE", "/api/brand/logo"),
+  previewVideo: () => call<{ url: string }>("POST", "/api/preview/look-video"),
   logoUrl: (v: string | number) => `/api/brand/logo?v=${encodeURIComponent(String(v))}`,
   system: () => call<SystemStatus>("GET", "/api/system"),
   startBenchmark: (apply = false) => call<Job>("POST", "/api/system/benchmark", { apply }),

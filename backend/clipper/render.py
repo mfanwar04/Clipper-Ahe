@@ -11,6 +11,8 @@ from .media import MediaError, VideoInfo, ffmpeg_bin, pick_video_encoder
 from .reframe import CropPlan, build_video_filter, effective_zoom
 from .subtitles import FONTS_DIR
 
+# transisi teaser -> klip yang dibuat dengan filter xfade FFmpeg (nama pengaturan -> nama xfade)
+XFADE = {"black": "fadeblack", "zoom": "zoomin", "slide": "slideleft", "circle": "circleopen", "blur": "hblur"}
 BASE_WIDTH = {"720p": 720, "1080p": 1080, "2k": 1440, "4k": 2160}
 # Mbps untuk 1080x1920 @30fps; diskalakan menurut jumlah piksel dan fps
 BITRATE_1080 = {"low": 4.0, "recommended": 8.0, "high": 14.0}
@@ -97,7 +99,8 @@ def render_clip(src: Path, info: VideoInfo, parts: list[Part], spec: OutputSpec,
 
     Sambungan:
       teaser -> teaser       : potong langsung (montase cepat)
-      teaser -> klip utama   : `transition` (flash = kilatan putih, dip = memudar lewat putih, cut)
+      teaser -> klip utama   : `transition` (flash = kilatan putih, dip = memudar lewat putih, cut, atau
+                               salah satu XFADE), lama `flash_duration`
       shot -> shot berurutan : potong langsung tanpa fade audio (waktu sumbernya bersambung)
     `sfx`: efek suara yang dicampur ke audio, tiap item (file, mulai_detik_output, lewati_detik, volume).
     `audio_gain_db`: penguatan akhir (normalisasi loudness); puncak dibatasi -1 dBFS.
@@ -147,7 +150,22 @@ def render_clip(src: Path, info: VideoInfo, parts: list[Part], spec: OutputSpec,
             if out_d:
                 afx.append(f"afade=t=out:st={max(part.duration - out_d, 0):.3f}:d={out_d}")
             chain.append(f"[{i}:a]{','.join(afx)}[pa{i}]")
-    if n > 1:
+    if n > 1 and transition in XFADE and first_main > 0:
+        # xfade (issue #68): frame terakhir teaser ditahan selama transisi lalu dibaurkan ke awal klip utama,
+        # sehingga klip utama (judul, subtitle, efek suara) tetap mulai tepat di detik sambungan
+        t = sum(p.duration for p in parts[:first_main])
+        d = min(max(flash_duration, 0.1), 1.0, parts[first_main].duration)
+        norm = f"fps={fps:g},format=yuv420p,settb=AVTB"
+        teaser = "".join(f"[{parts_v[i]}]" for i in range(first_main))
+        main = "".join(f"[{parts_v[i]}]" for i in range(first_main, n))
+        chain.append(f"{teaser}concat=n={first_main}:v=1:a=0,{norm},"
+                     f"tpad=stop_mode=clone:stop_duration={d:.3f}[vt]")
+        chain.append(f"{main}concat=n={n - first_main}:v=1:a=0,{norm}[vm]")
+        chain.append(f"[vt][vm]xfade=transition={XFADE[transition]}:duration={d:.3f}:offset={t:.3f}[vc]")
+        if info.has_audio:
+            chain.append("".join(f"[pa{i}]" for i in range(n)) + f"concat=n={n}:v=0:a=1[ac]")
+        last, audio = "vc", "ac"
+    elif n > 1:
         pairs = "".join(f"[{parts_v[i]}]" + (f"[pa{i}]" if info.has_audio else "") for i in range(n))
         chain.append(f"{pairs}concat=n={n}:v=1:a={1 if info.has_audio else 0}[vc]"
                      + ("[ac]" if info.has_audio else ""))

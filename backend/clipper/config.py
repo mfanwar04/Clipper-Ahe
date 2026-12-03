@@ -139,9 +139,11 @@ class HookSettings(BaseModel):
     max_pieces: int = 3
     # zoom pelan (push-in) selama teaser: 1.12 = membesar sampai 112% (1.0 = mati)
     punch_in: float = 1.12
-    # perpindahan dari teaser ke klip: flash = kilatan putih, dip = memudar lewat putih, cut = langsung
-    transition: Literal["dip", "flash", "cut"] = "flash"
-    # lama kilatan putih (detik): putih penuh sesaat lalu memudar
+    # perpindahan dari teaser ke klip: flash = kilatan putih, dip = memudar lewat putih, cut = langsung;
+    # dengan xfade FFmpeg (render.XFADE, issue #68): black = gelap sesaat, zoom, slide = geser,
+    # circle = lingkaran membuka, blur = kabur
+    transition: Literal["dip", "flash", "cut", "black", "zoom", "slide", "circle", "blur"] = "flash"
+    # lama transisi (detik); untuk flash: putih penuh sesaat lalu memudar
     flash_duration: float = 0.3
     # efek suara buatan app: whoosh di kilatan, hit saat judul muncul, swish antar-potongan teaser
     sfx: bool = True
@@ -164,6 +166,10 @@ class HookSettings(BaseModel):
     # posisi judul (tetap bergeser menjauhi wajah)
     position: Literal["center", "upper", "lower"] = "center"
     uppercase: bool = True
+    # animasi judul (issue #68): masuk pop = menghentak (video acuan), slide = naik dari bawah, zoom = membesar
+    # dari kecil, type = muncul per kata, drop = jatuh dari atas, fade = memudar; keluar fade/zoom/shrink/none
+    title_in: Literal["pop", "slide", "zoom", "type", "drop", "fade"] = "pop"
+    title_out: Literal["fade", "zoom", "shrink", "none"] = "fade"
     box_color: str = "#851a87"     # warna kotak untuk gaya box (Ungu Ahe)
     accent_color: str = "#ef851a"  # warna aksen untuk gaya accent (Oranye Ahe)
 

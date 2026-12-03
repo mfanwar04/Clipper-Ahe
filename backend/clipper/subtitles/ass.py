@@ -59,6 +59,54 @@ def title_band(obstacles: list[Obstacle] | None, start: float, end: float, hook:
     return c
 
 
+TITLE_OUT_MS = 220  # lama animasi keluar judul (zoom/shrink); pudar biasa 180 ms
+TYPE_STEP_MS = 90   # jeda antar-kata untuk animasi masuk "type"
+
+
+def title_animation(hook: HookSettings, x: int, y: int, dur_ms: int, scale: float) -> str:
+    """Tag ASS posisi + animasi masuk/keluar judul (issue #68). Waktu \\t relatif terhadap awal judul."""
+    pos = f"\\pos({x},{y})"
+    fade_in = 60
+    if hook.title_in == "slide":  # naik dari bawah
+        tags, fade_in = f"\\move({x},{y + int(140 * scale)},{x},{y},0,260)", 140
+    elif hook.title_in == "drop":  # jatuh dari atas lalu memantul sedikit
+        tags = (f"\\move({x},{y - int(220 * scale)},{x},{y},0,220)"
+                "\\t(220,290,\\fscx106\\fscy90)\\t(290,380,\\fscx100\\fscy100)")
+        fade_in = 80
+    elif hook.title_in == "zoom":  # membesar dari kecil
+        tags, fade_in = pos + "\\fscx35\\fscy35\\t(0,280,0.5,\\fscx100\\fscy100)", 120
+    elif hook.title_in == "fade":
+        tags, fade_in = pos, 320
+    elif hook.title_in == "type":  # per kata: lihat type_words
+        tags, fade_in = pos, 0
+    else:  # pop: "menghentak", jatuh dari besar ke ukuran normal bersamaan dengan efek suara hit
+        tags = pos + ("\\fscx125\\fscy125\\t(0,130,0.6,\\fscx94\\fscy94)"
+                      "\\t(130,230,\\fscx102\\fscy102)\\t(230,300,\\fscx100\\fscy100)")
+    out_ms = 180
+    a = max(dur_ms - TITLE_OUT_MS, 0)
+    if hook.title_out == "zoom":
+        tags += f"\\t({a},{dur_ms},1.6,\\fscx135\\fscy135)"
+        out_ms = TITLE_OUT_MS
+    elif hook.title_out == "shrink":
+        tags += f"\\t({a},{dur_ms},0.6,\\fscx20\\fscy20)"
+        out_ms = TITLE_OUT_MS
+    elif hook.title_out == "none":
+        out_ms = 0
+    return f"{tags}\\fad({fade_in},{out_ms})"
+
+
+def type_words(words: list[str], hook: HookSettings) -> list[str]:
+    """Animasi masuk "type": kata ke-i tak terlihat sampai i*TYPE_STEP_MS (tetap memakan tempat, baris tidak
+    bergeser). Alfa garis tepi dikembalikan ke nilai gaya (clean = bayangan transparan)."""
+    a3 = "&H70&" if hook.style == "clean" else "&H00&"
+    step = min(TYPE_STEP_MS, 900 // max(len(words), 1))
+    out = []
+    for i, w in enumerate(words):
+        t = i * step
+        out.append(f"{{\\1a&HFF&\\3a&HFF&\\4a&HFF&\\t({t},{t + 1},\\1a&H00&\\3a{a3}\\4a&H90&)}}{w}")
+    return out
+
+
 @dataclass
 class Phrase:
     words: list[Word]
@@ -186,10 +234,8 @@ class AssEngine:
         if hook.uppercase:
             words = [w.upper() for w in words]
         c = title_band(obstacles, start, start + duration, hook)
-        pos = f"\\an5\\pos({out_w // 2},{int(c * out_h)})"
-        # "menghentak": jatuh dari besar ke ukuran normal bersamaan dengan efek suara hit
-        pop = ("\\fscx125\\fscy125\\t(0,130,0.6,\\fscx94\\fscy94)"
-               "\\t(130,230,\\fscx102\\fscy102)\\t(230,300,\\fscx100\\fscy100)")
+        x, y = out_w // 2, int(c * out_h)
+        anim = title_animation(hook, x, y, int(duration * 1000), scale)
         t0, t1 = ass_time(start), ass_time(start + duration)
         style, extra, lines = "Hook", "", []
         if hook.style == "box":
@@ -205,7 +251,9 @@ class AssEngine:
             rect = f"m 0 0 l {out_w} 0 {out_w} {out_h} 0 {out_h}"
             lines.append(f"Dialogue: 1,{t0},{t1},Hook,,0,0,0,,{{\\an7\\pos(0,0)\\bord0\\shad0\\1c&H000000&"
                          f"\\1a&H48&\\fad(120,180)\\p1}}{rect}")
-        lines.append(f"Dialogue: 2,{t0},{t1},{style},,0,0,0,,{{{pos}{extra}{pop}\\fad(60,180)}}{' '.join(words)}")
+        if hook.title_in == "type":
+            words = type_words(words, hook)
+        lines.append(f"Dialogue: 2,{t0},{t1},{style},,0,0,0,,{{\\an5{extra}{anim}}}{' '.join(words)}")
         return "\n".join(lines)
 
     # pusat vertikal (0..1) tiap pilihan posisi, dipakai sebagai posisi awal penempatan bebas-wajah
