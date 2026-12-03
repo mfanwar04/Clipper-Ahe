@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import shutil
 import time
@@ -354,10 +355,15 @@ class Project:
                 gain_db = max(min(settings.export.loudness_target - loudness, 15.0), -12.0)
 
         out = self.clips_dir / f"{stem}.mp4"
-        render_clip(self.source, info, parts, spec, ass_path, settings.watermark, out,
+        # render ke file sementara lalu diganti sekaligus: selama render, web app dan pemutar tidak melihat
+        # file setengah jadi, dan hasil lama tetap utuh bila render gagal/dibatalkan
+        tmp = self.clips_dir / "_tmp" / f"{stem}.mp4"
+        tmp.parent.mkdir(exist_ok=True)
+        render_clip(self.source, info, parts, spec, ass_path, settings.watermark, tmp,
                     lambda f: progress(FACE_SHARE + (1 - FACE_SHARE) * min(f, 0.999), f"{stem} - render video"),
                     transition=settings.hook.transition, flash_duration=settings.hook.flash_duration,
                     sfx=sfx_inputs, audio_gain_db=gain_db)
+        os.replace(tmp, out)
         modes = sorted({pt.plan.mode for pt in parts if pt.kind == "main"})
         meta = clip.model_dump() | {"file": out.name, "encoder": spec.encoder,
                                     "width": spec.width, "height": spec.height,

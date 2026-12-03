@@ -1,0 +1,29 @@
+@echo off
+chcp 65001 >nul
+cd /d "%~dp0"
+title Clipper Hebat - server (jangan tutup jendela ini selama app dipakai)
+set URL=http://127.0.0.1:8765/
+if not exist backend\.venv\Scripts\python.exe goto belum_setup
+
+rem Sudah berjalan? Cukup buka jendela app-nya.
+powershell -NoProfile -Command "try { Invoke-WebRequest -UseBasicParsing %URL%api/health -TimeoutSec 2 | Out-Null; exit 0 } catch { exit 1 }"
+if not errorlevel 1 goto buka_saja
+
+echo Menyalakan Clipper Hebat...
+echo Jendela app terbuka sendiri dalam beberapa detik.
+echo Biarkan jendela hitam ini terbuka. Tutup jendela ini untuk mematikan app.
+echo.
+start "" /b powershell -NoProfile -WindowStyle Hidden -Command "for ($i = 0; $i -lt 120; $i++) { try { Invoke-WebRequest -UseBasicParsing %URL%api/health -TimeoutSec 1 | Out-Null; break } catch { Start-Sleep -Milliseconds 500 } }; try { Start-Process msedge -ArgumentList '--app=%URL%' } catch { Start-Process '%URL%' }"
+backend\.venv\Scripts\python.exe -m clipper serve --port 8765
+echo.
+echo Server berhenti. Jika ada pesan error di atas, foto layar ini dan kirim ke Claude.
+pause
+exit /b 0
+
+:buka_saja
+start "" msedge --app=%URL%
+exit /b 0
+
+:belum_setup
+echo Aplikasi belum dipasang. Jalankan setup.bat dulu.
+pause

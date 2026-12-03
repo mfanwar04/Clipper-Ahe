@@ -15,3 +15,6 @@ data/
 !backend/tests/fixtures/**
 *.egg-info/
 tools/
+
+# Frontend (hasil build ada di backend/clipper/server/static dan ikut di-commit)
+node_modules/

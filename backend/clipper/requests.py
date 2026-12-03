@@ -15,6 +15,15 @@ Aturan baca:
 - Judul: sisa teks di baris rentang, atau baris teks pertama sesudahnya.
 - Nama: baris teks terakhir sebelum rentang (setelah judul klip sebelumnya).
 - Entri ganda (rentang sama) dibuang dengan peringatan.
+- Template app (tombol "Salin template", format 00:00:00):
+
+    VIDEO: <judul video> (durasi 00:16:30)
+
+    MENIT: 00:01:10 - 00:02:05
+    JUDUL: judul klip
+
+  Baris "VIDEO:" diabaikan, label "MENIT:"/"JUDUL:" dibuang, dan blok kosong 00:00:00 - 00:00:00 dilewati
+  tanpa peringatan (sisa template yang belum diisi).
 """
 from __future__ import annotations
 
@@ -28,6 +37,9 @@ _T = r"\d{1,2}(?:[.:]\d{2}){1,2}"
 _T2 = r"\d{1,2}(?:[.:\-]\d{2})(?:[.:]\d{2})?"
 RANGE_RE = re.compile(rf"^\s*(?P<a>{_T})\s*(?:-|–|—|s/d|sd|sampai)\s*(?P<b>{_T2})(?![\d])\s*[-–:,.]?\s*(?P<rest>.*)$",
                       re.IGNORECASE)
+
+LABEL_RE = re.compile(r"^(?:MENIT|WAKTU|JUDUL)\s*:\s*", re.IGNORECASE)
+VIDEO_RE = re.compile(r"^VIDEO\s*:", re.IGNORECASE)
 
 MIN_SECONDS, MAX_SECONDS = 15.0, 180.0
 
@@ -65,6 +77,9 @@ def parse_requests(text: str, video_duration: float | None = None) -> tuple[list
     current: ClipRequest | None = None  # permintaan yang masih menunggu judul
     for n, raw in enumerate(text.splitlines(), 1):
         line = raw.strip().strip("\t")
+        if VIDEO_RE.match(line):
+            continue
+        line = LABEL_RE.sub("", line)
         if not line:
             continue
         m = RANGE_RE.match(line)
@@ -79,6 +94,9 @@ def parse_requests(text: str, video_duration: float | None = None) -> tuple[list
             name, last_text = last_text, ""
         a, b = _seconds(m["a"]), _seconds(m["b"])
         req = ClipRequest(a, b, title=m["rest"].strip(), name=name, line=n)
+        if a == 0 and b == 0:  # blok template yang belum diisi: judulnya (bila ada) ikut dibuang
+            current = None if req.title else req
+            continue
         if "-" in m["b"]:
             req.notes.append(f"waktu '{m['b']}' dibaca {fmt_time(b)}")
         current = None if req.title else req

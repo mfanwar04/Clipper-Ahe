@@ -6,6 +6,12 @@
       "runtimeExecutable": "python",
       "runtimeArgs": ["frontend/mockup/serve.py", "8765"],
       "port": 8765
+    },
+    {
+      "name": "app",
+      "runtimeExecutable": "backend/.venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "clipper", "serve", "--port", "8766"],
+      "port": 8766
     }
   ]
 }

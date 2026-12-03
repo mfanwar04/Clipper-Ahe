@@ -3,8 +3,9 @@
 Clipper otomatis: video panjang (podcast, live, YouTube) → klip vertikal 30–90 detik
 untuk TikTok, Reels, dan Shorts. Rencana lengkap ada di [PLAN.md](PLAN.md).
 
-> **Status: Tahap 1 (pipeline inti).** Belum ada tampilan web; untuk sementara app dipakai lewat
-> file `.bat`. Tampilan web dibuat di tahap 2.
+> **Status: Tahap 2 dimulai.** Tampilan web **Clipper Hebat** sudah bisa dicoba: klik dua kali
+> **`buka-clipper.bat`** (setelah `setup.bat`). Jendela hitam = server (biarkan terbuka); jendela app
+> terbuka sendiri. Semua di laptop ini saja. File `.bat` lama tetap bisa dipakai.
 
 ## Cara mencoba (Windows)
 
@@ -24,6 +25,7 @@ File `.bat` lain:
 
 | File | Gunanya |
 |---|---|
+| `buka-clipper.bat` | Buka web app Clipper Hebat (video baru, pilih klip, review, render, pengaturan, antrian). |
 | `pilih-ulang.bat` | AI memilih ulang klip dari proyek terakhir, lalu render. Tanpa transkripsi ulang. |
 | `render-ulang.bat` | Render ulang klip proyek terakhir dengan pengaturan terbaru. Tanpa AI (gratis). |
 | `bandingkan-transisi.bat` | Render 1 klip dengan 3 gaya transisi hook (dip, flash, cut) untuk dipilih. |

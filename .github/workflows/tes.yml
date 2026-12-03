@@ -43,3 +43,28 @@ jobs:
 
       - name: Jalankan tes
         run: uv run --no-sync python -m pytest -q -rs
+
+  web-app:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend/app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/app/package-lock.json
+
+      - name: Hasil build tampilan web ikut di-commit (laptop tim tidak punya Node)
+        shell: bash
+        run: test -f ../../backend/clipper/server/static/index.html
+
+      - name: Pasang paket web app
+        run: npm ci
+
+      - name: Cek tipe dan bangun tampilan web
+        run: npm run build
