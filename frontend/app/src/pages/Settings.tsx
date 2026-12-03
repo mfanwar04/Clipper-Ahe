@@ -229,6 +229,20 @@ export function SettingsPage({ tab }: { tab?: string }) {
             set={(v) => save({ ui: { language: v } }, v === "en" ? "Saved" : v === "id" ? "Disimpan" : t("Disimpan", "Saved")).then(() => setLang(v))}
             options={[["auto", t("Ikuti Windows", "Same as Windows")], ["en", "English (UK)"], ["id", "Bahasa Indonesia"]]} />
         </Row>
+        <Row label={t("Notifikasi Windows", "Windows notifications")} hint={t("Pop-up saat transkripsi, AI, atau render selesai atau gagal, walau jendela app diperkecil.", "A pop-up when transcription, AI or rendering finishes or fails, even with the app window minimised.")}>
+          <Switch label={t("Notifikasi Windows", "Windows notifications")} on={s.notify?.popup ?? true} set={set("notify", "popup")} />
+        </Row>
+        <Row label={t("Bunyi", "Sound")} hint={t("Nada naik = selesai, nada turun = gagal.", "Rising tone = finished, falling tone = failed.")}>
+          <Switch label={t("Bunyi notifikasi", "Notification sound")} on={s.notify?.sound ?? true} set={set("notify", "sound")} />
+        </Row>
+        <Row label={t("Coba notifikasi", "Try a notification")} hint={t("Kalau pop-up tidak muncul, periksa Pengaturan Windows > Sistem > Notifikasi (mode Jangan Ganggu).", "If no pop-up appears, check Windows Settings > System > Notifications (Do not disturb).")}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {([[true, t("Selesai", "Finished")], [false, t("Gagal", "Failed")]] as [boolean, string][]).map(([ok, l]) => (
+              <button key={l} className="btn sm" disabled={!(s.notify?.popup ?? true) && !(s.notify?.sound ?? true)}
+                onClick={() => api.notifyTest(ok).catch((e) => toast(e.message))}>{l}</button>
+            ))}
+          </div>
+        </Row>
         <Row label={t("Scan sistem & benchmark", "System scan & benchmark")} hint={t("Memilih pengaturan tercepat untuk laptop ini.", "Picks the fastest settings for this laptop.")}>
           <button className="btn sm" onClick={() => go("/pengaturan/sistem")}>{t("Buka", "Open")}</button>
         </Row>
