@@ -13,7 +13,17 @@ Perkiraan waktu: ±10 menit (belum termasuk menunggu render).
 | 5 | Render 2 klip (1 orang dan 2 orang) | Video diputar normal, judul + teaser + subtitle benar, NVENC terpakai |
 | 6 | Proyek lama dibuka | Terbuka tanpa diproses ulang, klip lama masih bisa diputar |
 | 7 | Link YouTube pendek milik sendiri | Terunduh; bila gagal, pesan menyarankan Update yt-dlp |
-| 8 | Update dari versi sebelumnya lalu "Kembali ke versi sebelumnya" | Data proyek, kunci API, pengaturan tetap utuh |
+| 8 | Pengaturan > Update app: update dari versi sebelumnya, lalu "Kembali ke versi sebelumnya", lalu update lagi | Jendela pembaru muncul dan tertutup sendiri, app terbuka lagi di versi yang benar (kaki sidebar), data proyek, kunci API, pengaturan utuh; cadangan di `dataackups` |
 | 9 | Pengaturan > Pemakaian AI setelah cek no. 3 | Panggilan pilih klip, teaser, juri tercatat di proyek yang benar; token wajar; biaya Rp mendekati tagihan di konsol penyedia |
 
 Catat hasilnya di PR rilis (centang per nomor). Satu saja gagal = jangan naikkan ke stabil.
+
+## Cara membuat rilis (update satu klik membaca rilis GitHub)
+
+1. **Beta:** di GitHub, Releases > *Draft a new release* > tag baru dari `main`, mis. `v0.2.0-beta.1`, centang
+   **Set as a pre-release**, tulis "Apa yang baru" (tampil di app), *Publish*. Hanya laptop bersaluran Beta yang melihatnya.
+2. Pakai beberapa hari di laptop pemilik, jalankan daftar uji di atas.
+3. **Stabil:** buat rilis baru tanpa centang pre-release, tag tanpa `-beta`, mis. `v0.2.0`, pada commit yang sama.
+   Laptop tim (saluran Stabil) lalu melihat tombol "Update sekarang".
+4. Nama tag wajib `vX.Y.Z` atau `vX.Y.Z-beta.N`; tag lain diabaikan app. Jangan memindahkan atau menghapus tag yang sudah dirilis
+   (laptop yang ingin kembali ke versi itu membutuhkannya).

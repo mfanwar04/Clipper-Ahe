@@ -210,6 +210,30 @@ export interface UsageReport {
   models: { llm: string; provider: string };
 }
 
+export interface Release {
+  tag: string;         // vX.Y.Z atau vX.Y.Z-beta.N
+  name: string;
+  beta: boolean;       // pre-release: hanya di saluran beta
+  notes: string;       // "Apa yang baru" (teks rilis GitHub)
+  date: string;        // YYYY-MM-DD
+  installed?: boolean;
+  newer?: boolean;
+}
+
+export interface UpdateStatus {
+  current: { mode: "git" | "zip"; version: string | null; exact: boolean; branch: string | null; dirty: boolean; commit: string | null };
+  channel: "stable" | "beta";
+  releases: Release[];
+  update: Release | null;    // versi baru di saluran ini
+  previous: Release | null;  // untuk "Kembali ke versi sebelumnya"
+  checked: string | null;
+  check_error: string | null;
+  blocked: string[];         // "dirty" | "no_uv"
+  last: { from: string | null; to: string; ok: boolean; error: string | null; time: string; libraries: boolean } | null;
+  busy: number;              // pekerjaan antrian yang belum selesai
+  can_restart: boolean;      // server dijalankan lewat buka-clipper (bisa menutup dirinya untuk update)
+}
+
 const P = (pid: string) => `/api/projects/${encodeURIComponent(pid)}`;
 
 export const api = {
@@ -244,6 +268,9 @@ export const api = {
   notifyTest: (ok: boolean) => call<{ popup: boolean; sound: boolean; error: string }>("POST", "/api/system/notify-test", { ok }),
   usage: (month = "") => call<UsageReport>("GET", `/api/usage?month=${encodeURIComponent(month)}`),
   usageCsvUrl: (month = "") => `/api/usage.csv?month=${encodeURIComponent(month)}`,
+  health: () => call<{ app: string; version: string; release: string | null }>("GET", "/api/health"),
+  updateStatus: (refresh = false) => call<UpdateStatus>("GET", `/api/update${refresh ? "?refresh=true" : ""}`),
+  updateApply: (tag: string) => call<{ tag: string; from: string | null }>("POST", "/api/update/apply", { tag }),
   refreshRate: () => call<ExchangeRate>("POST", "/api/usage/rate"),
   applyBenchmark: () => call<{ applied: SettingChange[]; settings: Settings }>("POST", "/api/system/apply"),
 };

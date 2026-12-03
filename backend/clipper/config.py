@@ -172,6 +172,12 @@ class UsageSettings(BaseModel):
     prices: dict[str, dict[str, float]] = Field(default_factory=dict)
 
 
+class UpdateSettings(BaseModel):
+    # update satu klik (clipper/updater.py): "stable" = rilis biasa (tim), "beta" = juga pre-release (pemilik)
+    channel: Literal["stable", "beta"] = "stable"
+    auto_check: bool = True  # periksa rilis baru di GitHub saat app dibuka (paling sering sekali sehari)
+
+
 SETTINGS_VERSION = 2
 
 
@@ -189,6 +195,7 @@ class Settings(BaseModel):
     ui: UiSettings = Field(default_factory=UiSettings)
     notify: NotifySettings = Field(default_factory=NotifySettings)
     usage: UsageSettings = Field(default_factory=UsageSettings)
+    update: UpdateSettings = Field(default_factory=UpdateSettings)
 
     @classmethod
     def load(cls, data_dir: Path | None = None) -> "Settings":
