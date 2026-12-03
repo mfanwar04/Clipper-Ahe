@@ -49,6 +49,8 @@ TITLES: dict[str, tuple[tuple[str, str], tuple[str, str]]] = {
                        ("Saran koreksi transkrip gagal", "Transcript fix suggestions failed")),
     "benchmark": (("Scan sistem selesai", "System scan finished"), ("Scan sistem gagal", "System scan failed")),
     "ytdlp": (("yt-dlp sudah diperbarui", "yt-dlp is up to date"), ("Update yt-dlp gagal", "yt-dlp update failed")),
+    "remotion": (("Subtitle Remotion siap dipakai", "Remotion subtitles are ready"),
+                 ("Pemasangan Remotion gagal", "Remotion setup failed")),
 }
 
 
@@ -77,7 +79,7 @@ def message(kind: str, status: str, title: str, error: str, result: dict, lang: 
     ok_t, fail_t = TITLES.get(kind, (("Pekerjaan selesai", "Job finished"), ("Pekerjaan gagal", "Job failed")))
     head = (ok_t if status == "done" else fail_t)[1 if en else 0]
     # judul pekerjaan tersimpan dalam bahasa Indonesia ("Render semua klip: <nama proyek>"); nama proyeknya saja
-    name = title.split(": ", 1)[1] if ": " in title else ("" if kind in ("benchmark", "ytdlp") else title)
+    name = title.split(": ", 1)[1] if ": " in title else ("" if kind in ("benchmark", "ytdlp", "remotion") else title)
     lines = [name] if name else []
     if status == "done":
         n = len(result.get("clips") or [])

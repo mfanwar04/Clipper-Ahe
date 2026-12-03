@@ -112,6 +112,12 @@ def make_handlers(data_dir: Path) -> dict:
 
         return update(rep)
 
+    def remotion_setup(job: Job, rep: Reporter) -> dict:
+        from ..remotion_setup import install
+
+        return install(rep, data_dir)
+
     return {"import": import_video, "transcribe": transcribe, "select": select, "manual": manual,
             "requests": requests, "rehook": rehook, "render": render, "fix_transcript": fix_transcript,
-            "benchmark": system_benchmark, "ytdlp": update_ytdlp}
+            "benchmark": system_benchmark, "ytdlp": update_ytdlp,
+            "remotion": remotion_setup}

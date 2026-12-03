@@ -21,3 +21,4 @@ node_modules/
 
 # Versi terpasang + daftar file app (update dari zip rilis, clipper/updater.py)
 .clipper-version.json
+remotion/build/

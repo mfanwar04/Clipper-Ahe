@@ -26,6 +26,8 @@ from .media import VideoInfo, probe
 from .models import ClipCandidate, Transcript
 
 log = logging.getLogger(__name__)
+FACE_SHARE = 0.4  # progres satu klip: analisis wajah 0-40%, render 40-100%
+MOTION_SHARE = 0.7  # progres satu klip saat memakai Remotion: wajah 0-40%, subtitle 40-70%, render 70-100%
 
 ProgressFn = Callable[[float, str], None]
 
@@ -278,6 +280,24 @@ class Project:
         voice = self._voice
         return lambda ts, mouth, seen, min_shot: voice.choose([start + t for t in ts], mouth, seen, min_shot)
 
+    def _motion_overlay(self, words, total, style, hook_text, hook, spec, info, breaks, title_start, obstacles,
+                        out_path: Path, stem: str, progress: ProgressFn) -> Path | None:
+        """Lapisan caption Remotion. Gagal/belum terpasang = None + peringatan (render lanjut dengan ASS)."""
+        from .subtitles import motion
+
+        try:
+            phrases = motion.layout_phrases(words, total, style, hook_text, hook, spec.height, breaks=breaks,
+                                            title_start=title_start, obstacles=obstacles)
+            props = motion.build_props(phrases, total, style, spec.width, spec.height, spec.fps or info.fps)
+            span = MOTION_SHARE - FACE_SHARE
+            return motion.render_overlay(props, out_path, lambda f: progress(
+                FACE_SHARE + span * min(f, 0.999), f"{stem} - subtitle Remotion"))
+        except motion.MotionError as exc:
+            msg = f"Subtitle Remotion tidak dipakai, kembali ke gaya biasa: {exc}"
+            log.warning(msg)
+            spec.warnings.append(msg)
+            return None
+
     def render(self, clip: ClipCandidate, settings: Settings, progress: ProgressFn = _noop,
                name: str | None = None) -> Path:
         from .media import snap_to_cuts
@@ -290,7 +310,6 @@ class Project:
         stem = name or clip.id
         info = self.video_info
         # progres satu klip: analisis wajah 0-40%, render 40-100% (jam & sisa waktu untuk seluruh klip)
-        FACE_SHARE = 0.4
         face_total = sum(b - a for a, b in (clip.teaser or [])) + (clip.end - clip.start)
         face_done = [0.0]
 
@@ -375,7 +394,8 @@ class Project:
         total = sum(pt.duration for pt in parts)
 
         # --- subtitle + judul ----------------------------------------------------------------
-        ass_path = None
+        ass_path = overlay_path = None
+        render_lo = FACE_SHARE  # progres: analisis wajah [Remotion] lalu render video
         # .ass TIDAK disimpan di samping .mp4: pemutar (VLC/MPC) memuat otomatis subtitle berawalan sama
         # dan menumpuknya di atas teks yang sudah dibakar, dengan font pengganti yang jelek.
         ass_dir = self.clips_dir / "_ass"
@@ -390,8 +410,15 @@ class Project:
                     words.append(w.model_copy(update={"start": w.start + offset, "end": w.end + offset}))
                 offset += part.duration
             hook = settings.hook if clip.hook else settings.hook.model_copy(update={"enabled": False})
+            sub_style = settings.subtitle
+            if sub_style.enabled and sub_style.engine == "remotion" and words:
+                overlay_path = self._motion_overlay(words, total, sub_style, clip.hook, hook, spec, info, breaks,
+                                                    title_start, obstacles, ass_dir / f"{stem}.mov", stem, progress)
+                if overlay_path is not None:  # subtitle dari Remotion; ASS hanya untuk judul
+                    render_lo = MOTION_SHARE
+                    sub_style = sub_style.model_copy(update={"enabled": False})
             ass_path = get_engine("ass").build(
-                words, total, settings.subtitle, clip.hook, hook, spec.width, spec.height,
+                words, total, sub_style, clip.hook, hook, spec.width, spec.height,
                 ass_dir / f"{stem}.ass", breaks=breaks, title_start=title_start,
                 obstacles=obstacles)
 
@@ -426,9 +453,11 @@ class Project:
         tmp = self.clips_dir / "_tmp" / f"{stem}.mp4"
         tmp.parent.mkdir(exist_ok=True)
         render_clip(self.source, info, parts, spec, ass_path, settings.watermark, tmp,
-                    lambda f: progress(FACE_SHARE + (1 - FACE_SHARE) * min(f, 0.999), f"{stem} - render video"),
+                    lambda f: progress(render_lo + (1 - render_lo) * min(f, 0.999), f"{stem} - render video"),
                     transition=settings.hook.transition, flash_duration=settings.hook.flash_duration,
-                    sfx=sfx_inputs, audio_gain_db=gain_db)
+                    sfx=sfx_inputs, audio_gain_db=gain_db, overlay_path=overlay_path)
+        if overlay_path is not None:
+            overlay_path.unlink(missing_ok=True)  # lapisan ProRes besar: hanya perlu selama render
         modes = sorted({pt.plan.mode for pt in parts if pt.kind == "main"})
         meta = clip.model_dump() | {"file": out.name, "encoder": spec.encoder,
                                     "width": spec.width, "height": spec.height,
