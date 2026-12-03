@@ -1,11 +1,11 @@
 # HANDOFF — status proyek untuk sesi berikutnya
 
-Terakhir diperbarui: 2026-12-03 (sesi ke-5). Nama app kini **Clipper Hebat**. Cabang kerja: `claude/magical-fermat-wsq4xo` (belum di-merge ke `main`). **Pengguna memberi izin tetap membuat pull request** (alur kerja baru di CLAUDE.md dan PLAN.md bagian 12); pengguna sendiri yang menekan Merge.
+Terakhir diperbarui: 2026-12-03 (sesi ke-5, akhir). Nama app kini **Clipper Hebat**. Cabang kerja: `claude/magical-fermat-wsq4xo`, diajukan ke `main` lewat **PR #2** (https://github.com/mfanwar04/Clipper-Ahe/pull/2, menutup issue #1; tes GitHub hijau; **menunggu pengguna menekan Merge**). **Pengguna memberi izin tetap membuat pull request** (alur kerja baru di CLAUDE.md dan PLAN.md bagian 12); pengguna sendiri yang menekan Merge.
 Baca juga: `CLAUDE.md` (cara kerja dan arsitektur), `PLAN.md` (keputusan produk yang sudah disepakati), `README.md` (cara pakai untuk pengguna).
 
 ## Cara memulai sesi baru
-Kalimat pembuka yang disarankan untuk pengguna: *"Lanjutkan di cabang claude/magical-fermat-wsq4xo. Baca HANDOFF.md dan CLAUDE.md dulu."*
-Jika sesi baru dimulai dari `main`, ia hanya akan melihat commit awal: pindah dulu dengan `git fetch origin claude/magical-fermat-wsq4xo && git checkout claude/magical-fermat-wsq4xo`.
+Kalimat pembuka yang disarankan untuk pengguna: *"Lanjut Kiriman A. Baca HANDOFF.md dan CLAUDE.md dulu."*
+Cek dulu apakah PR #2 sudah di-merge (`gh pr view 2 -R mfanwar04/Clipper-Ahe --json state`). **Sudah merge:** `git checkout main && git pull`, lalu tiap pekerjaan baru = issue + cabang baru dari `main` (mis. `kiriman-a/backend-api`) + PR. **Belum merge:** ingatkan pengguna untuk menekan Merge; jangan menumpuk pekerjaan baru di cabang PR #2.
 Pull request ke `main`: **izin tetap diberikan (sesi ke-5)**; setiap perubahan lewat issue -> cabang -> PR dengan tes otomatis -> pengguna menekan Merge. Jangan pernah merge sendiri.
 
 ## Konteks singkat
@@ -22,6 +22,12 @@ App lokal Windows untuk membuat klip vertikal dari video panjang. Pengguna adala
   Temuan saat membuat v2: (a) transkrip **tidak menyimpan probabilitas kata Whisper**, jadi "kata ragu" perlu perubahan di `transcribe/` (ditandai nanti); (b) teks judul di video = kolom `hook` kandidat, bukan `title` (editor memisahkan "teks judul di video" dan "judul postingan"); (c) hampir semua pengaturan di mockup sudah ada di `config.py` (5 template subtitle, watermark, export, layout 2 orang); yang belum: preset, unduh zip, kamera manual per bagian, biaya AI terukur; (d) video Pak Giyas punya subtitle bawaan sehingga hasil render menampilkan subtitle dobel (sudah diketahui, hanya video uji).
   **Mockup v2 disetujui lewat grill-me (sesi ke-5); semua keputusan tahap 2 dicatat di PLAN.md bagian 12** (nama Clipper Hebat, satu pengguna per laptop tanpa akses HP, dua bahasa en-GB/id, koreksi transkrip manual + AI dengan persetujuan, template permintaan 00:00:00, editor ikut tahap 2, versi render, scan sistem + benchmark, notifikasi, pemakaian AI + kurs otomatis, update satu klik beta/stabil + kembali ke versi lama, GitHub Issues + tes otomatis + PR). Tahap 2 = Kiriman A lalu Kiriman B.
 - Tahap 3 (editor + timeline waveform), 4 (pengaturan/preset/export lengkap di UI), 5 (installer + tombol update app): belum.
+
+## Perubahan sesi ke-5 (2026-12-03)
+1. **Mockup tahap 2** v1 lalu v2 (data dan video asli, editor klip, kontrol per klip, kondisi gagal); lihat bagian Status. `lihat-mockup.bat` **belum dicoba pengguna di Edge**.
+2. **Grill-me tahap 2:** semua keputusan di **PLAN.md bagian 12** (Clipper Hebat, dua bahasa, koreksi transkrip manual/AI, template permintaan `MENIT: 00:00:00 - 00:00:00`, editor ikut tahap 2 sebagai Kiriman B, versi render, scan sistem + benchmark, notifikasi, pemakaian AI + kurs otomatis, update satu klik beta/stabil + kembali ke versi lama, pengaman: Issues + tes + PR).
+3. **GitHub CLI** dipasang (winget, `C:\Program Files\GitHub CLI\gh.exe`, mungkin belum di PATH shell sesi) dan **login sebagai `mfanwar04`** dengan Git credential helper: **`git push` dari sesi kini berhasil** (tidak perlu lagi Push origin di GitHub Desktop). Remote diganti ke `https://github.com/mfanwar04/Clipper-Ahe.git` (huruf besar sesuai nama repo).
+4. **Fondasi pengaman:** `.github/workflows/tes.yml` (Windows, FFmpeg lewat choco, `uv sync --locked` tanpa paket CUDA, pytest; run pertama **93 lulus, total 62 dtk**), templat issue (`laporan-bug.yml`, `usulan-fitur.yml`) dan PR berbahasa Indonesia, `docs/daftar-uji-rilis.md`. Label `bug`/`fitur`/`ide`/`penting`, milestone "Kiriman A" (#1) dan "Kiriman B" (#2). Issue #1 + PR #2. **Auto-fix menyala** untuk PR #2 di sesi ini (app membangunkan sesi bila tes gagal/komentar).
 
 ## Perubahan sesi ke-4 (2026-12-03)
 1. **Hasil render-ulang Bikin Podcast (butir 1):** analisis suara seluruh video 50:30 = **±26 menit** dan memecah suara jadi **48 "orang"** (ambang 0,5 terlalu ketat untuk video ini). Tidak ada klip utama 2 orang; satu-satunya bagian 2 orang = potongan teaser ke-2 clip01 (3 dtk). Pengguna: "udah keren".
@@ -66,7 +72,7 @@ Terbukti di laptop pengguna: `setup.bat`, Whisper di GPU (video 13 menit ±81 dt
 - Pengguna memilih "campuran otomatis" untuk 2 orang; B-roll, kertas sobek, potongan reaksi ditunda ke v2 (`PLAN.md` bagian 11).
 
 ## Menunggu dari pengguna
-1. **Tekan Push origin di GitHub Desktop** (commit sesi ke-4 dan ke-5).
+1. **Tekan Merge di PR #2** (https://github.com/mfanwar04/Clipper-Ahe/pull/2) setelah tes hijau. Ini menjadikan `main` dasar stabil.
 2. Jalankan `pilih-ulang.bat` lalu `render-ulang.bat` di Bikin Podcast untuk menilai teaser dengan prompt baru (biaya API kecil).
 3. Video lain dengan **dua orang terlihat bersamaan** (kamera lebar) + label lewat `label-pembicara.bat` untuk validasi diarisasi per jendela (butir 3).
 4. Isi ucapan 8 detik pertama `dr_tirta.mp4` (opsional) dan warna brand AHE untuk garis tepi judul.
@@ -74,8 +80,9 @@ Terbukti di laptop pengguna: `setup.bat`, Whisper di GPU (video 13 menit ±81 dt
 ## Langkah berikutnya yang disarankan
 1. Nilai teaser hasil prompt baru bersama pengguna (`candidates.json`: `hook_note`, tidak ada potongan yang dipakai dua klip).
 2. Validasi diarisasi per jendela di video berlabel: `check-speaker` vs baseline "selalu kiri"; bila jendela pendek (teaser 3 dtk) dengan satu suara terpecah jadi 2, pertimbangkan `num_clusters=-1` + ambang untuk jendela < 20 dtk.
-3. Mulai **tahap 2, Kiriman A** sesuai PLAN.md bagian 12. Urutan yang disarankan: (a) **fondasi pengaman dulu**: gabungkan cabang ini ke `main` lewat PR pertama sebagai dasar stabil, cek `gh auth status` (bila belum login, pengguna membuat PR lewat GitHub Desktop), templat issue berbahasa Indonesia + label + milestone, GitHub Actions Windows yang menjalankan pytest; (b) backend FastAPI di atas `Project` (`pipeline.py` sudah memisahkan langkah; `clipper.requests` untuk daftar permintaan) dengan antrian satu per satu yang tersimpan; (c) frontend React (Node v24 / npm 11 ada di laptop; hasil build disimpan di repo agar laptop tim tidak butuh Node) mengikuti mockup v2; (d) koreksi transkrip manual + AI, simpan probabilitas kata Whisper; (e) scan sistem + benchmark, notifikasi, pemakaian AI, update satu klik, dua bahasa, profil brand. Kiriman B (editor + versi render) setelahnya.
-4. Tahap 5: tombol "Update app" (`git pull`) dan "Update yt-dlp".
+3. Lanjut **tahap 2, Kiriman A** sesuai PLAN.md bagian 12. (a) Fondasi pengaman: **SELESAI** (tinggal Merge PR #2). Berikutnya, masing-masing sebagai issue + cabang + PR terpisah di milestone "Kiriman A": (b) backend FastAPI di atas `Project` (`pipeline.py` sudah memisahkan langkah; `clipper.requests` untuk daftar permintaan) dengan antrian satu per satu yang tersimpan; (c) frontend React (Node v24 / npm 11 ada di laptop; hasil build disimpan di repo agar laptop tim tidak butuh Node) mengikuti mockup v2; (d) koreksi transkrip manual + AI, simpan probabilitas kata Whisper; (e) scan sistem + benchmark, notifikasi, pemakaian AI, update satu klik, dua bahasa, profil brand. Kiriman B (editor + versi render) setelahnya.
+4. Tahap 5: installer `ClipperHebat-Setup.exe` (Inno Setup). Tombol Update app dan Update yt-dlp sudah masuk Kiriman A.
+5. Opsional: ganti nama repo GitHub menjadi `clipper-hebat` (GitHub mengalihkan alamat lama; perbarui remote).
 
 ## Jebakan yang sudah pernah terjadi
 - Lockfile `uv` harus punya wheel Windows untuk semua paket CUDA (`required-environments` di `pyproject.toml`); `sherpa-onnx` ditambahkan dan `uv lock` sukses.
