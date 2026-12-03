@@ -784,6 +784,24 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
             active = next((j for j in ytdlp_jobs() if j.status in ("queued", "running")), None)
         return queued(active or jobs.submit("ytdlp", "Update yt-dlp"))
 
+    # --- subtitle Remotion (mesin motion graphics) ----------------------------------------------------
+    @app.get("/api/system/remotion")
+    def remotion_status() -> dict:
+        from .. import remotion_setup
+
+        with jobs.lock:
+            mine = [j for j in jobs.jobs if j.kind == "remotion"]
+            active = next((j for j in mine if j.status in ("queued", "running")), None)
+            last = next((j for j in reversed(mine) if j.status in ("done", "failed")), None)
+            views = (active.view() if active else None, last.view() if last else None)
+        return {**remotion_setup.status(), "job": views[0], "last": views[1]}
+
+    @app.post("/api/system/remotion", status_code=202)
+    def start_remotion_setup():
+        with jobs.lock:
+            active = next((j for j in jobs.jobs if j.kind == "remotion" and j.status in ("queued", "running")), None)
+        return queued(active or jobs.submit("remotion", "Pasang Remotion"))
+
     @app.post("/api/system/apply")
     def apply_benchmark() -> dict:
         result = sysbench.load_result(data)

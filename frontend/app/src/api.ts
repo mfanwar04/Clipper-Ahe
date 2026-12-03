@@ -136,6 +136,7 @@ export interface SystemResult {
 }
 export interface HardwareChange { what: "cpu" | "gpu" | "ram"; before: string; now: string }
 export interface SystemStatus { result: SystemResult | null; changes: SettingChange[]; job: Job | null; auto_start: boolean; notes: string; hardware_changed: HardwareChange[] }
+export interface RemotionStatus { installed: boolean; node: string | null; node_version: string | null; needs_update: boolean; project: boolean; job: Job | null; last: Job | null }
 export interface YtdlpStatus { version: string | null; job: Job | null; last: Job | null }
 
 export type Settings = Record<string, any>; // bentuknya mengikuti clipper/config.py (Settings)
@@ -308,6 +309,8 @@ export const api = {
   hardwareOk: () => call<{ ok: boolean }>("POST", "/api/system/hardware-ok"),
   ytdlp: () => call<YtdlpStatus>("GET", "/api/system/ytdlp"),
   updateYtdlp: () => call<Job>("POST", "/api/system/ytdlp", {}),
+  remotion: () => call<RemotionStatus>("GET", "/api/system/remotion"),
+  setupRemotion: () => call<Job>("POST", "/api/system/remotion", {}),
   makeReport: (body: { description: string; project_id: string; job_id: string; include_transcript: boolean }) =>
     call<ReportInfo>("POST", "/api/report", body),
   revealReport: (name: string) => call<{ ok: boolean }>("POST", `/api/report/${encodeURIComponent(name)}/reveal`),
