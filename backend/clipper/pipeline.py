@@ -237,7 +237,7 @@ class Project:
         work.teaser = []
         forced = settings.model_copy(update={"hook": settings.hook.model_copy(update={"always_teaser": True})})
         with self.usage_scope():
-            engineer_hooks([work], build_sentences(t), t.words, forced, t, taken=taken)
+            engineer_hooks([work], build_sentences(t), t.words, forced, t, taken=taken, require_pieces=True)
         if work.hook_note.startswith("teaser dilewati"):  # panggilan AI gagal (kunci, jaringan, saldo)
             raise ValueError("AI gagal mencari teaser: " + work.hook_note.split(": ", 1)[-1])
 

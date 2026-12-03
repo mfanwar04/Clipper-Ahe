@@ -562,7 +562,31 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
     def settings_view(s: Settings) -> dict:
         d = s.model_dump()
         d["api_keys"] = {k: _mask(v) for k, v in s.api_keys.model_dump().items()}
+        d["models"] = model_choices(s)
+        d["model_prices"] = model_prices(s)
         return d
+
+    def model_prices(s: Settings) -> dict[str, dict | None]:
+        """Tarif model yang sedang dipilih per penyedia (juga model "Lainnya" yang diketik pengguna)."""
+        from .. import usage
+
+        table = usage.price_table(s)
+        return {m: usage.find_price(m, table) for m in (s.llm.anthropic_model, s.llm.openai_model, s.llm.gemini_model)}
+
+    def model_choices(s: Settings) -> dict[str, list[dict]]:
+        """Pilihan model per penyedia untuk Pengaturan > AI, dengan tarif USD per 1 juta token."""
+        from .. import usage
+        from ..config import LLM_MODELS
+
+        table = usage.price_table(s)
+        out = {}
+        for provider, models in LLM_MODELS.items():
+            out[provider] = []
+            for mid, label_id, label_en in models:
+                p = usage.find_price(mid, table) or {}
+                out[provider].append({"id": mid, "label": tr(label_id, label_en),
+                                      "input": p.get("input"), "output": p.get("output")})
+        return out
 
     @app.get("/api/settings")
     def get_settings() -> dict:

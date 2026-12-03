@@ -96,6 +96,28 @@ def test_edit_and_remove_clip(env):
 
 
 # --- pengaturan --------------------------------------------------------------------------------------
+def test_settings_offer_model_choices_with_prices(env):
+    """Pengaturan > AI: pilihan model per penyedia dengan tarif; model yang dipilih tersimpan."""
+    client, _, _ = env
+    s = client.get("/api/settings").json()
+    ids = {p: [m["id"] for m in ms] for p, ms in s["models"].items()}
+    assert {"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"} <= set(ids["anthropic"])
+    sonnet = next(m for m in s["models"]["anthropic"] if m["id"] == "claude-sonnet-5-5")
+    assert (sonnet["input"], sonnet["output"]) == (2.0, 10.0)
+    assert s["llm"]["anthropic_model"] in ids["anthropic"]  # bawaan ada di daftar
+    # bawaan Gemini lama (gemini-2.5-flash) ditolak Google untuk kunci baru: 404
+    assert s["llm"]["gemini_model"] == "gemini-3.5-flash-lite" and s["llm"]["gemini_model"] in ids["gemini"]
+    assert all(m["input"] is not None for ms in s["models"].values() for m in ms)  # semua bertarif
+    r = client.patch("/api/settings", json={"llm": {"anthropic_model": "claude-sonnet-5-5"}}).json()
+    assert r["llm"]["anthropic_model"] == "claude-sonnet-5-5" and "models" in r
+    # model di luar daftar ("Lainnya") tetap boleh
+    r = client.patch("/api/settings", json={"llm": {"anthropic_model": "claude-fable-5-2"}}).json()
+    assert r["llm"]["anthropic_model"] == "claude-fable-5-2"
+    assert r["model_prices"]["claude-fable-5-2"] == {"input": 8.0, "output": 40.0}  # tarif tetap terlihat
+    r = client.patch("/api/settings", json={"llm": {"anthropic_model": "model-tak-dikenal"}}).json()
+    assert r["model_prices"]["model-tak-dikenal"] is None
+
+
 def test_settings_patch_saves_changes_and_never_returns_keys(env):
     client, _, data = env
     r = client.patch("/api/settings", json={"api_keys": {"anthropic": "sk-ant-rahasia-1234"},

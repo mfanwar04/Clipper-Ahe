@@ -196,3 +196,82 @@ def test_taken_ranges_are_not_reused_and_are_named_to_the_generator(monkeypatch)
     engineer_hooks([clip], sentences, tr.words, st, tr, taken=[(sentences[0].start, sentences[0].end)])
     assert "SUDAH DIPAKAI" in seen["user"] and ": 0" in seen["user"]
     assert clip.has_teaser and clip.teaser[0][0] > sentences[13].start  # baris 0 terpakai -> baris 14
+
+
+# --- kalimat panjang (cek 13 rilis v0.3.0: "cari teaser lain" selalu gagal di podcast) -----------------
+def long_line_transcript():
+    """Baris 0: satu kalimat 14 dtk tanpa titik (seperti transkrip podcast), dengan koma setelah kata
+    ke-5 dan jeda 0,5 dtk setelah kata ke-9. Baris 1-6: klip."""
+    toks = ("Tensinya selalu seratus lima puluh, kadang seratus enam puluh nggak pernah turun "
+            "di bawah itu sama sekali sampai sekarang").split()
+    words, t = [], 0.0
+    for i, w in enumerate(toks):
+        words.append(Word(start=t, end=t + 0.7, text=w))
+        t += 0.75 + (0.5 if i == 8 else 0.0)
+    words[-1].text += "."
+    segs = [Segment(start=words[0].start, end=words[-1].end, text=" ".join(w.text for w in words), words=words)]
+    t += 1.0
+    for i in range(6):
+        ws = [Word(start=t + k * 0.6, end=t + k * 0.6 + 0.5, text=x)
+              for k, x in enumerate(f"Isi klip nomor {i} menjelaskan ceritanya.".split())]
+        segs.append(Segment(start=ws[0].start, end=ws[-1].end, text=" ".join(w.text for w in ws), words=ws))
+        t = ws[-1].end + 0.4
+    tr = Transcript(language="id", duration=t, segments=segs)
+    sentences = build_sentences(tr)
+    clip = ClipCandidate(id="clip01", start=sentences[2].start, end=sentences[-1].end, title="T", reason="r")
+    return tr, sentences, clip, {s.index: s for s in sentences}
+
+
+def test_long_line_is_cut_at_a_natural_break_instead_of_rejected():
+    tr, sentences, clip, by = long_line_transcript()
+    assert sentences[0].end - sentences[0].start > 10  # satu baris panjang (sebelumnya: selalu ditolak)
+    p, reason = validate_piece(piece(0), by, tr.words, clip)
+    assert p is not None, reason
+    assert p.end - p.start <= hooks.PIECE_MAX + 0.5
+    assert p.text == "Tensinya selalu seratus lima puluh,"  # berhenti di koma, bukan di tengah kata
+
+
+def test_quote_picks_the_exact_part_of_a_long_line():
+    tr, sentences, clip, by = long_line_transcript()
+    p, reason = validate_piece({"start_line": 0, "end_line": 0, "quote": "kadang seratus enam puluh"},
+                               by, tr.words, clip)
+    assert p is not None, reason
+    assert p.text == "kadang seratus enam puluh"  # berhenti di jeda setelah "puluh"
+    assert abs(p.start - (tr.words[5].start - 0.05)) < 0.06 and p.end <= tr.words[9].start
+    # kutipan yang berhenti di tengah frasa (tanpa jeda/tanda baca) tetap ditolak
+    assert "terpotong" in validate_piece({"start_line": 0, "end_line": 0, "quote": "kadang seratus enam"},
+                                         by, tr.words, clip)[1]
+    # kutipan yang tidak ada di baris itu: kembali ke pemotongan otomatis
+    p2, _ = validate_piece({"start_line": 0, "end_line": 0, "quote": "kata yang tidak diucapkan"},
+                           by, tr.words, clip)
+    assert p2 is not None and p2.text.startswith("Tensinya")
+
+
+def test_note_says_pieces_broke_the_rules_not_that_the_judge_disliked_them(monkeypatch):
+    tr, sentences, clip, st, by = setup()
+    fake_llm(monkeypatch, {"clips": [{"id": "clip01", "candidates": [
+                 cand([piece(6)], title="Judul A"), cand([piece(8)], title="Judul B")]}]},
+             {"verdicts": [{"id": f"clip01#{n}", "stop_score": 6, "clear": True, "problem": "p",
+                            "better_screen_text": ""} for n in (1, 2)]})
+    engineer_hooks([clip], sentences, tr.words, st, tr)
+    assert not clip.has_teaser
+    assert "AI tidak menemukan potongan yang memenuhi aturan" in clip.hook_note
+    assert "2 usulan ditolak: di dalam klip" in clip.hook_note and "/10" not in clip.hook_note
+
+
+def test_require_pieces_asks_for_teaser_and_names_title_only_answer(monkeypatch):
+    tr, sentences, clip, st, by = setup()
+    seen = {}
+
+    def fake(settings, system, user, schema, **_):
+        if "pieces" in str(schema):
+            seen["user"], seen["schema"] = user, schema
+            return {"clips": [{"id": "clip01", "candidates": [cand([], title="Judul saja")]}]}
+        return {"verdicts": [{"id": "clip01#1", "stop_score": 6, "clear": True, "problem": "p",
+                              "better_screen_text": ""}]}
+
+    monkeypatch.setattr(hooks, "complete_json", fake)
+    engineer_hooks([clip], sentences, tr.words, st, tr, require_pieces=True)
+    assert "PENGGUNA MEMINTA TEASER" in seen["user"]
+    assert "quote" in str(seen["schema"])
+    assert clip.hook_note == "tanpa teaser: AI tidak mengusulkan potongan teaser (judul saja)"

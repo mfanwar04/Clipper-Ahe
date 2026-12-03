@@ -41,7 +41,27 @@ class LLMSettings(BaseModel):
     provider: Literal["anthropic", "openai", "gemini"] = "anthropic"
     anthropic_model: str = "claude-opus-5-5"
     openai_model: str = "gpt-5"
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"  # gemini-2.5-flash: 404 untuk kunci API baru (Des 2026)
+
+
+# Pilihan model di Pengaturan > AI (nama model, keterangan id, keterangan en). Model lain tetap bisa
+# diketik lewat "Lainnya". Tarif tiap model diambil dari usage.PRICES (+ harga yang diubah pengguna).
+LLM_MODELS: dict[str, list[tuple[str, str, str]]] = {
+    "anthropic": [
+        ("claude-opus-5-5", "Claude Opus 5.5 (terbaik, bawaan)", "Claude Opus 5.5 (best, default)"),
+        ("claude-sonnet-5-5", "Claude Sonnet 5.5 (lebih murah)", "Claude Sonnet 5.5 (cheaper)"),
+        ("claude-haiku-5-5", "Claude Haiku 5.5 (paling murah)", "Claude Haiku 5.5 (cheapest)"),
+    ],
+    "openai": [
+        ("gpt-5", "GPT-5 (bawaan)", "GPT-5 (default)"),
+        ("gpt-5-mini", "GPT-5 mini (lebih murah)", "GPT-5 mini (cheaper)"),
+        ("gpt-5-nano", "GPT-5 nano (paling murah)", "GPT-5 nano (cheapest)"),
+    ],
+    "gemini": [
+        ("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite (bawaan)", "Gemini 3.5 Flash-Lite (default)"),
+        ("gemini-2.5-pro", "Gemini 2.5 Pro", "Gemini 2.5 Pro"),
+    ],
+}
 
 
 class ApiKeys(BaseModel):

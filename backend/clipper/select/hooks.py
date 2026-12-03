@@ -23,7 +23,7 @@ from ..config import Settings
 from ..models import ClipCandidate, Sentence, Transcript, Word
 from .common import brand_rule, language_rule
 from .llm import LLMError, complete_json
-from .sentences import END_PUNCT, fmt_time, format_for_llm, pad_range
+from .sentences import END_PUNCT, SOFT_PUNCT, fmt_time, format_for_llm, pad_range
 
 log = logging.getLogger(__name__)
 
@@ -42,8 +42,9 @@ DANGLING_STARTS = {"itu", "dia", "mereka", "tersebut", "ia", "beliau", "it", "th
 
 _PIECE = {
     "type": "object",
-    "properties": {"start_line": {"type": "integer"}, "end_line": {"type": "integer"}},
-    "required": ["start_line", "end_line"],
+    "properties": {"start_line": {"type": "integer"}, "end_line": {"type": "integer"},
+                   "quote": {"type": "string"}},
+    "required": ["start_line", "end_line", "quote"],
     "additionalProperties": False,
 }
 GEN_SCHEMA = {
@@ -116,7 +117,10 @@ TEASER (tugasnya: HOOK kuat di detik pertama, lalu klip memberi KONTEKS PENUH):
 - SETIAP KLIP PUNYA TEASER BERBEDA: satu baris transkrip hanya boleh dipakai sebagai potongan
   untuk SATU klip. Jangan memakai baris yang sama atau tumpang tindih di klip lain, walau baris
   itu paling kuat; carikan potongan lain yang paling pas untuk klip tersebut.
-- Tiap potongan 1-4 detik (1-2 baris berurutan), total semua potongan 3-8 detik.
+- Tiap potongan 1-4 detik (kira-kira 3-12 kata), total semua potongan 3-8 detik.
+- Baris yang panjang (lihat selisih waktu ke baris berikutnya) BOLEH dipakai sebagian: isi quote
+  dengan kata-kata PERSIS dari baris itu (bagian yang paling kuat, 3-12 kata, utuh sebagai
+  ucapan). Kosongkan quote hanya bila seluruh baris dipakai dan barisnya memang pendek.
 - Pilih ucapan dengan stopping power: hasil atau klaim berani yang spesifik (angka, pencapaian,
   transformasi), emosi nyata (kaget, tidak percaya, tertawa, takut), konflik, pernyataan
   kontra-intuisi, atau pertanyaan yang memancing rasa penasaran.
@@ -137,7 +141,8 @@ JUDUL (screen_text):
   kejutan). Tanpa emoji, tanpa clickbait palsu.
 
 Beri sampai {max_candidates} kandidat per klip, urut dari yang terbaik. Isi:
-- pieces: daftar {{start_line, end_line}} (nomor baris transkrip, inklusif), urut sesuai urutan putar.
+- pieces: daftar {{start_line, end_line, quote}} (nomor baris transkrip, inklusif; quote = kata-kata
+  persis yang dipakai bila hanya sebagian baris, atau ""), urut sesuai urutan putar.
 - type: claim | open_loop | emotion | pain_point | contrarian | number.
 - screen_text: judul.
 - why: satu kalimat, kenapa penonton akan berhenti scroll.
@@ -180,6 +185,7 @@ class TeaserCandidate:
     screen_text: str = ""
     why: str = ""
     order: int = 0
+    rejected: list[str] = field(default_factory=list)  # alasan potongan usulan AI yang ditolak
 
     @property
     def text(self) -> str:
@@ -195,9 +201,50 @@ def _first_word(text: str) -> str:
     return re.sub(r"[^\w]", "", first).lower()
 
 
+def _tokens(text: str) -> list[str]:
+    return re.findall(r"\w+", text.lower())
+
+
+def _find_quote(span: list[Word], quote: str) -> list[Word] | None:
+    """Kata-kata `quote` (kutipan AI) di dalam `span`, dicocokkan per token tanpa tanda baca dan huruf
+    besar ("benar-benar" cocok dengan "benar -benar"). None bila tidak ditemukan persis."""
+    want = _tokens(quote)
+    if not want:
+        return None
+    flat = [(tok, i) for i, w in enumerate(span) for tok in _tokens(w.text)]
+    toks = [t for t, _ in flat]
+    for k in range(len(toks) - len(want) + 1):
+        if toks[k:k + len(want)] == want:
+            return span[flat[k][1]:flat[k + len(want) - 1][1] + 1]
+    return None
+
+
+def _cut_long(span: list[Word], words: list[Word]) -> list[Word]:
+    """Ambil bagian awal `span` yang muat PIECE_MAX dan berhenti di batas alami: akhir kalimat, koma,
+    atau jeda >= 0,3 dtk. Kalimat panjang tanpa tanda baca (umum di transkrip podcast) jadi tetap bisa
+    dipakai sebagian, bukan dibuang utuh."""
+    start = span[0].start
+    after = {id(w): nxt for w, nxt in zip(words, words[1:])}
+    best = None
+    for i, w in enumerate(span):
+        if w.end - start > PIECE_MAX:
+            break
+        nxt = after.get(id(w))
+        pause = (nxt.start - w.end) if nxt is not None else 1.0
+        if i + 1 >= MIN_WORDS and w.end - start >= PIECE_MIN and (
+                w.text.rstrip().endswith(END_PUNCT + SOFT_PUNCT) or pause >= 0.3):
+            best = i
+    if best is None:  # tanpa batas alami: kembalikan apa adanya, aturan di bawah memberi alasannya
+        return span
+    return span[:best + 1]
+
+
 def validate_piece(piece: dict, by_index: dict[int, Sentence], words: list[Word],
                    clip: ClipCandidate) -> tuple[Piece | None, str]:
-    """Periksa satu potongan teaser. Mengembalikan (Piece, "") atau (None, alasan)."""
+    """Periksa satu potongan teaser. Mengembalikan (Piece, "") atau (None, alasan).
+
+    Potongan = baris start_line..end_line, atau hanya kata-kata `quote` di dalamnya bila AI mengutip
+    sebagian baris. Bagian yang lebih dari PIECE_MAX dipotong di batas alami (`_cut_long`)."""
     try:
         hs, he = int(piece["start_line"]), int(piece["end_line"])
     except (KeyError, TypeError, ValueError):
@@ -206,12 +253,26 @@ def validate_piece(piece: dict, by_index: dict[int, Sentence], words: list[Word]
         hs, he = he, hs
     if hs not in by_index or he not in by_index:
         return None, "baris tidak ada"
-    while he > hs and by_index[he].end - by_index[hs].start > PIECE_MAX:
-        he -= 1
-    t_first, t_last = by_index[hs].start, by_index[he].end
+
+    def span_of(a: int, b: int) -> list[Word]:
+        lo, hi = by_index[a].start, by_index[b].end
+        return [w for w in words if w.start >= lo - 0.001 and w.end <= hi + 0.001]
+
+    span = _find_quote(span_of(hs, he), str(piece.get("quote") or "")) or []
+    if not span:  # tanpa kutipan (atau kutipan tidak cocok): baris utuh, buang baris akhir yang tak muat
+        while he > hs and by_index[he].end - by_index[hs].start > PIECE_MAX:
+            he -= 1
+        span = span_of(hs, he)
+    if span and span[-1].end - span[0].start > PIECE_MAX + 0.5:
+        span = _cut_long(span, words)
+    if span and len(span) < len(span_of(hs, he)):  # sebagian baris: teks dari kata-katanya
+        t_first, t_last = span[0].start, span[-1].end
+        text = " ".join(w.text.strip() for w in span)
+    else:
+        t_first, t_last = by_index[hs].start, by_index[he].end
+        text = " ".join(by_index[i].text.strip() for i in range(hs, he + 1) if i in by_index)
     if t_last > clip.start - CLIP_GAP and t_first < clip.end + CLIP_GAP:
         return None, "di dalam klip (akan terdengar dua kali)"
-    text = " ".join(by_index[i].text.strip() for i in range(hs, he + 1) if i in by_index)
     if t_last - t_first > PIECE_MAX + 0.5:
         return None, f"terlalu panjang ({t_last - t_first:.1f} dtk)"
 
@@ -237,7 +298,7 @@ def validate_piece(piece: dict, by_index: dict[int, Sentence], words: list[Word]
         return None, f"diawali rujukan tidak jelas ({word})"
     next_start = min((w.start for w in words if w.start >= t_last - 0.001), default=None)
     gap = (next_start - t_last) if next_start is not None else 1.0
-    if not text.rstrip().endswith(END_PUNCT) and gap < 0.3:
+    if not text.rstrip().endswith(END_PUNCT + SOFT_PUNCT) and gap < 0.3:
         return None, "terpotong di tengah kalimat"
     start, end = pad_range(words, t_first, t_last, head=0.05, tail=0.15)
     return Piece(round(start, 3), round(end, 3), text), ""
@@ -253,6 +314,7 @@ def validate_candidate(item: dict, by_index: dict[int, Sentence], words: list[Wo
         piece, reason = validate_piece(raw, by_index, words, clip)
         if piece is None:
             log.info("Potongan teaser %s ditolak: %s", clip.id, reason)
+            cand.rejected.append(reason)
             continue
         if any(piece.start < p.end and p.start < piece.end for p in cand.pieces):
             continue  # tumpang tindih dengan potongan lain
@@ -264,6 +326,7 @@ def validate_candidate(item: dict, by_index: dict[int, Sentence], words: list[Wo
             cand.pieces.pop()
         if cand.pieces and cand.duration < TEASER_MIN:
             log.info("Teaser %s terlalu pendek (%.1f dtk), judul saja", clip.id, cand.duration)
+            cand.rejected.append(f"teaser total terlalu pendek ({cand.duration:.1f} dtk)")
             cand.pieces = []
     if not cand.pieces and not cand.screen_text:
         return None, "tidak ada potongan valid dan tidak ada judul"
@@ -272,11 +335,12 @@ def validate_candidate(item: dict, by_index: dict[int, Sentence], words: list[Wo
 
 def engineer_hooks(clips: list[ClipCandidate], sentences: list[Sentence], words: list[Word],
                    settings: Settings, transcript: Transcript,
-                   taken: list[tuple[float, float]] | None = None) -> None:
+                   taken: list[tuple[float, float]] | None = None, require_pieces: bool = False) -> None:
     """Isi teaser/hook_text/hook (judul)/... pada klip. Gagal atau lemah: tanpa teaser.
 
     `taken` = rentang waktu yang tidak boleh dipakai lagi sebagai teaser (teaser klip lain, atau teaser
-    sekarang saat pengguna meminta teaser lain untuk satu klip)."""
+    sekarang saat pengguna meminta teaser lain untuk satu klip). `require_pieces`: pengguna sendiri
+    meminta teaser, jadi kandidat "judul saja" tidak diminta."""
     if not settings.hook.spoken or not clips:
         return
     keys = {id(c): c.id or f"klip{n}" for n, c in enumerate(clips, 1)}
@@ -301,6 +365,10 @@ def engineer_hooks(clips: list[ClipCandidate], sentences: list[Sentence], words:
     if blocked:
         user += ("\n\nBARIS YANG SUDAH DIPAKAI SEBAGAI TEASER (jangan dipakai lagi untuk potongan teaser): "
                  + ", ".join(str(i) for i in blocked))
+    if require_pieces:
+        user += ("\n\nPENGGUNA MEMINTA TEASER untuk klip ini: setiap kandidat WAJIB punya 1-3 potongan dari "
+                 "luar rentang baris klip (jangan kandidat judul saja). Pakai quote untuk mengambil "
+                 "sebagian baris yang panjang.")
     try:
         data = complete_json(settings, system, user, GEN_SCHEMA, kind="teaser")
     except LLMError as exc:
@@ -381,8 +449,16 @@ def engineer_hooks(clips: list[ClipCandidate], sentences: list[Sentence], words:
             # pengguna ingin setiap video punya teaser: pakai yang terbaik walau juri kurang puas
             teasers, forced = [max(with_pieces, key=lambda t: (t[2], -t[0].order))], True
         if not teasers:
+            rejected = [r for t in scored for r in t[0].rejected]
             if all_pieces and not with_pieces:
                 clip.hook_note = "tanpa teaser: semua kandidatnya sudah dipakai klip lain"
+            elif not all_pieces and rejected:
+                # bukan juri yang menolak: semua potongan usulan AI gugur di aturan potongan
+                kinds = list(dict.fromkeys(re.sub(r"\s*\(.*?\)", "", r) for r in rejected))
+                clip.hook_note = (f"tanpa teaser: AI tidak menemukan potongan yang memenuhi aturan "
+                                  f"({len(rejected)} usulan ditolak: {', '.join(kinds[:3])})")
+            elif not all_pieces and require_pieces:
+                clip.hook_note = "tanpa teaser: AI tidak mengusulkan potongan teaser (judul saja)"
             else:
                 top = max(with_pieces or scored, key=lambda t: t[2])
                 clip.hook_note = (f"tanpa teaser: terbaik hanya {top[2]}/10 "
