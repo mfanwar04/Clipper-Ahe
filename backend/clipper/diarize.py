@@ -142,7 +142,10 @@ def sides_from_stats(stats: dict[int, list[float]]) -> dict[int, int]:
     means = {k: v[1] / v[0] for k, v in stats.items() if v[0] >= 5}
     if not means:
         return {}
-    ref = max(means.values())  # orang yang mulut kirinya paling hidup = orang di kiri
+    # orang yang mulut kirinya paling hidup = orang di kiri. Lantai MIN_LEFT_MOUTH: bila mulut kiri
+    # nyaris diam untuk SEMUA suara (mis. jendela pendek yang hanya berisi orang kanan, dipecah jadi
+    # 2 suara), semuanya dianggap orang kanan, bukan salah satunya dipaksa jadi "kiri".
+    ref = max(max(means.values()), MIN_LEFT_MOUTH)
     return {k: (0 if m >= 0.5 * ref else 1) for k, m in means.items()}
 
 
@@ -153,6 +156,7 @@ def assign_sides(segs, parts) -> dict[int, int]:
     return sides_from_stats(stats)
 
 
+MIN_LEFT_MOUTH = 0.05  # median bacaan mulut orang yang sedang bicara ±0,09
 WINDOW_PAD = 5.0     # detik audio tambahan di kiri-kanan rentang yang dianalisis
 ID_STRIDE = 100      # id suara jendela ke-k = k*ID_STRIDE + id lokal (unik antar-jendela)
 

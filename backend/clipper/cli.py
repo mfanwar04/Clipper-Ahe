@@ -405,15 +405,17 @@ def cmd_label_speaker(args: argparse.Namespace) -> None:
 
 
 def cmd_diarize(args: argparse.Namespace) -> None:
-    """Analisis suara seluruh video proyek (siapa bicara kapan) dan simpan ke diarization.json."""
+    """Diagnosis: analisis suara SELURUH video (lambat) ke diarization-full.json. Render tidak memakainya;
+    render menganalisis per klip sendiri (diarization.json)."""
     from . import diarize
 
     project = _pick_project(args.project)
     t0 = time.time()
     segs = diarize.diarize(project.source, args.threshold)
-    diarize.save(segs, project.path / "diarization.json")
+    out = project.path / "diarization-full.json"
+    diarize.save(segs, out)
     print(f"{len(segs)} segmen, {len({s for _, _, s in segs})} suara berbeda ({time.time() - t0:.0f} detik). "
-          f"Tersimpan: {project.path / 'diarization.json'}")
+          f"Tersimpan: {out}")
 
 
 def cmd_check_speaker(args: argparse.Namespace) -> None:

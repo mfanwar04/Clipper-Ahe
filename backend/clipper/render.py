@@ -120,7 +120,8 @@ def render_clip(src: Path, info: VideoInfo, parts: list[Part], spec: OutputSpec,
             # zoompan menghasilkan 1 frame per frame masuk: samakan dulu fps-nya dengan output, kalau tidak
             # sumber 25 fps di output 30 fps kehabisan frame dan gambar membeku ±0,5 dtk sebelum sambungan.
             # Diperbesar 2x dulu supaya pembulatan posisi zoom tidak membuat gambar bergetar.
-            fx.append(f"fps={fps:g},scale={spec.width * 2}:{spec.height * 2}:flags=bicubic,"
+            up = 2 if spec.width <= 1440 else 1  # 4K: tanpa upscale (terlalu berat, getarnya sudah kecil)
+            fx.append(f"fps={fps:g},scale={spec.width * up}:{spec.height * up}:flags=bicubic,"
                       f"zoompan=z='1+{part.push:.4f}*on/{frames}':d=1:x='iw/2-(iw/zoom/2)':"
                       f"y='(ih-ih/zoom)*0.2':s={spec.width}x{spec.height}:fps={fps:g}")
         if transition == "dip" and first_main > 0:

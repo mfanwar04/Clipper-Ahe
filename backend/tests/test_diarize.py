@@ -89,3 +89,12 @@ def test_old_full_video_diarization_file_is_replaced(tmp_path, monkeypatch):
     v.choose([1.0, 2.0], np.zeros((2, 2)), np.ones((2, 2), dtype=bool), 1.5)
     saved = json.loads((tmp_path / "diarization.json").read_text(encoding="utf-8"))
     assert saved["windows"] == [[0.0, 7.0]] and all(s < d.ID_STRIDE for _, _, s in saved["segments"])
+
+
+def test_window_with_only_the_right_person_is_not_forced_to_left():
+    from clipper.diarize import sides_from_stats
+
+    # 2 suara di jendela pendek, mulut kiri nyaris diam untuk keduanya -> keduanya orang kanan
+    assert sides_from_stats({0: [10, 0.1], 1: [8, 0.12]}) == {0: 1, 1: 1}
+    # bacaan normal tetap: yang mulut kirinya hidup = kiri
+    assert sides_from_stats({0: [10, 1.5], 1: [8, 0.1]}) == {0: 0, 1: 1}

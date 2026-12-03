@@ -72,3 +72,18 @@ def test_render_with_flash_and_sfx(tmp_path):
                               "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True, check=True).stdout
         return np.frombuffer(raw, dtype=np.uint8).mean()
     assert brightness(1.02) > 200 and brightness(2.5) < 60
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="butuh ffmpeg")
+def test_sfx_follow_speech_loudness(tmp_path):
+    from clipper.sfx import speech_gain
+
+    def tone(name, vol):
+        out = tmp_path / name
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=f=200:d=3,volume={vol}",
+                        str(out)], check=True)
+        return out
+    loud, quiet = speech_gain(tone("a.wav", 1.0), 0, 3), speech_gain(tone("b.wav", 0.05), 0, 3)
+    # nada uji ±-21 dBFS (3 dB di bawah acuan -18) -> ±0,71; nada sangat pelan dibatasi 0,3
+    assert 0.65 < loud < 0.77 and quiet == 0.3
+    assert speech_gain(tmp_path / "tidak-ada.wav", 0, 3) == 1.0

@@ -8,6 +8,8 @@ Puncak (PEAK) tiap efek dipakai render agar efek "kena" tepat di titik sambungan
 """
 from __future__ import annotations
 
+import re
+import subprocess
 import wave
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,6 +21,9 @@ SFX_VERSION = 1  # naikkan bila suara diubah, supaya file cache dibuat ulang
 
 # detik dari awal file sampai puncaknya
 PEAK = {"whoosh": 0.36, "hit": 0.0, "swish": 0.09}
+# Level LEVEL disetel (dan disetujui pengguna) pada podcast Bikin Podcast: RMS rentang klip ±-18 dBFS. Video yang lebih pelan/keras
+# disesuaikan (`speech_gain`) supaya efek selalu terdengar sedikit di atas suara bicara, tidak mengagetkan.
+REF_SPEECH_DB = -18.0
 # volume dasar tiap efek (dikali hook.sfx_volume)
 LEVEL = {"whoosh": 0.45, "hit": 0.6, "swish": 0.25}
 
@@ -117,6 +122,25 @@ def ensure_sfx(folder: Path) -> dict[str, Path]:
             write_wav(synth(name), path)
         paths[name] = path
     return paths
+
+
+def speech_gain(source: Path, start: float, end: float) -> float:
+    """Pengali volume efek dari kerasnya suara bicara di rentang klip (1,0 bila gagal diukur)."""
+    from .media import ffmpeg_bin
+
+    try:
+        out = subprocess.run(
+            [ffmpeg_bin(), "-hide_banner", "-ss", f"{start:.3f}", "-t", f"{max(end - start, 0.5):.3f}",
+             "-i", str(source), "-vn", "-af", "astats=measure_overall=RMS_level:measure_perchannel=none",
+             "-f", "null", "-"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=120).stderr
+        m = re.findall(r"RMS level dB:\s*(-?[\d.]+|-inf)", out)
+        level = float(m[-1]) if m and m[-1] != "-inf" else None
+    except (OSError, subprocess.SubprocessError, ValueError):
+        level = None
+    if level is None:
+        return 1.0
+    return float(min(max(10 ** ((level - REF_SPEECH_DB) / 20), 0.3), 1.5))
 
 
 def plan_events(part_kinds: list[tuple[str, float, bool]], title_shown: bool, volume: float = 1.0) -> list[SfxEvent]:

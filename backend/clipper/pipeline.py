@@ -305,11 +305,13 @@ class Project:
         # --- efek suara buatan app (whoosh di kilatan, hit saat judul, swish antar-teaser) ----------
         sfx_events, sfx_inputs = [], []
         if settings.hook.sfx and info.has_audio:
-            from .sfx import ensure_sfx, plan_events
+            from .sfx import ensure_sfx, plan_events, speech_gain
 
+            main_parts = [pt for pt in parts if pt.kind == "main"]
+            gain = speech_gain(self.source, main_parts[0].start, main_parts[-1].end) if main_parts else 1.0
             sfx_events = plan_events([(pt.kind, pt.duration, pt.contiguous) for pt in parts],
                                      title_shown=bool(settings.hook.enabled and clip.hook),
-                                     volume=settings.hook.sfx_volume)
+                                     volume=settings.hook.sfx_volume * gain)
             if settings.hook.transition == "cut":  # tanpa kilatan, tanpa whoosh
                 sfx_events = [e for e in sfx_events if e.name != "whoosh"]
             if sfx_events:
