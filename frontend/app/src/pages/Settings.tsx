@@ -242,7 +242,7 @@ export function SettingsPage({ tab }: { tab?: string }) {
             <Row label={t("Subtitle", "Subtitles")}><Switch label={t("Subtitle", "Subtitles")} on={s.subtitle.enabled} set={set("subtitle", "enabled")} /></Row>
             <Row label={t("Gaya", "Style")}>
               <Choice label={t("Gaya subtitle", "Subtitle style")} value={s.subtitle.template} set={set("subtitle", "template")}
-                options={[["pop", "Pop"], ["karaoke", "Karaoke"], ["highlight", t("Sorot kata", "Word highlight")], ["minimal", "Minimal"], ["slide", t("Geser", "Slide")]]} />
+                options={[["pop", "Pop"], ["karaoke", "Karaoke"], ["highlight", t("Sorot kata", "Word highlight")], ["minimal", "Minimal"], ["slide", t("Geser", "Slide")], ["bounce", t("Muncul per kata", "Word by word")], ["box", t("Kotak", "Box")], ["word", t("Satu kata", "One word")]]} />
             </Row>
             <Row label={t("Posisi", "Position")} hint={t("Subtitle otomatis menghindari wajah.", "Subtitles automatically avoid faces.")}>
               <Choice label={t("Posisi", "Position")} value={s.subtitle.position} set={set("subtitle", "position")}

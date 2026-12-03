@@ -108,7 +108,7 @@ class ReframeSettings(BaseModel):
 
 class SubtitleStyle(BaseModel):
     enabled: bool = True
-    template: Literal["karaoke", "pop", "highlight", "minimal", "slide"] = "pop"
+    template: Literal["karaoke", "pop", "highlight", "minimal", "slide", "bounce", "box", "word"] = "pop"
     font: str = "Poppins"
     bold: bool = True
     font_size: int = 96  # pada lebar output 1080

@@ -73,7 +73,7 @@ WORDS = [Word(start=i * 0.4, end=i * 0.4 + 0.35, text=f"kata{i}") for i in range
 
 def test_ass_uses_face_free_positions_and_hook_becomes_obstacle(tmp_path):
     face = [Obstacle(0, 5, 0.58, 0.80)]
-    for tpl in ("karaoke", "pop", "highlight", "minimal", "slide"):
+    for tpl in ("karaoke", "pop", "highlight", "minimal", "slide", "bounce", "box", "word"):
         out = AssEngine().build(WORDS, 3.0, SubtitleStyle(template=tpl), "Hook uji", HookSettings(hide_subtitles=False),
                                 1080, 1920, tmp_path / f"{tpl}.ass", title_start=0.0, obstacles=list(face))
         text = out.read_text(encoding="utf-8")
