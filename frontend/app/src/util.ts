@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { dec, locale } from "./i18n";
 
 /** 754.2 -> "12:34"; di atas satu jam "1:02:03". */
 export function fmt(s: number | null | undefined): string {
@@ -15,11 +16,11 @@ export function fmtHms(s: number): string {
 }
 
 export function fmtDate(epoch: number): string {
-  return new Date(epoch * 1000).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return new Date(epoch * 1000).toLocaleString(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
 export function fmtSize(bytes: number): string {
-  if (bytes > 1e9) return (bytes / 1e9).toFixed(1).replace(".", ",") + " GB";
+  if (bytes > 1e9) return dec(bytes / 1e9) + " GB";
   return Math.max(1, Math.round(bytes / 1e6)) + " MB";
 }
 

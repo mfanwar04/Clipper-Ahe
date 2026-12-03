@@ -2,17 +2,21 @@
 import { useState } from "react";
 import { api, Settings as S } from "../api";
 import { Later } from "../components/Modal";
+import { LangPref, t } from "../i18n";
 import { useApp } from "../state";
 import { clsx, useLoad } from "../util";
 
 type Tab = "ai" | "pilih" | "judul" | "subtitle" | "export" | "transkripsi";
-const TABS: [Tab, string][] = [["ai", "AI & kunci API"], ["pilih", "Pilih klip"], ["judul", "Judul & teaser"], ["subtitle", "Subtitle"], ["export", "Export"], ["transkripsi", "Transkripsi & kamus"]];
+const tabs = (): [Tab, string][] => [
+  ["ai", t("AI & kunci API", "AI & API keys")], ["pilih", t("Pilih klip", "Finding clips")], ["judul", t("Judul & teaser", "Title & teaser")],
+  ["subtitle", t("Subtitle", "Subtitles")], ["export", t("Export", "Export")], ["transkripsi", t("Transkripsi & kamus", "Transcription & dictionary")],
+];
 
-const KEYS: [string, string, string][] = [
+const keyList = (): [string, string, string][] => [
   ["anthropic", "Anthropic (Claude)", "console.anthropic.com"],
   ["openai", "OpenAI", "platform.openai.com"],
   ["gemini", "Google Gemini", "aistudio.google.com"],
-  ["groq", "Groq (transkripsi lewat internet)", "console.groq.com"],
+  ["groq", t("Groq (transkripsi lewat internet)", "Groq (transcription over the internet)"), "console.groq.com"],
 ];
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
@@ -41,13 +45,14 @@ function Choice<T extends string>({ value, set, options, label }: { value: T; se
 }
 
 export function SettingsPage({ tab }: { tab?: string }) {
-  const { go, toast } = useApp();
+  const { go, toast, setLang } = useApp();
   const { data: s, error, setData } = useLoad(api.settings, []);
   const [keys, setKeys] = useState<Record<string, string>>({});
   const [dict, setDict] = useState<string | null>(null);
+  const TABS = tabs();
   const cur: Tab = TABS.some(([k]) => k === tab) ? (tab as Tab) : "ai";
 
-  const save = async (patch: S, msg = "Disimpan") => {
+  const save = async (patch: S, msg = t("Disimpan", "Saved")) => {
     try {
       setData(await api.saveSettings(patch));
       toast(msg);
@@ -58,18 +63,18 @@ export function SettingsPage({ tab }: { tab?: string }) {
   const set = (section: string, key: string) => (value: unknown) => save({ [section]: { [key]: value } });
   const num = (section: string, key: string, min: number, max: number) => (e: React.FocusEvent<HTMLInputElement>) => {
     const v = Number(e.target.value.replace(",", "."));
-    if (!Number.isFinite(v) || v < min || v > max) { toast(`Isi angka ${min} sampai ${max}`); e.target.value = String(s?.[section]?.[key]); return; }
+    if (!Number.isFinite(v) || v < min || v > max) { toast(t(`Isi angka ${min} sampai ${max}`, `Enter a number from ${min} to ${max}`)); e.target.value = String(s?.[section]?.[key]); return; }
     if (v !== s?.[section]?.[key]) set(section, key)(v);
   };
 
   if (error) return <div className="note warn">{error}</div>;
-  if (!s) return <p className="muted">Memuat pengaturan...</p>;
+  if (!s) return <p className="muted">{t("Memuat pengaturan...", "Loading settings...")}</p>;
   const dictText = dict ?? Object.entries(s.transcription.replacements as Record<string, string>).map(([a, b]) => `${a} = ${b}`).join("\n");
 
   return (
     <>
-      <h1>Pengaturan</h1>
-      <p className="sub">Perubahan langsung disimpan dan dipakai untuk pekerjaan berikutnya. Yang tidak diubah tetap mengikuti bawaan app.</p>
+      <h1>{t("Pengaturan", "Settings")}</h1>
+      <p className="sub">{t("Perubahan langsung disimpan dan dipakai untuk pekerjaan berikutnya. Yang tidak diubah tetap mengikuti bawaan app.", "Changes are saved straight away and used for the next job. Anything you have not changed follows the app defaults.")}</p>
       <div className="tabs" role="tablist">
         {TABS.map(([k, l]) => (
           <button key={k} className={clsx("tab", k === cur && "on")} role="tab" aria-selected={k === cur} onClick={() => go(`/pengaturan/${k}`)}>{l}</button>
@@ -78,143 +83,147 @@ export function SettingsPage({ tab }: { tab?: string }) {
       <div className="card">
         {cur === "ai" ? (
           <>
-            <Row label="AI yang dipakai" hint="Untuk memilih klip, menulis judul, caption, dan teaser.">
+            <Row label={t("AI yang dipakai", "AI provider")} hint={t("Untuk memilih klip, menulis judul, caption, dan teaser.", "Used to choose clips and write titles, captions and teasers.")}>
               <Choice label="AI" value={s.llm.provider} set={set("llm", "provider")}
                 options={[["anthropic", "Claude (Anthropic)"], ["openai", "OpenAI"], ["gemini", "Gemini"]]} />
             </Row>
-            <Row label="Model" hint="Nama model sesuai penyedia yang dipilih.">
+            <Row label="Model" hint={t("Nama model sesuai penyedia yang dipilih.", "Model name for the chosen provider.")}>
               <input type="text" key={s.llm.provider} defaultValue={s.llm[`${s.llm.provider}_model`]}
                 onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== s.llm[`${s.llm.provider}_model`] && set("llm", `${s.llm.provider}_model`)(e.target.value.trim())} />
             </Row>
-            {KEYS.map(([k, label, where]) => {
+            {keyList().map(([k, label, where]) => {
               const st = s.api_keys[k] as { set: boolean; hint: string };
               return (
-                <Row key={k} label={`Kunci API ${label}`} hint={st.set ? `Tersimpan (${st.hint}). Kunci tidak pernah ditampilkan utuh.` : `Belum diisi. Dapatkan di ${where}.`}>
+                <Row key={k} label={`${t("Kunci API", "API key:")} ${label}`} hint={st.set ? t(`Tersimpan (${st.hint}). Kunci tidak pernah ditampilkan utuh.`, `Saved (${st.hint}). The key is never shown in full.`) : t(`Belum diisi. Dapatkan di ${where}.`, `Not set. Get one at ${where}.`)}>
                   <div className="row" style={{ flexWrap: "nowrap" }}>
-                    <input type="password" autoComplete="off" value={keys[k] ?? ""} placeholder={st.set ? "ganti kunci..." : "tempel kunci..."}
-                      onChange={(e) => setKeys({ ...keys, [k]: e.target.value })} aria-label={`Kunci API ${label}`} />
-                    <button className="btn sm" disabled={!keys[k]?.trim()} onClick={() => { save({ api_keys: { [k]: keys[k].trim() } }, "Kunci API disimpan"); setKeys({ ...keys, [k]: "" }); }}>Simpan</button>
-                    {st.set ? <button className="btn sm ghost" onClick={() => confirm(`Hapus kunci API ${label}?`) && save({ api_keys: { [k]: "" } }, "Kunci API dihapus")}>Hapus</button> : null}
+                    <input type="password" autoComplete="off" value={keys[k] ?? ""} placeholder={st.set ? t("ganti kunci...", "replace key...") : t("tempel kunci...", "paste key...")}
+                      onChange={(e) => setKeys({ ...keys, [k]: e.target.value })} aria-label={`${t("Kunci API", "API key:")} ${label}`} />
+                    <button className="btn sm" disabled={!keys[k]?.trim()} onClick={() => { save({ api_keys: { [k]: keys[k].trim() } }, t("Kunci API disimpan", "API key saved")); setKeys({ ...keys, [k]: "" }); }}>{t("Simpan", "Save")}</button>
+                    {st.set ? <button className="btn sm ghost" onClick={() => confirm(t(`Hapus kunci API ${label}?`, `Delete the ${label} API key?`)) && save({ api_keys: { [k]: "" } }, t("Kunci API dihapus", "API key deleted"))}>{t("Hapus", "Delete")}</button> : null}
                   </div>
                 </Row>
               );
             })}
-            <Row label="Bahasa caption & hashtag" hint="Terpisah dari bahasa tampilan app.">
-              <Choice label="Bahasa caption" value={s.selection.metadata_language} set={set("selection", "metadata_language")}
-                options={[["auto", "Ikuti bahasa video"], ["id", "Indonesia"], ["en", "Inggris"]]} />
+            <Row label={t("Bahasa caption & hashtag", "Caption & hashtag language")} hint={t("Terpisah dari bahasa tampilan app.", "Separate from the app's display language.")}>
+              <Choice label={t("Bahasa caption", "Caption language")} value={s.selection.metadata_language} set={set("selection", "metadata_language")}
+                options={[["auto", t("Ikuti bahasa video", "Same as the video")], ["id", t("Indonesia", "Indonesian")], ["en", t("Inggris", "English")]]} />
             </Row>
-            <Row label="Pemakaian & biaya AI"><Later what="Kiriman A: catat token dan biaya per panggilan AI, total per bulan dan per proyek" /></Row>
+            <Row label={t("Pemakaian & biaya AI", "AI usage & cost")}><Later what={t("Kiriman A: catat token dan biaya per panggilan AI, total per bulan dan per proyek", "Release A: tokens and cost per AI call, totals per month and per project")} /></Row>
           </>
         ) : null}
         {cur === "pilih" ? (
           <>
-            <Row label="Jumlah klip maksimal" hint="Mode Otomatis dan Arahan.">
+            <Row label={t("Jumlah klip maksimal", "Maximum number of clips")} hint={t("Mode Otomatis dan Arahan.", "Automatic and Guided modes.")}>
               <input type="number" min={1} max={30} defaultValue={s.selection.max_clips} onBlur={num("selection", "max_clips", 1, 30)} />
             </Row>
-            <Row label="Durasi klip minimal (detik)">
+            <Row label={t("Durasi klip minimal (detik)", "Minimum clip length (seconds)")}>
               <input type="number" min={10} max={180} defaultValue={s.selection.min_duration} onBlur={num("selection", "min_duration", 10, 180)} />
             </Row>
-            <Row label="Durasi klip maksimal (detik)">
+            <Row label={t("Durasi klip maksimal (detik)", "Maximum clip length (seconds)")}>
               <input type="number" min={15} max={300} defaultValue={s.selection.max_duration} onBlur={num("selection", "max_duration", 15, 300)} />
             </Row>
-            <Row label="Tata letak 2 orang" hint="Otomatis = gantian pembicara untuk giliran panjang, atas-bawah saat saling sahut.">
-              <Choice label="Tata letak" value={s.reframe.two_person_layout} set={set("reframe", "two_person_layout")}
-                options={[["auto", "Otomatis"], ["switch", "Gantian pembicara"], ["stack", "Atas-bawah"]]} />
+            <Row label={t("Tata letak 2 orang", "Two-person layout")} hint={t("Otomatis = gantian pembicara untuk giliran panjang, atas-bawah saat saling sahut.", "Automatic = follow the speaker for long turns, top-and-bottom split for quick exchanges.")}>
+              <Choice label={t("Tata letak", "Layout")} value={s.reframe.two_person_layout} set={set("reframe", "two_person_layout")}
+                options={[["auto", t("Otomatis", "Automatic")], ["switch", t("Gantian pembicara", "Follow the speaker")], ["stack", t("Atas-bawah", "Top and bottom")]]} />
             </Row>
           </>
         ) : null}
         {cur === "judul" ? (
           <>
-            <Row label="Teaser di awal klip" hint="Potongan pendek dari bagian lain video sebelum judul.">
+            <Row label={t("Teaser di awal klip", "Teaser at the start")} hint={t("Potongan pendek dari bagian lain video sebelum judul.", "Short pieces from elsewhere in the video, before the title.")}>
               <Switch label="Teaser" on={s.hook.spoken} set={set("hook", "spoken")} />
             </Row>
-            <Row label="Selalu pakai teaser" hint="Bila juri AI menilai semua teaser kurang kuat, tetap pakai yang terbaik.">
-              <Switch label="Selalu teaser" on={s.hook.always_teaser} set={set("hook", "always_teaser")} />
+            <Row label={t("Selalu pakai teaser", "Always use a teaser")} hint={t("Bila juri AI menilai semua teaser kurang kuat, tetap pakai yang terbaik.", "If the AI judge rates every teaser as weak, use the best one anyway.")}>
+              <Switch label={t("Selalu teaser", "Always teaser")} on={s.hook.always_teaser} set={set("hook", "always_teaser")} />
             </Row>
-            <Row label="Transisi teaser ke judul">
-              <Choice label="Transisi" value={s.hook.transition} set={set("hook", "transition")} options={[["flash", "Kilatan putih"], ["dip", "Gelap sesaat"], ["cut", "Potong langsung"]]} />
+            <Row label={t("Transisi teaser ke judul", "Teaser-to-title transition")}>
+              <Choice label={t("Transisi", "Transition")} value={s.hook.transition} set={set("hook", "transition")} options={[["flash", t("Kilatan putih", "White flash")], ["dip", t("Gelap sesaat", "Dip to black")], ["cut", t("Potong langsung", "Straight cut")]]} />
             </Row>
-            <Row label="Efek suara" hint="Whoosh di kilatan, hit saat judul muncul.">
-              <Switch label="Efek suara" on={s.hook.sfx} set={set("hook", "sfx")} />
+            <Row label={t("Efek suara", "Sound effects")} hint={t("Whoosh di kilatan, hit saat judul muncul.", "A whoosh at the flash, a hit when the title appears.")}>
+              <Switch label={t("Efek suara", "Sound effects")} on={s.hook.sfx} set={set("hook", "sfx")} />
             </Row>
-            <Row label="Judul besar di video">
-              <Switch label="Judul" on={s.hook.enabled} set={set("hook", "enabled")} />
+            <Row label={t("Judul besar di video", "Big on-screen title")}>
+              <Switch label={t("Judul", "Title")} on={s.hook.enabled} set={set("hook", "enabled")} />
             </Row>
-            <Row label="Lama judul tampil (detik)">
+            <Row label={t("Lama judul tampil (detik)", "Title shown for (seconds)")}>
               <input type="number" step={0.1} min={1} max={6} defaultValue={s.hook.duration} onBlur={num("hook", "duration", 1, 6)} />
             </Row>
-            <Row label="Warna garis tepi judul" hint="Bawaan: Ungu Ahe #851a87.">
+            <Row label={t("Warna garis tepi judul", "Title outline colour")} hint={t("Bawaan: Ungu Ahe #851a87.", "Default: Ahe Purple #851a87.")}>
               <div className="row" style={{ flexWrap: "nowrap" }}>
-                <input type="color" value={s.hook.outline_color} onChange={(e) => set("hook", "outline_color")(e.target.value)} aria-label="Warna garis tepi" />
+                <input type="color" value={s.hook.outline_color} onChange={(e) => set("hook", "outline_color")(e.target.value)} aria-label={t("Warna garis tepi", "Outline colour")} />
                 <code>{s.hook.outline_color}</code>
-                {s.hook.outline_color.toLowerCase() !== "#851a87" ? <button className="btn sm ghost" onClick={() => set("hook", "outline_color")("#851a87")}>Ungu Ahe</button> : null}
+                {s.hook.outline_color.toLowerCase() !== "#851a87" ? <button className="btn sm ghost" onClick={() => set("hook", "outline_color")("#851a87")}>{t("Ungu Ahe", "Ahe Purple")}</button> : null}
               </div>
             </Row>
           </>
         ) : null}
         {cur === "subtitle" ? (
           <>
-            <Row label="Subtitle"><Switch label="Subtitle" on={s.subtitle.enabled} set={set("subtitle", "enabled")} /></Row>
-            <Row label="Gaya">
-              <Choice label="Gaya subtitle" value={s.subtitle.template} set={set("subtitle", "template")}
-                options={[["pop", "Pop"], ["karaoke", "Karaoke"], ["highlight", "Sorot kata"], ["minimal", "Minimal"], ["slide", "Geser"]]} />
+            <Row label={t("Subtitle", "Subtitles")}><Switch label={t("Subtitle", "Subtitles")} on={s.subtitle.enabled} set={set("subtitle", "enabled")} /></Row>
+            <Row label={t("Gaya", "Style")}>
+              <Choice label={t("Gaya subtitle", "Subtitle style")} value={s.subtitle.template} set={set("subtitle", "template")}
+                options={[["pop", "Pop"], ["karaoke", "Karaoke"], ["highlight", t("Sorot kata", "Word highlight")], ["minimal", "Minimal"], ["slide", t("Geser", "Slide")]]} />
             </Row>
-            <Row label="Posisi" hint="Subtitle otomatis menghindari wajah.">
-              <Choice label="Posisi" value={s.subtitle.position} set={set("subtitle", "position")}
-                options={[["middle", "Tengah bawah"], ["bottom", "Bawah"], ["center", "Tengah"], ["top", "Atas"]]} />
+            <Row label={t("Posisi", "Position")} hint={t("Subtitle otomatis menghindari wajah.", "Subtitles automatically avoid faces.")}>
+              <Choice label={t("Posisi", "Position")} value={s.subtitle.position} set={set("subtitle", "position")}
+                options={[["middle", t("Tengah bawah", "Lower middle")], ["bottom", t("Bawah", "Bottom")], ["center", t("Tengah", "Centre")], ["top", t("Atas", "Top")]]} />
             </Row>
-            <Row label="Huruf besar semua"><Switch label="Kapital" on={s.subtitle.uppercase} set={set("subtitle", "uppercase")} /></Row>
-            <Row label="Kata per baris">
+            <Row label={t("Huruf besar semua", "All capitals")}><Switch label={t("Kapital", "Capitals")} on={s.subtitle.uppercase} set={set("subtitle", "uppercase")} /></Row>
+            <Row label={t("Kata per baris", "Words per line")}>
               <input type="number" min={1} max={8} defaultValue={s.subtitle.words_per_line} onBlur={num("subtitle", "words_per_line", 1, 8)} />
             </Row>
-            <Row label="Warna sorot">
-              <input type="color" value={s.subtitle.highlight_color} onChange={(e) => set("subtitle", "highlight_color")(e.target.value)} aria-label="Warna sorot" />
+            <Row label={t("Warna sorot", "Highlight colour")}>
+              <input type="color" value={s.subtitle.highlight_color} onChange={(e) => set("subtitle", "highlight_color")(e.target.value)} aria-label={t("Warna sorot", "Highlight colour")} />
             </Row>
-            <Row label="Sembunyikan subtitle saat judul tampil"><Switch label="Sembunyikan" on={s.hook.hide_subtitles} set={set("hook", "hide_subtitles")} /></Row>
+            <Row label={t("Sembunyikan subtitle saat judul tampil", "Hide subtitles while the title shows")}><Switch label={t("Sembunyikan", "Hide")} on={s.hook.hide_subtitles} set={set("hook", "hide_subtitles")} /></Row>
           </>
         ) : null}
         {cur === "export" ? (
           <>
-            <Row label="Rasio"><Choice label="Rasio" value={s.export.aspect} set={set("export", "aspect")} options={[["9:16", "9:16 (TikTok, Reels, Shorts)"], ["4:5", "4:5"], ["1:1", "1:1"]]} /></Row>
-            <Row label="Resolusi"><Choice label="Resolusi" value={s.export.resolution} set={set("export", "resolution")} options={[["720p", "720p"], ["1080p", "1080p"], ["2k", "2K"], ["4k", "4K"]]} /></Row>
-            <Row label="Frame per detik"><Choice label="FPS" value={s.export.fps} set={set("export", "fps")} options={[["source", "Ikuti video"], ["24", "24"], ["25", "25"], ["30", "30"], ["50", "50"], ["60", "60"]]} /></Row>
-            <Row label="Kualitas (bitrate)"><Choice label="Bitrate" value={s.export.bitrate} set={set("export", "bitrate")} options={[["low", "Hemat"], ["recommended", "Disarankan"], ["high", "Tinggi"]]} /></Row>
-            <Row label="Format video"><Choice label="Codec" value={s.export.codec} set={set("export", "codec")} options={[["h264", "H.264 (paling cocok)"], ["hevc", "HEVC (lebih kecil)"]]} /></Row>
-            <Row label="Pemroses render" hint="Otomatis memakai kartu grafis bila ada.">
-              <Choice label="Encoder" value={s.export.encoder} set={set("export", "encoder")} options={[["auto", "Otomatis"], ["gpu", "Kartu grafis"], ["cpu", "Prosesor"]]} />
+            <Row label={t("Rasio", "Aspect ratio")}><Choice label={t("Rasio", "Aspect ratio")} value={s.export.aspect} set={set("export", "aspect")} options={[["9:16", "9:16 (TikTok, Reels, Shorts)"], ["4:5", "4:5"], ["1:1", "1:1"]]} /></Row>
+            <Row label={t("Resolusi", "Resolution")}><Choice label={t("Resolusi", "Resolution")} value={s.export.resolution} set={set("export", "resolution")} options={[["720p", "720p"], ["1080p", "1080p"], ["2k", "2K"], ["4k", "4K"]]} /></Row>
+            <Row label={t("Frame per detik", "Frames per second")}><Choice label="FPS" value={s.export.fps} set={set("export", "fps")} options={[["source", t("Ikuti video", "Same as the video")], ["24", "24"], ["25", "25"], ["30", "30"], ["50", "50"], ["60", "60"]]} /></Row>
+            <Row label={t("Kualitas (bitrate)", "Quality (bitrate)")}><Choice label="Bitrate" value={s.export.bitrate} set={set("export", "bitrate")} options={[["low", t("Hemat", "Economy")], ["recommended", t("Disarankan", "Recommended")], ["high", t("Tinggi", "High")]]} /></Row>
+            <Row label={t("Format video", "Video format")}><Choice label="Codec" value={s.export.codec} set={set("export", "codec")} options={[["h264", t("H.264 (paling cocok)", "H.264 (most compatible)")], ["hevc", t("HEVC (lebih kecil)", "HEVC (smaller)")]]} /></Row>
+            <Row label={t("Pemroses render", "Render with")} hint={t("Otomatis memakai kartu grafis bila ada.", "Automatic uses the graphics card when there is one.")}>
+              <Choice label="Encoder" value={s.export.encoder} set={set("export", "encoder")} options={[["auto", t("Otomatis", "Automatic")], ["gpu", t("Kartu grafis", "Graphics card")], ["cpu", t("Prosesor", "Processor")]]} />
             </Row>
-            <Row label="Kerasnya suara (LUFS)" hint="-14 = standar TikTok/Reels. 0 = tidak diubah.">
+            <Row label={t("Kerasnya suara (LUFS)", "Loudness (LUFS)")} hint={t("-14 = standar TikTok/Reels. 0 = tidak diubah.", "-14 = TikTok/Reels standard. 0 = unchanged.")}>
               <input type="number" step={1} min={-30} max={0} defaultValue={s.export.loudness_target} onBlur={num("export", "loudness_target", -30, 0)} />
             </Row>
           </>
         ) : null}
         {cur === "transkripsi" ? (
           <>
-            <Row label="Cara transkripsi" hint="Di laptop ini gratis (butuh kartu grafis agar cepat); lewat internet berbayar kecil.">
-              <Choice label="Mesin transkripsi" value={s.transcription.engine} set={set("transcription", "engine")}
-                options={[["local", "Di laptop ini (Whisper)"], ["groq", "Lewat internet: Groq"], ["openai", "Lewat internet: OpenAI"]]} />
+            <Row label={t("Cara transkripsi", "Transcription")} hint={t("Di laptop ini gratis (butuh kartu grafis agar cepat); lewat internet berbayar kecil.", "On this laptop it is free (a graphics card makes it fast); over the internet it costs a little.")}>
+              <Choice label={t("Mesin transkripsi", "Transcription engine")} value={s.transcription.engine} set={set("transcription", "engine")}
+                options={[["local", t("Di laptop ini (Whisper)", "On this laptop (Whisper)")], ["groq", t("Lewat internet: Groq", "Over the internet: Groq")], ["openai", t("Lewat internet: OpenAI", "Over the internet: OpenAI")]]} />
             </Row>
-            <Row label="Model Whisper" hint="large-v3-turbo = cepat dan akurat.">
+            <Row label={t("Model Whisper", "Whisper model")} hint={t("large-v3-turbo = cepat dan akurat.", "large-v3-turbo = fast and accurate.")}>
               <Choice label="Model" value={s.transcription.local_model} set={set("transcription", "local_model")}
-                options={[["large-v3-turbo", "large-v3-turbo"], ["large-v3", "large-v3 (lebih lambat)"], ["medium", "medium"], ["small", "small (cepat)"]]} />
+                options={[["large-v3-turbo", "large-v3-turbo"], ["large-v3", t("large-v3 (lebih lambat)", "large-v3 (slower)")], ["medium", "medium"], ["small", t("small (cepat)", "small (fast)")]]} />
             </Row>
             <div className="field" style={{ marginTop: 14 }}>
-              <label className="f" htmlFor="dict">Kamus koreksi (satu per baris: salah = benar)</label>
+              <label className="f" htmlFor="dict">{t("Kamus koreksi (satu per baris: salah = benar)", "Correction dictionary (one per line: wrong = right)")}</label>
               <textarea id="dict" value={dictText} onChange={(e) => setDict(e.target.value)} style={{ minHeight: 160 }} />
-              <div className="hint">Dipakai otomatis setelah transkripsi dan saat render (subtitle, judul). Penulisan merek: "Ahe".</div>
+              <div className="hint">{t('Dipakai otomatis setelah transkripsi dan saat render (subtitle, judul). Penulisan merek: "Ahe".', 'Applied automatically after transcription and when rendering (subtitles, title). Brand spelling: "Ahe".')}</div>
               <button className="btn" style={{ marginTop: 8 }} disabled={dict == null} onClick={() => {
                 const rep: Record<string, string> = {};
                 for (const l of (dict ?? "").split("\n")) { const [a, b] = l.split("="); if (a?.trim() && b?.trim()) rep[a.trim()] = b.trim(); }
-                save({ transcription: { replacements: rep } }, "Kamus disimpan").then(() => setDict(null));
-              }}>Simpan kamus</button>
+                save({ transcription: { replacements: rep } }, t("Kamus disimpan", "Dictionary saved")).then(() => setDict(null));
+              }}>{t("Simpan kamus", "Save dictionary")}</button>
             </div>
           </>
         ) : null}
       </div>
       <div className="card" style={{ marginTop: 16 }}>
-        <Row label="Bahasa tampilan"><Later what="Kiriman A: English (UK) dan Bahasa Indonesia" /></Row>
-        <Row label="Scan sistem & benchmark"><Later what="Kiriman A: memilih pengaturan tercepat untuk laptop ini" /></Row>
-        <Row label="Update app & yt-dlp"><Later what="Kiriman A: update satu klik, saluran beta/stabil" /></Row>
+        <Row label={t("Bahasa tampilan", "Display language")} hint={t("Bawaan mengikuti bahasa Windows.", "By default this follows the Windows language.")}>
+          <Choice<LangPref> label={t("Bahasa tampilan", "Display language")} value={(s.ui?.language ?? "auto") as LangPref}
+            set={(v) => save({ ui: { language: v } }, v === "en" ? "Saved" : v === "id" ? "Disimpan" : t("Disimpan", "Saved")).then(() => setLang(v))}
+            options={[["auto", t("Ikuti Windows", "Same as Windows")], ["en", "English (UK)"], ["id", "Bahasa Indonesia"]]} />
+        </Row>
+        <Row label={t("Scan sistem & benchmark", "System scan & benchmark")}><Later what={t("Kiriman A: memilih pengaturan tercepat untuk laptop ini", "Release A: picks the fastest settings for this laptop")} /></Row>
+        <Row label={t("Update app & yt-dlp", "Update app & yt-dlp")}><Later what={t("Kiriman A: update satu klik, saluran beta/stabil", "Release A: one-click update, beta/stable channels")} /></Row>
       </div>
     </>
   );

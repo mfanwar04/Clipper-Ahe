@@ -1,6 +1,7 @@
 // Detail proyek: 4 langkah (Transkrip -> Pilih klip -> Review klip -> Hasil).
 import { useEffect } from "react";
 import { api, Job, ProjectDetail } from "../api";
+import { t } from "../i18n";
 import { useApp, isActive } from "../state";
 import { cleanName, clsx, fmt, useLoad } from "../util";
 import { Review } from "./Review";
@@ -8,7 +9,12 @@ import { Results } from "./Results";
 import { SelectStep } from "./SelectStep";
 import { TranscriptStep } from "./TranscriptStep";
 
-const STEPS: [string, string][] = [["transkrip", "Transkrip"], ["pilih", "Pilih klip"], ["review", "Review klip"], ["hasil", "Hasil"]];
+const steps = (): [string, string][] => [
+  ["transkrip", t("Transkrip", "Transcript")],
+  ["pilih", t("Pilih klip", "Find clips")],
+  ["review", t("Review klip", "Review clips")],
+  ["hasil", t("Hasil", "Results")],
+];
 
 export interface StepProps {
   p: ProjectDetail;
@@ -28,14 +34,16 @@ export function ProjectPage({ pid, step }: { pid: string; step?: string }) {
     return () => clearInterval(h);
   }, [rendering, reload]);
 
+  const back = <button className="btn sm ghost back" onClick={() => go("/proyek")}>&larr; {t("Semua proyek", "All projects")}</button>;
   if (error) return (
     <>
-      <button className="btn sm ghost back" onClick={() => go("/proyek")}>&larr; Semua proyek</button>
+      {back}
       <div className="note warn" style={{ marginTop: 12 }}>{error}</div>
     </>
   );
-  if (!p) return <p className="muted">Memuat proyek...</p>;
+  if (!p) return <p className="muted">{t("Memuat proyek...", "Loading project...")}</p>;
 
+  const STEPS = steps();
   const cur = step && STEPS.some(([k]) => k === step) ? step : p.candidates.length ? "review" : p.has_transcript ? "pilih" : "transkrip";
   const finished: Record<string, boolean> = { transkrip: p.has_transcript, pilih: p.clips > 0, review: p.rendered > 0, hasil: false };
   const mine = jobs.filter((j) => j.project_id === pid && isActive(j));
@@ -43,13 +51,13 @@ export function ProjectPage({ pid, step }: { pid: string; step?: string }) {
 
   return (
     <>
-      <button className="btn sm ghost back" onClick={() => go("/proyek")}>&larr; Semua proyek</button>
+      {back}
       <h1 style={{ marginTop: 6 }}>{cleanName(p.name)}</h1>
       <p className="sub">
-        {fmt(p.duration)} | {p.width}x{p.height}, {Math.round(p.fps)} fps | {p.clips} klip, {p.rendered} sudah dirender
-        {p.source_exists ? "" : " | video sumber sudah dihapus"}
+        {fmt(p.duration)} | {p.width}x{p.height}, {Math.round(p.fps)} fps | {p.clips} {t("klip", p.clips === 1 ? "clip" : "clips")}, {p.rendered} {t("sudah dirender", "rendered")}
+        {p.source_exists ? "" : ` | ${t("video sumber sudah dihapus", "source video has been deleted")}`}
       </p>
-      <nav className="steps" aria-label="Langkah">
+      <nav className="steps" aria-label={t("Langkah", "Steps")}>
         {STEPS.map(([k, l], i) => (
           <button key={k} className={clsx("step", k === cur && "on", finished[k] && "done")} onClick={() => go(`/proyek/${pid}/${k}`)}
             aria-current={k === cur ? "step" : undefined}>

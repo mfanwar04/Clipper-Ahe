@@ -22,6 +22,7 @@ from ..pipeline import Project
 from ..select.sentences import parse_time
 from . import system
 from .handlers import make_handlers
+from .i18n import parse_lang, reset_lang, set_lang, tr
 from .jobs import JobQueue
 
 APP_NAME = "Clipper Hebat"
@@ -42,7 +43,8 @@ def _sec(v: Seconds | None) -> float | None:
     try:
         return parse_time(v)
     except ValueError:
-        raise HTTPException(422, f"Format waktu tidak dikenal: {v!r} (contoh 12:34 atau 00:12:34)")
+        raise HTTPException(422, tr(f"Format waktu tidak dikenal: {v!r} (contoh 12:34 atau 00:12:34)",
+                                   f"Unknown time format: {v!r} (e.g. 12:34 or 00:12:34)"))
 
 
 class ImportBody(BaseModel):
@@ -158,20 +160,26 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         host = (request.headers.get("host") or "").rsplit(":", 1)[0].strip("[]")
         origin = request.headers.get("origin")
         if host not in LOCAL_HOSTS or (origin and urlsplit(origin).hostname not in LOCAL_HOSTS):
-            return JSONResponse({"detail": "Hanya bisa dibuka dari laptop ini."}, status_code=403)
-        return await call_next(request)
+            return JSONResponse({"detail": "Hanya bisa dibuka dari laptop ini. / Only available on this laptop."},
+                                status_code=403)
+        token = set_lang(parse_lang(request.headers.get("x-clipper-lang")))  # bahasa pesan galat
+        try:
+            return await call_next(request)
+        finally:
+            reset_lang(token)
 
     def open_project(pid: str) -> Project:
         if not re.fullmatch(r"[\w.-]+", pid):
-            raise HTTPException(404, "Proyek tidak ditemukan.")
+            raise HTTPException(404, tr("Proyek tidak ditemukan.", "Project not found."))
         try:
             return Project.open(pid, data)
         except FileNotFoundError:
-            raise HTTPException(404, "Proyek tidak ditemukan.")
+            raise HTTPException(404, tr("Proyek tidak ditemukan.", "Project not found."))
 
     def need_transcript(p: Project) -> None:
         if not (p.path / "transcript.json").exists():
-            raise HTTPException(409, "Proyek ini belum punya transkrip. Jalankan transkripsi dulu.")
+            raise HTTPException(409, tr("Proyek ini belum punya transkrip. Jalankan transkripsi dulu.",
+                                        "This project has no transcript yet. Run the transcription first."))
 
     def queued(job) -> JSONResponse:
         return JSONResponse(job.view(), status_code=202)
@@ -197,7 +205,7 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
     def new_project(body: ImportBody):
         src = body.source.strip().strip('"')  # "Copy as path" di Windows memberi tanda kutip
         if not src.startswith(("http://", "https://")) and not Path(src).is_file():
-            raise HTTPException(422, f"File video tidak ditemukan: {src}")
+            raise HTTPException(422, tr(f"File video tidak ditemukan: {src}", f"Video file not found: {src}"))
         label = body.name or (src if src.startswith("http") else Path(src).stem)
         return queued(jobs.submit("import", f"Video baru: {label}",
                                   params={"source": src, "name": body.name, "transcribe": body.transcribe}))
@@ -212,7 +220,7 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         p = open_project(pid)
         t = p.load_transcript()
         if t is None:
-            raise HTTPException(404, "Transkrip belum ada.")
+            raise HTTPException(404, tr("Transkrip belum ada.", "There is no transcript yet."))
         return transcript_view(t)
 
     def transcript_view(t) -> dict:
@@ -225,12 +233,14 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
 
         if any(j["project_id"] == p.info.id and j["kind"] in ("transcribe", "import")
                and j["status"] in ("queued", "running") for j in jobs.snapshot()):
-            raise HTTPException(409, "Transkripsi proyek ini sedang berjalan. Tunggu selesai dulu.")
+            raise HTTPException(409, tr("Transkripsi proyek ini sedang berjalan. Tunggu selesai dulu.",
+                                        "This project is being transcribed. Wait until it finishes."))
         t = p.load_transcript()
         if t is None:
-            raise HTTPException(404, "Transkrip belum ada.")
+            raise HTTPException(404, tr("Transkrip belum ada.", "There is no transcript yet."))
         if rev != revision(t):
-            raise HTTPException(409, "Transkrip sudah berubah sejak halaman dibuka. Muat ulang halaman lalu ulangi.")
+            raise HTTPException(409, tr("Transkrip sudah berubah sejak halaman dibuka. Muat ulang halaman lalu ulangi.",
+                                        "The transcript has changed since this page was opened. Reload the page and try again."))
         return t
 
     @app.post("/api/projects/{pid}/transcript/edits")
@@ -254,7 +264,7 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         from ..transcribe.correct import replace_all
 
         if not body.find.strip():
-            raise HTTPException(422, "Isi kata yang dicari.")
+            raise HTTPException(422, tr("Isi kata yang dicari.", "Enter the words to find."))
         p = open_project(pid)
         t = editable_transcript(p, body.rev)
         count = replace_all(t, body.find, body.replace, body.exact_case)
@@ -277,7 +287,7 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         allowed = (target.parent == p.path.resolve() and target.name.startswith("source.")) or \
                   (target.parent == p.clips_dir.resolve() and target.suffix == ".mp4")
         if not allowed or not target.is_file():
-            raise HTTPException(404, "File tidak ditemukan.")
+            raise HTTPException(404, tr("File tidak ditemukan.", "File not found."))
         return FileResponse(target)
 
     @app.patch("/api/projects/{pid}/clips/{cid}")
@@ -285,11 +295,11 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         p = open_project(pid)
         bad = set(patch) - EDITABLE_CLIP_FIELDS
         if bad:
-            raise HTTPException(422, f"Kolom tidak bisa diubah: {', '.join(sorted(bad))}")
+            raise HTTPException(422, tr("Kolom tidak bisa diubah", "These fields cannot be changed") + f": {', '.join(sorted(bad))}")
         clips = p.load_candidates()
         clip = next((c for c in clips if c.id == cid), None)
         if clip is None:
-            raise HTTPException(404, "Klip tidak ditemukan.")
+            raise HTTPException(404, tr("Klip tidak ditemukan.", "Clip not found."))
         updated = clip.model_validate(clip.model_dump() | patch)
         clips[clips.index(clip)] = updated
         p.save_candidates(clips)
@@ -302,7 +312,7 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         clips = p.load_candidates()
         keep = [c for c in clips if c.id != cid]
         if len(keep) == len(clips):
-            raise HTTPException(404, "Klip tidak ditemukan.")
+            raise HTTPException(404, tr("Klip tidak ditemukan.", "Clip not found."))
         p.save_candidates(keep)
         return {"removed": cid}
 
@@ -311,7 +321,7 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
     def start_transcribe(pid: str):
         p = open_project(pid)
         if not p.source.exists():
-            raise HTTPException(409, "Video sumber proyek ini sudah dihapus.")
+            raise HTTPException(409, tr("Video sumber proyek ini sudah dihapus.", "This project's source video has been deleted."))
         return queued(jobs.submit("transcribe", f"Transkripsi: {p.info.name}", pid))
 
     @app.post("/api/projects/{pid}/select", status_code=202)
@@ -319,7 +329,8 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         p = open_project(pid)
         need_transcript(p)
         if body.mode == "guided" and not body.hint.strip():
-            raise HTTPException(422, "Mode Arahan butuh arahan (contoh: cari bagian yang membahas biaya).")
+            raise HTTPException(422, tr("Mode Arahan butuh arahan (contoh: cari bagian yang membahas biaya).",
+                                        "Guided mode needs a brief (e.g. find the parts about costs)."))
         start, end = _sec(body.start), _sec(body.end)
         title = "Pilih klip (Arahan)" if body.mode == "guided" else "Pilih klip (Otomatis)"
         return queued(jobs.submit("select", f"{title}: {p.info.name}", pid,
@@ -332,7 +343,7 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         need_transcript(p)
         start, end = _sec(body.start), _sec(body.end)
         if end <= start:
-            raise HTTPException(422, "Waktu selesai harus setelah waktu mulai.")
+            raise HTTPException(422, tr("Waktu selesai harus setelah waktu mulai.", "The end time must be after the start time."))
         return queued(jobs.submit("manual", f"Klip manual: {p.info.name}", pid, {"start": start, "end": end}))
 
     @app.post("/api/projects/{pid}/requests", status_code=202)
@@ -343,7 +354,8 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         need_transcript(p)
         reqs, _ = parse_requests(body.text, p.info.duration)
         if not reqs:
-            raise HTTPException(422, "Tidak ada rentang waktu yang terbaca. Contoh baris rentang: 10.34 - 11.54")
+            raise HTTPException(422, tr("Tidak ada rentang waktu yang terbaca. Contoh baris rentang: 10.34 - 11.54",
+                                        "No time range could be read. Example range line: 10.34 - 11.54"))
         return queued(jobs.submit("requests", f"Daftar permintaan ({len(reqs)} klip): {p.info.name}", pid,
                                   {"text": body.text}))
 
@@ -351,11 +363,13 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
     def start_render(pid: str, body: RenderBody):
         p = open_project(pid)
         if not p.source.exists():
-            raise HTTPException(409, "Video sumber proyek ini sudah dihapus, klip tidak bisa dirender.")
+            raise HTTPException(409, tr("Video sumber proyek ini sudah dihapus, klip tidak bisa dirender.",
+                                        "This project's source video has been deleted, so clips cannot be rendered."))
         ids = {c.id for c in p.load_candidates()}
         missing = [c for c in body.clips if c not in ids]
         if missing or not ids:
-            raise HTTPException(404, f"Klip tidak ditemukan: {', '.join(missing) or '(belum ada klip)'}")
+            raise HTTPException(404, tr("Klip tidak ditemukan", "Clip not found") + ": "
+                                + (", ".join(missing) or tr("(belum ada klip)", "(no clips yet)")))
         what = ", ".join(body.clips) if body.clips else f"semua ({len(ids)} klip)"
         return queued(jobs.submit("render", f"Render {what}: {p.info.name}", pid, {"clips": body.clips}))
 
@@ -378,22 +392,23 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
     def job_detail(job_id: str) -> dict:
         v = jobs.view(job_id)
         if v is None:
-            raise HTTPException(404, "Pekerjaan tidak ditemukan.")
+            raise HTTPException(404, tr("Pekerjaan tidak ditemukan.", "Job not found."))
         return v
 
     @app.post("/api/jobs/{job_id}/cancel")
     def job_cancel(job_id: str) -> dict:
         if jobs.cancel(job_id) is None:
-            raise HTTPException(404, "Pekerjaan tidak ditemukan.")
+            raise HTTPException(404, tr("Pekerjaan tidak ditemukan.", "Job not found."))
         return jobs.view(job_id)
 
     @app.post("/api/jobs/{job_id}/retry")
     def job_retry(job_id: str) -> dict:
         job = jobs.get(job_id)
         if job is None:
-            raise HTTPException(404, "Pekerjaan tidak ditemukan.")
+            raise HTTPException(404, tr("Pekerjaan tidak ditemukan.", "Job not found."))
         if job.status not in ("failed", "cancelled", "interrupted"):
-            raise HTTPException(409, "Hanya pekerjaan yang gagal, dibatalkan, atau terputus yang bisa dicoba lagi.")
+            raise HTTPException(409, tr("Hanya pekerjaan yang gagal, dibatalkan, atau terputus yang bisa dicoba lagi.",
+                                        "Only failed, cancelled or interrupted jobs can be tried again."))
         jobs.retry(job_id)
         return jobs.view(job_id)
 
@@ -424,7 +439,7 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         try:
             new = Settings.model_validate(merged)
         except ValueError as exc:
-            raise HTTPException(422, f"Pengaturan tidak valid: {exc}")
+            raise HTTPException(422, tr("Pengaturan tidak valid", "Invalid setting") + f": {exc}")
         new.save(data)
         return settings_view(new)
 
@@ -435,7 +450,8 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         try:
             return {"path": system.pick_video_file(body.initial_dir)}
         except Exception as exc:  # noqa: BLE001
-            raise HTTPException(500, f"Jendela pilih file gagal dibuka: {exc}. Tempel jalur file sebagai gantinya.")
+            raise HTTPException(500, tr(f"Jendela pilih file gagal dibuka: {exc}. Tempel jalur file sebagai gantinya.",
+                                        f"The file picker could not open: {exc}. Paste the file path instead."))
 
     @app.post("/api/projects/{pid}/open-folder")
     def open_clips_folder(pid: str) -> dict:
@@ -459,7 +475,7 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
     @app.get("/{rel:path}", include_in_schema=False)
     def static_or_page(rel: str):
         if rel.startswith("api/"):
-            raise HTTPException(404, "Alamat API tidak dikenal.")
+            raise HTTPException(404, tr("Alamat API tidak dikenal.", "Unknown API address."))
         target = (STATIC_DIR / rel).resolve()
         if target.is_file() and STATIC_DIR.resolve() in target.parents:
             return FileResponse(target)

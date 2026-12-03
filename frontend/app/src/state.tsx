@@ -1,6 +1,7 @@
 // Keadaan bersama: alamat halaman (router kecil), antrian pekerjaan dari server, dan pesan singkat (toast).
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { api, Job } from "./api";
+import { applyLang, getLang, jobText, Lang, LangPref, t } from "./i18n";
 
 // --- router ------------------------------------------------------------------------------------------
 export function usePath(): [string, (to: string) => void] {
@@ -30,6 +31,9 @@ interface AppCtx {
   addJob: (j: Job) => void;
   refreshJobs: () => void;
   toast: (msg: string) => void;
+  lang: Lang;
+  /** ganti bahasa tampilan (sudah disimpan di pengaturan oleh pemanggil) */
+  setLang: (pref: LangPref) => void;
 }
 
 const Ctx = createContext<AppCtx>(null as unknown as AppCtx);
@@ -42,6 +46,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [toastMsg, setToastMsg] = useState("");
   const toastTimer = useRef<number>();
   const prev = useRef<Map<string, string> | null>(null);
+  const [lang, setLangState] = useState<Lang>(getLang());
+  const setLang = useCallback((pref: LangPref) => setLangState(applyLang(pref)), []);
+
+  // pilihan bahasa tersimpan di pengaturan; salinan di browser hanya agar tampilan pertama sudah benar
+  useEffect(() => {
+    api.settings().then((s) => setLang((s.ui?.language ?? "auto") as LangPref)).catch(() => {});
+  }, [setLang]);
 
   const toast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -57,8 +68,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const was = before.get(j.id);
         if (was && ACTIVE.has(was) && !ACTIVE.has(j.status)) {
           bumped.push(j.project_id || "");
-          if (j.status === "done") toast(`Selesai: ${j.title}`);
-          else if (j.status === "failed") toast(`Gagal: ${j.title}`);
+          if (j.status === "done") toast(`${t("Selesai", "Done")}: ${jobText(j.title)}`);
+          else if (j.status === "failed") toast(`${t("Gagal", "Failed")}: ${jobText(j.title)}`);
         }
       }
       if (bumped.length)
@@ -92,11 +103,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const version = useCallback((pid?: string) => versions[pid ?? "*"] ?? 0, [versions]);
 
   return (
-    <Ctx.Provider value={{ go, path, jobs, version, addJob, refreshJobs, toast }}>
-      {children}
+    <Ctx.Provider value={{ go, path, jobs, version, addJob, refreshJobs, toast, lang, setLang }}>
+      <LangScope key={lang}>{children}</LangScope>
       <div className={"toast" + (toastMsg ? " on" : "")} role="status">{toastMsg}</div>
     </Ctx.Provider>
   );
 }
 
 export const isActive = (j: Job) => ACTIVE.has(j.status);
+
+// digambar ulang utuh saat bahasa berganti (teks dibaca dari t() saat menggambar)
+function LangScope({ children }: { children: ReactNode }) {
+  return <>{children}</>;
+}

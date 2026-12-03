@@ -155,6 +155,11 @@ class ExportSettings(BaseModel):
     loudness_target: float = -14.0
 
 
+class UiSettings(BaseModel):
+    # bahasa tampilan web app; "auto" = ikut bahasa Windows (dibaca browser). CLI tetap bahasa Indonesia.
+    language: Literal["auto", "id", "en"] = "auto"
+
+
 SETTINGS_VERSION = 2
 
 
@@ -169,6 +174,7 @@ class Settings(BaseModel):
     hook: HookSettings = Field(default_factory=HookSettings)
     watermark: WatermarkSettings = Field(default_factory=WatermarkSettings)
     export: ExportSettings = Field(default_factory=ExportSettings)
+    ui: UiSettings = Field(default_factory=UiSettings)
 
     @classmethod
     def load(cls, data_dir: Path | None = None) -> "Settings":

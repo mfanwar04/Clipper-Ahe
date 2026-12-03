@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, Clip, ProjectDetail } from "../api";
 import { Icon } from "../components/Icon";
 import { Later, Modal } from "../components/Modal";
+import { dec, jobText, t } from "../i18n";
 import { useApp } from "../state";
 import { clsx, fmt } from "../util";
 import type { StepProps } from "./Project";
@@ -32,7 +33,7 @@ function EditClip({ p, clip, onClose, onSaved }: { p: ProjectDetail; clip: Clip;
     try {
       const tags = f.hashtags.split(/[\s,]+/).filter(Boolean).map((t) => (t.startsWith("#") ? t : `#${t}`));
       onSaved(await api.editClip(p.id, clip.id, { hook: f.hook.trim(), title: f.title.trim(), caption: f.caption.trim(), hashtags: tags }));
-      toast(`${clip.id} disimpan`);
+      toast(`${clip.id} ${t("disimpan", "saved")}`);
       onClose();
     } catch (e: any) {
       toast(e.message);
@@ -41,30 +42,31 @@ function EditClip({ p, clip, onClose, onSaved }: { p: ProjectDetail; clip: Clip;
     }
   };
   return (
-    <Modal title={`Ubah ${clip.id}`} onClose={onClose}>
+    <Modal title={`${t("Ubah", "Edit")} ${clip.id}`} onClose={onClose}>
       <div className="field">
-        <label className="f" htmlFor="eh">Teks judul di video</label>
+        <label className="f" htmlFor="eh">{t("Teks judul di video", "On-screen title")}</label>
         <input id="eh" type="text" value={f.hook} onChange={(e) => setF({ ...f, hook: e.target.value })} />
-        <div className="hint">Tulisan besar setelah teaser. Perlu render ulang agar terlihat di video.</div>
+        <div className="hint">{t("Tulisan besar setelah teaser. Perlu render ulang agar terlihat di video.", "The big text after the teaser. Needs a re-render to show in the video.")}</div>
       </div>
       <div className="field">
-        <label className="f" htmlFor="et">Judul postingan</label>
+        <label className="f" htmlFor="et">{t("Judul postingan", "Post title")}</label>
         <input id="et" type="text" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
       </div>
       <div className="field">
-        <label className="f" htmlFor="ec">Caption</label>
+        <label className="f" htmlFor="ec">{t("Caption", "Caption")}</label>
         <textarea id="ec" className="plain" value={f.caption} onChange={(e) => setF({ ...f, caption: e.target.value })} style={{ minHeight: 90 }} />
       </div>
       <div className="field">
-        <label className="f" htmlFor="eg">Hashtag</label>
+        <label className="f" htmlFor="eg">{t("Hashtag", "Hashtags")}</label>
         <input id="eg" type="text" value={f.hashtags} onChange={(e) => setF({ ...f, hashtags: e.target.value })} />
       </div>
       <div className="note" style={{ marginBottom: 12 }}>
-        Rentang klip, potongan teaser, dan kamera per bagian diubah di editor klip <Later what="Kiriman B: editor klip dengan timeline gelombang suara" />
+        {t("Rentang klip, potongan teaser, dan kamera per bagian diubah di editor klip", "The clip range, teaser pieces and camera per section are changed in the clip editor")}{" "}
+        <Later what={t("Kiriman B: editor klip dengan timeline gelombang suara", "Release B: clip editor with a waveform timeline")} />
       </div>
       <div className="row" style={{ justifyContent: "flex-end" }}>
-        <button className="btn ghost" onClick={onClose}>Batal</button>
-        <button className="btn pri" disabled={busy} onClick={save}>Simpan</button>
+        <button className="btn ghost" onClick={onClose}>{t("Batal", "Cancel")}</button>
+        <button className="btn pri" disabled={busy} onClick={save}>{t("Simpan", "Save")}</button>
       </div>
     </Modal>
   );
@@ -110,7 +112,7 @@ export function Review({ p, reload, jobs }: StepProps) {
     try {
       addJob(await api.render(p.id, ids));
       setDirty((d) => { const n = new Set(d); ids.forEach((i) => n.delete(i)); return n; });
-      toast(`${ids.length} klip masuk antrian render`);
+      toast(t(`${ids.length} klip masuk antrian render`, `${ids.length} ${ids.length === 1 ? "clip" : "clips"} added to the render queue`));
       return true;
     } catch (e: any) {
       toast(e.message);
@@ -122,7 +124,7 @@ export function Review({ p, reload, jobs }: StepProps) {
     try {
       await api.editClip(p.id, c.id, { teaser: [] });
       markDirty(c);
-      toast(`${c.id}: teaser dimatikan, klip langsung mulai dari judul`);
+      toast(`${c.id}: ${t("teaser dimatikan, klip langsung mulai dari judul", "teaser turned off, the clip now starts with the title")}`);
       reload();
     } catch (e: any) {
       toast(e.message);
@@ -130,11 +132,12 @@ export function Review({ p, reload, jobs }: StepProps) {
   };
 
   const remove = async (c: Clip) => {
-    if (!confirm(`Buang ${c.id} "${c.title}" dari daftar kandidat?\nFile video yang sudah dirender tidak dihapus.`)) return;
+    if (!confirm(t(`Buang ${c.id} "${c.title}" dari daftar kandidat?\nFile video yang sudah dirender tidak dihapus.`,
+      `Remove ${c.id} "${c.title}" from the candidates?\nA video that has already been rendered is not deleted.`))) return;
     try {
       await api.removeClip(p.id, c.id);
       setPicked((s) => { const n = new Set(s); n.delete(c.id); return n; });
-      toast(`${c.id} dibuang dari daftar`);
+      toast(`${c.id} ${t("dibuang dari daftar", "removed from the list")}`);
       reload();
     } catch (e: any) {
       toast(e.message);
@@ -144,9 +147,10 @@ export function Review({ p, reload, jobs }: StepProps) {
   if (!clips.length)
     return (
       <div className="card">
-        <h2>Belum ada kandidat klip</h2>
-        <p className="muted">{aiBusy ? `Sedang berjalan: ${aiBusy.title}. Kandidat muncul di sini setelah selesai.` : "Pilih klip dulu dengan AI, menit manual, atau daftar permintaan tim."}</p>
-        {aiBusy ? null : <button className="btn pri" onClick={() => go(`/proyek/${p.id}/pilih`)}>Pilih klip</button>}
+        <h2>{t("Belum ada kandidat klip", "No clip candidates yet")}</h2>
+        <p className="muted">{aiBusy ? `${t("Sedang berjalan", "Running now")}: ${jobText(aiBusy.title)}. ${t("Kandidat muncul di sini setelah selesai.", "Candidates appear here when it finishes.")}`
+          : t("Pilih klip dulu dengan AI, menit manual, atau daftar permintaan tim.", "Find clips first with AI, manual times or the team's request list.")}</p>
+        {aiBusy ? null : <button className="btn pri" onClick={() => go(`/proyek/${p.id}/pilih`)}>{t("Pilih klip", "Find clips")}</button>}
       </div>
     );
 
@@ -156,21 +160,21 @@ export function Review({ p, reload, jobs }: StepProps) {
 
   const stPill = (c: Clip) => ({
     ok: null,
-    none: <span className="pill">belum dirender</span>,
-    dirty: <span className="pill st-dirty">perlu render ulang</span>,
-    wait: <span className="pill st-run">di antrian</span>,
-    run: <span className="pill st-run">dirender...</span>,
+    none: <span className="pill">{t("belum dirender", "not rendered")}</span>,
+    dirty: <span className="pill st-dirty">{t("perlu render ulang", "needs re-render")}</span>,
+    wait: <span className="pill st-run">{t("di antrian", "queued")}</span>,
+    run: <span className="pill st-run">{t("dirender...", "rendering...")}</span>,
   } as Record<string, JSX.Element | null>)[renderState(c)];
 
   return (
     <>
       <div className="row between" style={{ marginBottom: 14 }}>
         <p className="muted small" style={{ margin: 0 }}>
-          {clips.length} kandidat ({clips.filter((c) => c.source === "request").length} dari daftar permintaan tim). Klik video untuk memutar.
-          {aiBusy ? ` Sedang berjalan: ${aiBusy.title}.` : ""}
+          {clips.length} {t("kandidat", clips.length === 1 ? "candidate" : "candidates")} ({clips.filter((c) => c.source === "request").length} {t("dari daftar permintaan tim", "from the team's request list")}). {t("Klik video untuk memutar.", "Click a video to play it.")}
+          {aiBusy ? ` ${t("Sedang berjalan", "Running now")}: ${jobText(aiBusy.title)}.` : ""}
         </p>
         <div className="seg-ctl" role="tablist">
-          {([["all", "Semua"], ["picked", "Dipilih"], ["check", "Perlu dicek"]] as [Filter, string][]).map(([k, l]) => (
+          {([["all", t("Semua", "All")], ["picked", t("Dipilih", "Picked")], ["check", t("Perlu dicek", "To check")]] as [Filter, string][]).map(([k, l]) => (
             <button key={k} className={filter === k ? "on" : ""} onClick={() => setFilter(k)} role="tab" aria-selected={filter === k}>{l}</button>
           ))}
         </div>
@@ -181,48 +185,49 @@ export function Review({ p, reload, jobs }: StepProps) {
           const dur = c.render?.duration ?? c.end - c.start + c.teaser.reduce((s, [a, b]) => s + b - a, 0);
           return (
             <div key={c.id} className={clsx("cand", picked.has(c.id) && "sel")}>
-              <button className="vwrap" onClick={() => setPreview(c)} aria-label={`Putar ${c.id}`}>
+              <button className="vwrap" onClick={() => setPreview(c)} aria-label={`${t("Putar", "Play")} ${c.id}`}>
                 {c.render ? <video muted preload="metadata" src={`${c.render.url}?v=${Math.round(c.render.updated)}#t=${at.toFixed(1)}`} /> :
-                  <div className="vempty"><b>{c.hook || c.title}</b><span>{fmt(c.start)} - {fmt(c.end)}</span><span className="small">putar dari video sumber</span></div>}
+                  <div className="vempty"><b>{c.hook || c.title}</b><span>{fmt(c.start)} - {fmt(c.end)}</span><span className="small">{t("putar dari video sumber", "plays from the source video")}</span></div>}
                 <span className="play"><span><Icon name="play" /></span></span>
                 <span className="vbadge">
                   <span className="pill">{fmt(dur)}</span>
-                  <span className="row" style={{ gap: 4 }}>{stPill(c)}{twoPeople(c) ? <span className="pill">2 orang</span> : null}</span>
+                  <span className="row" style={{ gap: 4 }}>{stPill(c)}{twoPeople(c) ? <span className="pill">{t("2 orang", "2 people")}</span> : null}</span>
                 </span>
               </button>
               <div className="body">
                 <div className="row between">
-                  <span className={clsx("pill", c.score >= 80 ? "ok" : c.score >= 65 ? "info" : "")} title="Skor dari AI: seberapa kuat momen ini berdiri sendiri (1-100)">
-                    {c.source === "request" ? "Permintaan tim" : c.source === "manual" ? "Manual" : `Skor ${c.score}`}
+                  <span className={clsx("pill", c.score >= 80 ? "ok" : c.score >= 65 ? "info" : "")} title={t("Skor dari AI: seberapa kuat momen ini berdiri sendiri (1-100)", "AI score: how well this moment stands on its own (1-100)")}>
+                    {c.source === "request" ? t("Permintaan tim", "Team request") : c.source === "manual" ? t("Manual", "Manual") : `${t("Skor", "Score")} ${c.score}`}
                   </span>
                   <span className="small muted">{c.id} | {fmt(c.start)} - {fmt(c.end)}</span>
                 </div>
                 <div className="tt">{c.title}</div>
-                {c.hook && c.hook.toLowerCase() !== c.title.toLowerCase() ? <div className="small muted">Di video: "{c.hook}"</div> : null}
+                {c.hook && c.hook.toLowerCase() !== c.title.toLowerCase() ? <div className="small muted">{t("Di video", "On screen")}: "{c.hook}"</div> : null}
                 {c.hook_note || c.teaser.length ? (
                   <div className={clsx("note", needsCheck(c) && "warn")}>
-                    {c.teaser.length && c.hook_text ? <><b>Teaser:</b> "{c.hook_text}"<br /></> : null}
-                    {c.teaser.length ? null : <><b>Tanpa teaser.</b> </>}
+                    {c.teaser.length && c.hook_text ? <><b>{t("Teaser", "Teaser")}:</b> "{c.hook_text}"<br /></> : null}
+                    {c.teaser.length ? null : <><b>{t("Tanpa teaser.", "No teaser.")}</b> </>}
                     {c.hook_note.replace(/^tanpa teaser\s*[:.-]?\s*/i, "").replace(/^./, (x) => x.toUpperCase())}
                   </div>
                 ) : null}
                 <div className="acts">
                   <button className={clsx("btn sm", picked.has(c.id) && "pri")} onClick={() => toggle(c.id)} aria-pressed={picked.has(c.id)}>
-                    <Icon name="check" size={15} />{picked.has(c.id) ? "Dipilih" : "Pilih"}
+                    <Icon name="check" size={15} />{picked.has(c.id) ? t("Dipilih", "Picked") : t("Pilih", "Pick")}
                   </button>
-                  <button className="btn sm" onClick={() => setEditing(c)}><Icon name="edit" size={15} />Ubah</button>
+                  <button className="btn sm" onClick={() => setEditing(c)}><Icon name="edit" size={15} />{t("Ubah", "Edit")}</button>
                   <div className="menu">
-                    <button className="btn sm" title="Lainnya" aria-label="Lainnya" onClick={(e) => { e.stopPropagation(); setMenu(menu === c.id ? null : c.id); }}>
+                    <button className="btn sm" title={t("Lainnya", "More")} aria-label={t("Lainnya", "More")} onClick={(e) => { e.stopPropagation(); setMenu(menu === c.id ? null : c.id); }}>
                       <Icon name="more" size={15} />
                     </button>
                     {menu === c.id ? (
                       <div className="dd" onClick={(e) => e.stopPropagation()}>
-                        <button onClick={() => { setMenu(null); renderClips([c.id]); }}>Render {c.render ? "ulang " : ""}klip ini<small>Hanya {c.id}</small></button>
+                        <button onClick={() => { setMenu(null); renderClips([c.id]); }}>{c.render ? t("Render ulang klip ini", "Re-render this clip") : t("Render klip ini", "Render this clip")}<small>{t("Hanya", "Only")} {c.id}</small></button>
                         {c.teaser.length ? (
-                          <button onClick={() => { setMenu(null); noTeaser(c); }}>Tanpa teaser<small>Klip langsung mulai dari judul</small></button>
+                          <button onClick={() => { setMenu(null); noTeaser(c); }}>{t("Tanpa teaser", "No teaser")}<small>{t("Klip langsung mulai dari judul", "The clip starts straight with the title")}</small></button>
                         ) : null}
-                        <button disabled title="Belum ada di app">Buat ulang judul &amp; teaser dengan AI <Later what="Kiriman A: AI menulis ulang judul dan teaser satu klip saja" /><small>Hanya klip ini</small></button>
-                        <button onClick={() => { setMenu(null); remove(c); }}>Buang dari daftar<small>File video hasil tidak dihapus</small></button>
+                        <button disabled title={t("Belum ada di app", "Not in the app yet")}>{t("Buat ulang judul & teaser dengan AI", "Rewrite title & teaser with AI")}{" "}
+                          <Later what={t("Kiriman A: AI menulis ulang judul dan teaser satu klip saja", "Release A: AI rewrites the title and teaser of one clip only")} /><small>{t("Hanya klip ini", "This clip only")}</small></button>
+                        <button onClick={() => { setMenu(null); remove(c); }}>{t("Buang dari daftar", "Remove from list")}<small>{t("File video hasil tidak dihapus", "The rendered video file is kept")}</small></button>
                       </div>
                     ) : null}
                   </div>
@@ -231,15 +236,15 @@ export function Review({ p, reload, jobs }: StepProps) {
             </div>
           );
         })}
-        {list.length ? null : <p className="muted">Tidak ada klip di filter ini.</p>}
+        {list.length ? null : <p className="muted">{t("Tidak ada klip di filter ini.", "No clips in this filter.")}</p>}
       </div>
       <div className="sticky">
         <div className="card">
-          <span><b>{pickedList.length} klip dipilih</b> <span className="muted small">- render sekitar 30 dtk per klip dengan GPU</span></span>
+          <span><b>{pickedList.length} {t("klip dipilih", pickedList.length === 1 ? "clip picked" : "clips picked")}</b> <span className="muted small">- {t("render sekitar 30 dtk per klip dengan GPU", "rendering takes about 30 s per clip on a graphics card")}</span></span>
           <div className="row">
-            <button className="btn" onClick={() => setPicked(new Set(clips.filter((c) => c.score >= 75 || c.source !== "auto").map((c) => c.id)))}>Pilih skor &ge; 75</button>
+            <button className="btn" onClick={() => setPicked(new Set(clips.filter((c) => c.score >= 75 || c.source !== "auto").map((c) => c.id)))}>{t("Pilih skor", "Pick score")} &ge; 75</button>
             <button className="btn pri" disabled={!pickedList.length} onClick={async () => { if (await renderClips(pickedList.map((c) => c.id))) go(`/proyek/${p.id}/hasil`); }}>
-              Render {pickedList.length} klip &rarr;
+              {t(`Render ${pickedList.length} klip`, `Render ${pickedList.length} ${pickedList.length === 1 ? "clip" : "clips"}`)} &rarr;
             </button>
           </div>
         </div>
@@ -247,15 +252,15 @@ export function Review({ p, reload, jobs }: StepProps) {
       {preview ? (
         <Modal title={`${preview.id} - ${preview.title}`} onClose={() => setPreview(null)}>
           {preview.render ? <video controls autoPlay playsInline src={`${preview.render.url}?v=${Math.round(preview.render.updated)}`} /> :
-            p.source_exists ? <SourcePlayer p={p} clip={preview} /> : <div className="note">Belum dirender dan video sumber sudah dihapus.</div>}
+            p.source_exists ? <SourcePlayer p={p} clip={preview} /> : <div className="note">{t("Belum dirender dan video sumber sudah dihapus.", "Not rendered yet, and the source video has been deleted.")}</div>}
           <div className="small" style={{ marginTop: 10 }}>
-            <b>Urutan:</b> {preview.teaser.length ? `teaser ${preview.teaser.reduce((s, [a, b]) => s + b - a, 0).toFixed(1)} dtk → kilatan → ` : ""}
-            judul &rarr; klip {fmt(preview.start)}-{fmt(preview.end)}
-            {preview.render ? "" : " (pratinjau ini memutar video sumber tanpa teaser, judul, dan subtitle)"}
+            <b>{t("Urutan", "Order")}:</b> {preview.teaser.length ? `teaser ${dec(preview.teaser.reduce((s, [a, b]) => s + b - a, 0))} ${t("dtk → kilatan", "s → flash")} → ` : ""}
+            {t("judul", "title")} &rarr; {t("klip", "clip")} {fmt(preview.start)}-{fmt(preview.end)}
+            {preview.render ? "" : ` (${t("pratinjau ini memutar video sumber tanpa teaser, judul, dan subtitle", "this preview plays the source video without the teaser, title and subtitles")})`}
           </div>
           {preview.render?.warnings?.length ? <div className="note warn" style={{ marginTop: 8 }}>{preview.render.warnings.join(" ")}</div> : null}
           <div className="row" style={{ marginTop: 12 }}>
-            <button className="btn sm" onClick={() => { setEditing(preview); setPreview(null); }}><Icon name="edit" size={15} />Ubah klip ini</button>
+            <button className="btn sm" onClick={() => { setEditing(preview); setPreview(null); }}><Icon name="edit" size={15} />{t("Ubah klip ini", "Edit this clip")}</button>
           </div>
         </Modal>
       ) : null}
