@@ -159,9 +159,11 @@ class AssEngine:
             c = choose_band(obstacles, start, start + duration, preferred=0.5, half=half, lo=0.24, hi=0.72)
             obstacles.append(Obstacle(start, start + duration, c - half, c + half))  # subtitle menghindar
         pos = f"\\an5\\pos({out_w // 2},{int(c * out_h)})"
-        pop = "\\fscx70\\fscy70\\t(0,120,\\fscx108\\fscy108)\\t(120,200,\\fscx100\\fscy100)"
+        # "menghentak": jatuh dari besar ke ukuran normal bersamaan dengan efek suara hit
+        pop = ("\\fscx125\\fscy125\\t(0,130,0.6,\\fscx94\\fscy94)"
+               "\\t(130,230,\\fscx102\\fscy102)\\t(230,300,\\fscx100\\fscy100)")
         return (f"Dialogue: 2,{ass_time(start)},{ass_time(start + duration)},Hook,,0,0,0,,"
-                f"{{{pos}{pop}\\fad(0,180)}}{text}")
+                f"{{{pos}{pop}\\fad(60,180)}}{text}")
 
     # pusat vertikal (0..1) tiap pilihan posisi, dipakai sebagai posisi awal penempatan bebas-wajah
     _PREFERRED = {"bottom": 0.80, "middle": 0.665, "center": 0.50, "top": 0.175}

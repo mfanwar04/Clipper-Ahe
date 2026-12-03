@@ -302,16 +302,32 @@ class Project:
                 ass_dir / f"{stem}.ass", breaks=breaks, title_start=title_start,
                 obstacles=obstacles)
 
+        # --- efek suara buatan app (whoosh di kilatan, hit saat judul, swish antar-teaser) ----------
+        sfx_events, sfx_inputs = [], []
+        if settings.hook.sfx and info.has_audio:
+            from .sfx import ensure_sfx, plan_events
+
+            sfx_events = plan_events([(pt.kind, pt.duration, pt.contiguous) for pt in parts],
+                                     title_shown=bool(settings.hook.enabled and clip.hook),
+                                     volume=settings.hook.sfx_volume)
+            if settings.hook.transition == "cut":  # tanpa kilatan, tanpa whoosh
+                sfx_events = [e for e in sfx_events if e.name != "whoosh"]
+            if sfx_events:
+                files = ensure_sfx(self.clips_dir / "_sfx")
+                sfx_inputs = [(files[e.name], e.start, e.offset, e.volume) for e in sfx_events]
+
         out = self.clips_dir / f"{stem}.mp4"
         render_clip(self.source, info, parts, spec, ass_path, settings.watermark, out,
                     lambda f: progress(0.2 + 0.8 * f, "Merender klip"),
-                    transition=settings.hook.transition)
+                    transition=settings.hook.transition, flash_duration=settings.hook.flash_duration,
+                    sfx=sfx_inputs)
         modes = sorted({pt.plan.mode for pt in parts if pt.kind == "main"})
         meta = clip.model_dump() | {"file": out.name, "encoder": spec.encoder,
                                     "width": spec.width, "height": spec.height,
                                     "duration": round(total, 2),
                                     "teaser_seconds": round(title_start, 2),
                                     "transition": settings.hook.transition,
+                                    "sfx": [{"name": e.name, "at": round(e.at, 2)} for e in sfx_events],
                                     "trims": trims, "reframe": "+".join(modes),
                                     "shots": sum(1 for pt in parts if pt.kind == "main"),
                                     "warnings": spec.warnings}

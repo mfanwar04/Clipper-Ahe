@@ -114,6 +114,11 @@ class HookSettings(BaseModel):
     punch_in: float = 1.12
     # perpindahan dari teaser ke klip: flash = kilatan putih, dip = memudar lewat putih, cut = langsung
     transition: Literal["dip", "flash", "cut"] = "flash"
+    # lama kilatan putih (detik): putih penuh sesaat lalu memudar
+    flash_duration: float = 0.3
+    # efek suara buatan app: whoosh di kilatan, hit saat judul muncul, swish antar-potongan teaser
+    sfx: bool = True
+    sfx_volume: float = 1.0  # 0 = mati, 1 = normal, 1.5 = lebih keras
     # JUDUL besar di tengah layar, muncul tepat setelah teaser (atau di awal jika tanpa teaser)
     enabled: bool = True
     duration: float = 2.6

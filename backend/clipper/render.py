@@ -90,13 +90,15 @@ class Part:
 def render_clip(src: Path, info: VideoInfo, parts: list[Part], spec: OutputSpec,
                 ass_path: Path | None, watermark: WatermarkSettings, out_path: Path,
                 progress: Callable[[float], None] | None = None,
-                transition: str = "flash") -> Path:
+                transition: str = "flash", flash_duration: float = 0.3,
+                sfx: list[tuple[Path, float, float, float]] | None = None) -> Path:
     """Render satu klip dari beberapa potongan: [teaser ...] + [shot klip utama ...].
 
     Sambungan:
       teaser -> teaser       : potong langsung (montase cepat)
       teaser -> klip utama   : `transition` (flash = kilatan putih, dip = memudar lewat putih, cut)
       shot -> shot berurutan : potong langsung tanpa fade audio (waktu sumbernya bersambung)
+    `sfx`: efek suara yang dicampur ke audio, tiap item (file, mulai_detik_output, lewati_detik, volume).
     """
     duration = sum(p.duration for p in parts)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -145,8 +147,15 @@ def render_clip(src: Path, info: VideoInfo, parts: list[Part], spec: OutputSpec,
         last, audio = "vc", "ac"
         if transition == "flash" and first_main > 0:
             t = sum(p.duration for p in parts[:first_main])
-            chain.append(f"[{last}]drawbox=x=0:y=0:w=iw:h=ih:color=white@0.75:t=fill:"
-                         f"enable='between(t,{t - 0.04:.3f},{t + 0.06:.3f})'[flash]")
+            # putih penuh sesaat di sambungan, lalu memudar (lapisan putih beralfa yang digeser ke t)
+            fd = max(flash_duration, 0.08)
+            hold = min(0.06, fd / 3)
+            t0 = max(t - 0.04, 0.0)
+            chain.append(f"color=c=white:s={spec.width}x{spec.height}:r={fps:g}:d={fd + 0.04:.3f},"
+                         f"format=yuva420p,fade=t=out:st={hold + 0.04:.3f}:d={fd - hold:.3f}:alpha=1,"
+                         f"setpts=PTS+{t0:.3f}/TB[fl]")
+            chain.append(f"[{last}][fl]overlay=eof_action=pass:"
+                         f"enable='between(t,{t0:.3f},{t + fd:.3f})'[flash]")
             last = "flash"
     else:
         last, audio = parts_v[0], "pa0"
@@ -172,6 +181,19 @@ def render_clip(src: Path, info: VideoInfo, parts: list[Part], spec: OutputSpec,
     if spec.fps:
         chain.append(f"[{last}]fps={spec.fps:g}[v3]")
         last = "v3"
+    if info.has_audio and sfx:
+        n_inputs = inputs.count("-i")
+        mix = []
+        for j, (path, start, offset, volume) in enumerate(sfx):
+            inputs += ["-i", str(path)]
+            chain.append(f"[{n_inputs + j}:a]atrim=start={offset:.3f},asetpts=PTS-STARTPTS,"
+                         f"aformat=sample_rates=48000:channel_layouts=stereo,volume={volume:.3f},"
+                         f"adelay={int(round(start * 1000))}:all=1[sx{j}]")
+            mix.append(f"[sx{j}]")
+        chain.append(f"[{audio}]aformat=sample_rates=48000:channel_layouts=stereo[am]")
+        chain.append(f"[am]{''.join(mix)}amix=inputs={len(mix) + 1}:duration=first:normalize=0:"
+                     f"dropout_transition=0,alimiter=limit=0.97[amx]")
+        audio = "amx"
 
     cmd = [ffmpeg_bin(), "-y", "-v", "error", "-progress", "pipe:1", "-nostats", *inputs,
            "-filter_complex", ";".join(chain), "-map", f"[{last}]"]
