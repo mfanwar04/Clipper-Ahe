@@ -30,7 +30,7 @@ from .jobs import JobQueue
 APP_NAME = "Clipper Hebat"
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 # teaser [] = tanpa teaser; start/end/teaser diperiksa clipper.editor (teaser tidak boleh dari dalam klip)
-EDITABLE_CLIP_FIELDS = {"title", "hook", "caption", "hashtags", "teaser", "start", "end"}
+EDITABLE_CLIP_FIELDS = {"title", "hook", "caption", "hashtags", "teaser", "start", "end", "camera"}
 WAVEFORM_MAX = 600.0  # detik; timeline editor hanya butuh klip +-15 dtk
 STATIC_DIR = Path(__file__).parent / "static"  # hasil build frontend/app (npm run build)
 LOGO_TYPES = {".png", ".jpg", ".jpeg", ".webp"}
@@ -157,6 +157,18 @@ def _project_summary(p: Project) -> dict:
     }
 
 
+def _reframe_parts(p: Project, cid: str) -> list[dict]:
+    """Bagian kamera dari render lama yang belum mencatat `parts` di clips/<klip>.json (sebelum #37):
+    diambil dari clips/<klip>.reframe.json render terakhir."""
+    path = p.clips_dir / f"{cid}.reframe.json"
+    try:
+        parts = json.loads(path.read_text(encoding="utf-8")).get("parts") or []
+    except (OSError, ValueError):
+        return []
+    return [{"kind": x.get("kind", "main"), "start": round(x.get("start", 0.0), 2), "end": round(x.get("end", 0.0), 2),
+             "mode": x.get("mode", ""), "choice": x.get("choice", "auto"), "note": x.get("note", "")} for x in parts]
+
+
 def _clip_view(p: Project, clip) -> dict:
     from .. import versions
 
@@ -179,6 +191,7 @@ def _clip_view(p: Project, clip) -> dict:
             **{k: meta.get(k) for k in ("duration", "teaser_seconds", "encoder", "width", "height",
                                         "reframe", "shots", "trims", "warnings", "loudness")},
             "version": versions.active(p.clips_dir, clip.id),
+            "parts": meta.get("parts") or _reframe_parts(p, clip.id),
         }
     d["versions"] = [v | {"url": f"/api/projects/{p.info.id}/files/{v['file']}"}
                      for v in versions.list_versions(p.clips_dir, clip.id)]

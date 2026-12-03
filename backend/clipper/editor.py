@@ -112,6 +112,11 @@ def apply_edit(clip: ClipCandidate, patch: dict[str, Any], duration: float,
             raise EditError(f"Potongan teaser {fmt_time(a1)} dan {fmt_time(a2)} bertumpuk.",
                             f"Teaser pieces {fmt_time(a1)} and {fmt_time(a2)} overlap.")
 
+    if "camera" in patch:  # kamera per bagian (#37); semua "auto" = tidak perlu disimpan
+        cams = [c.model_copy(update={"start": round(c.start, 2), "end": round(c.end, 2)})
+                for c in new.camera if c.end > c.start]
+        new.camera = cams if any(c.mode != "auto" for c in cams) else []
+
     if "teaser" in patch and _rounded(new.teaser) != _rounded(clip.teaser):
         if new.teaser:
             new.hook_text = " ".join(words_text(words, a, b) for a, b in pieces).strip()

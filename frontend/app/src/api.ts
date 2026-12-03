@@ -34,7 +34,13 @@ export interface ClipRender {
   warnings?: string[] | null;
   loudness?: unknown;
   version?: number | null; // versi render yang sedang dipakai (issue #35)
+  parts?: RenderPart[] | null; // bagian kamera render ini (issue #37)
 }
+
+// kamera per bagian (issue #37); "center" hanya hasil (tanpa wajah), tidak bisa dipilih
+export type CameraMode = "auto" | "track" | "switch" | "stack" | "fit";
+export interface RenderPart { kind: "teaser" | "main"; start: number; end: number; mode: string; choice: CameraMode; note: string }
+export interface CameraChoice { kind: "teaser" | "main"; start: number; end: number; mode: CameraMode }
 
 // kode ringkasan perubahan dibanding versi sebelumnya (clipper/versions.py)
 export type VersionChange = "first" | "same" | "range" | "title" | "teaser" | "camera" | "look";
@@ -66,6 +72,7 @@ export interface Clip {
   hook_type: string;
   hook_score: number;
   hook_note: string;
+  camera: CameraChoice[]; // kosong = semua otomatis
   render: ClipRender | null;
   versions: ClipVersion[]; // terbaru dulu; kosong = belum dirender
 }

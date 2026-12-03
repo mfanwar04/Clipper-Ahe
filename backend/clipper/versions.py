@@ -35,7 +35,7 @@ CHANGE_FIELDS = {
     "range": ("start", "end"),
     "title": ("hook",),
     "teaser": ("teaser",),
-    "camera": ("reframe", "shots"),
+    "camera": ("reframe", "shots", "camera"),
     "look": ("width", "height", "encoder", "transition"),
 }
 

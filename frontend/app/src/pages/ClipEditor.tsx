@@ -2,7 +2,7 @@
 // Tampilan mengikuti mockup frontend/mockup (fungsi sEditor). Aturan rentang/teaser diperiksa lagi di server
 // (clipper/editor.py); menempel ke batas kata juga dihitung server (POST /snap) agar sama dengan AI.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, Clip, Job, ProjectDetail } from "../api";
+import { api, CameraChoice, CameraMode, Clip, Job, ProjectDetail, RenderPart } from "../api";
 import { Icon } from "../components/Icon";
 import { getLang, t } from "../i18n";
 import { useApp } from "../state";
@@ -13,16 +13,36 @@ const MIN_CLIP = 3;    // sama dengan clipper/editor.py MIN_CLIP
 const GRAB = 12;       // px: jarak sentuh garis awal/akhir
 
 interface W { i: number; start: number; end: number; text: string }
-interface Draft { start: number; end: number; hook: string; title: string; caption: string; hashtags: string; teaser: [number, number][]; teaserOn: boolean }
+interface Draft { start: number; end: number; hook: string; title: string; caption: string; hashtags: string; teaser: [number, number][]; teaserOn: boolean; cams: CameraChoice[] }
 
 const fmt1 = (s: number) => `${fmt(s)}${getLang() === "en" ? "." : ","}${Math.floor((Math.max(s, 0) * 10) % 10)}`;
 const secs = (s: number) => `${s.toFixed(1).replace(".", getLang() === "en" ? "." : ",")} ${t("dtk", "s")}`;
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
+// kamera per bagian (issue #37): bagian = potongan teaser dan shot klip utama dari render terakhir;
+// pilihan tersimpan dicocokkan ke bagian menurut waktu (bagian yang paling banyak bertumpuk)
+const CAM_MODES: CameraMode[] = ["auto", "track", "switch", "stack", "fit"];
+const camLabel = (m: string) =>
+  ({
+    auto: t("Otomatis", "Automatic"), track: t("Ikuti satu wajah", "Follow one face"),
+    switch: t("Gantian pembicara", "Switch between speakers"), stack: t("Atas-bawah", "Top and bottom"),
+    fit: t("Tampil penuh", "Show the full frame"), center: t("Tengah (tanpa wajah)", "Centre (no face)"),
+  } as Record<string, string>)[m] ?? m;
+
+function camOf(c: Clip, pt: RenderPart): CameraMode {
+  let best = 0, mode: CameraMode = "auto";
+  for (const x of c.camera ?? []) {
+    const overlap = Math.min(x.end, pt.end) - Math.max(x.start, pt.start);
+    if (x.kind === pt.kind && overlap > best) { best = overlap; mode = x.mode; }
+  }
+  return mode;
+}
+
 function draftOf(c: Clip): Draft {
   return {
     start: c.start, end: c.end, hook: c.hook || c.title, title: c.title, caption: c.caption,
     hashtags: c.hashtags.join(" "), teaser: c.teaser.map(([a, b]) => [a, b] as [number, number]), teaserOn: c.teaser.length > 0,
+    cams: (c.render?.parts ?? []).map((pt) => ({ kind: pt.kind, start: pt.start, end: pt.end, mode: camOf(c, pt) })),
   };
 }
 
@@ -32,6 +52,8 @@ function patchOf(d: Draft): Partial<Clip> {
   return {
     start: r2(d.start), end: r2(d.end), hook: d.hook.trim(), title: d.title.trim(), caption: d.caption.trim(),
     hashtags: tags(d.hashtags), teaser: d.teaserOn ? d.teaser : [],
+    // tanpa bagian dari render (belum dirender): pilihan kamera yang tersimpan tidak disentuh
+    ...(d.cams.length ? { camera: d.cams.some((x) => x.mode !== "auto") ? d.cams : [] } : {}),
   };
 }
 
@@ -305,6 +327,7 @@ function Editor({ p, clip, back, from, jobs, go, addJob, toast, reload }: {
     : <span className="pill ok">{Math.round(dur)} {t("dtk", "s")}</span>;
   const locked = Boolean(aiJob || renderJob);
   const r = clip.render;
+  const parts = r?.parts ?? [];
 
   return (
     <>
@@ -419,6 +442,39 @@ function Editor({ p, clip, back, from, jobs, go, addJob, toast, reload }: {
               </button>
             </div>
             {clip.hook_note ? <div className="hint">{clip.hook_note}</div> : null}
+          </div>
+
+          <div className="card">
+            <h3 style={{ margin: 0 }}>{t("Kamera per bagian", "Camera per section")}</h3>
+            <p className="small muted" style={{ margin: "6px 0 4px" }}>
+              {t("Bagian dari render terakhir. Otomatis = app yang memilih (seperti sebelumnya). Pilihan dipakai saat render ulang.",
+                "Sections from the last render. Automatic = the app chooses (as before). Your choice is used when you re-render.")}
+            </p>
+            {parts.length ? parts.map((pt, k) => (
+              <div className="setrow" key={`${pt.kind}-${pt.start}`}>
+                <div className="row" style={{ alignItems: "flex-start", flexWrap: "nowrap", minWidth: 0 }}>
+                  <button className="btn sm" onClick={() => play(pt.start, pt.end)} disabled={!p.source_exists} aria-label={t("Putar bagian", "Play section")}><Icon name="play" size={14} /></button>
+                  <div style={{ minWidth: 0 }}>
+                    <b>{pt.kind === "teaser" ? t("Teaser", "Teaser") : t("Klip utama", "Main clip")} {fmt1(pt.start)} - {fmt1(pt.end)}</b>
+                    <div className="hint" style={{ marginTop: 2 }}>
+                      {t("Render terakhir", "Last render")}: {camLabel(pt.mode)}{pt.choice && pt.choice !== "auto" ? t(" (dipilih)", " (chosen)") : ""}
+                      {getLang() === "id" && pt.note ? ` - ${pt.note}` : ""}
+                    </div>
+                  </div>
+                </div>
+                <div className="ctl">
+                  <select value={d.cams[k]?.mode ?? "auto"} disabled={!p.source_exists}
+                    aria-label={t(`Kamera bagian ${k + 1}`, `Camera for section ${k + 1}`)}
+                    onChange={(e) => setD({ ...d, cams: d.cams.map((x, i) => (i === k ? { ...x, mode: e.target.value as CameraMode } : x)) })}>
+                    {CAM_MODES.map((m) => <option key={m} value={m}>{camLabel(m)}{m === pt.mode ? t(" (dipakai sekarang)", " (in use now)") : ""}</option>)}
+                  </select>
+                </div>
+              </div>
+            )) : <p className="small muted">{t("Bagian kamera muncul setelah klip dirender.", "Camera sections appear once the clip is rendered.")}</p>}
+            {parts.length > 0 && (d.start !== clip.start || d.end !== clip.end || JSON.stringify(d.teaserOn ? d.teaser : []) !== JSON.stringify(clip.teaser)) ? (
+              <div className="hint">{t("Rentang atau teaser diubah: bagian di atas masih dari render terakhir. Pilihan dicocokkan menurut waktu; bagian baru memakai Otomatis.",
+                "The range or teaser has changed: the sections above are still from the last render. Choices are matched by time; new sections use Automatic.")}</div>
+            ) : null}
           </div>
 
           <div className="card">

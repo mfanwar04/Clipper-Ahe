@@ -52,6 +52,17 @@ def slugify(text: str) -> str:
     return re.sub(r"[\s_-]+", "-", text)[:50] or "video"
 
 
+def teaser_choice(clip: ClipCandidate, start: float, end: float) -> str:
+    """Pilihan kamera untuk potongan teaser [start, end]: bagian teaser tersimpan yang paling banyak
+    bertumpuk dengannya (waktu potongan bisa sedikit bergeser karena menempel ke potongan adegan)."""
+    best, mode = 0.0, "auto"
+    for c in clip.camera:
+        overlap = min(c.end, end) - max(c.start, start)
+        if c.kind == "teaser" and overlap > best:
+            best, mode = overlap, c.mode
+    return mode
+
+
 class Project:
     def __init__(self, path: Path):
         self.path = path
@@ -270,7 +281,7 @@ class Project:
     def render(self, clip: ClipCandidate, settings: Settings, progress: ProgressFn = _noop,
                name: str | None = None) -> Path:
         from .media import snap_to_cuts
-        from .reframe import FrameFaces, analyze_faces, dead_edges, plan_layout, plan_reframe
+        from .reframe import FrameFaces, analyze_faces, dead_edges, plan_choices, plan_forced
         from .render import Part, output_spec, render_clip
         from .select.sentences import speech_bounds
         from .subtitles import get_engine, words_in_range
@@ -311,7 +322,7 @@ class Project:
         parts: list[Part] = []
         debug, trims, obstacles = [], {}, []
 
-        def add(part: Part, frames, label: str) -> None:
+        def add(part: Part, frames, label: str, choice: str = "auto") -> None:
             nonlocal obstacles
             zoom_for_faces = 1.0 + part.push if part.push else part.zoom
             obstacles += face_obstacles(frames, part.plan, info, spec.width, spec.height, zoom_for_faces,
@@ -319,7 +330,7 @@ class Project:
             parts.append(part)
             debug.append({
                 "kind": part.kind, "start": part.start, "end": part.end, "mode": part.plan.mode,
-                "note": part.plan.note, **part.plan.debug,
+                "choice": choice, "note": part.plan.note, **part.plan.debug,
                 "frames": [{"t": round(f.t, 2), "faces": [
                     {"x": round(x.cx, 3), "y": round(x.cy, 3), "w": round(x.w, 3), "mouth": round(x.mouth, 3),
                      "motion": round(x.motion, 4)}
@@ -333,9 +344,10 @@ class Project:
                 a2, b2 = snap_to_cuts(self.source, a, b, fw, lw, info.fps)
                 frames = analyze_faces(self.source, a2, b2, info, settings.reframe.analysis_fps,
                                        face_progress(b - a))
-                plan = plan_reframe(frames, info, aspect, single, b2 - a2, self._voice_at(a2))
+                choice = teaser_choice(clip, a, b)
+                plan = plan_forced(frames, info, aspect, single, b2 - a2, choice, self._voice_at(a2))
                 add(Part(a2, b2, plan, push=max(settings.hook.punch_in - 1.0, 0.0), kind="teaser"),
-                    frames, f"teaser{k}")
+                    frames, f"teaser{k}", choice)
 
         # --- klip utama ------------------------------------------------------------------------
         a, b = clip.start, clip.end
@@ -352,10 +364,11 @@ class Project:
         if (a2, b2) != (a, b):
             trims["snapped_clip"] = [round(a2 - a, 3), round(b2 - b, 3)]
         title_start = sum(pt.duration for pt in parts)
-        for n, (s0, s1, plan) in enumerate(plan_layout(frames, info, aspect, settings.reframe, b2 - a2,
-                                                       self._voice_at(a2))):
+        choices = [(c.start - a2, c.end - a2, c.mode) for c in clip.camera if c.kind == "main"]
+        for n, (s0, s1, plan, choice) in enumerate(plan_choices(frames, info, aspect, settings.reframe, b2 - a2,
+                                                                choices, self._voice_at(a2))):
             sub = [FrameFaces(t=f.t - s0, faces=f.faces) for f in frames if s0 <= f.t < s1]
-            add(Part(a2 + s0, a2 + s1, plan, kind="main", contiguous=n > 0), sub, f"main{n}")
+            add(Part(a2 + s0, a2 + s1, plan, kind="main", contiguous=n > 0), sub, f"main{n}", choice)
         (self.clips_dir / f"{stem}.reframe.json").write_text(json.dumps({
             "clip": clip.id, "layout": settings.reframe.two_person_layout, "parts": debug,
         }), encoding="utf-8")
@@ -426,6 +439,10 @@ class Project:
                                     "loudness": {"source_lufs": None if loudness is None else round(loudness, 1),
                                                  "gain_db": round(gain_db, 1)},
                                     "trims": trims, "reframe": "+".join(modes),
+                                    # bagian kamera render ini (editor: kartu "Kamera per bagian")
+                                    "parts": [{k: (round(x[k], 2) if k in ("start", "end") else x[k])
+                                               for k in ("kind", "start", "end", "mode", "choice", "note")}
+                                              for x in debug],
                                     "shots": sum(1 for pt in parts if pt.kind == "main"),
                                     "warnings": spec.warnings}
         if stem == clip.id:

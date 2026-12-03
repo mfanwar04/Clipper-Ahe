@@ -1,6 +1,8 @@
 """Struktur data inti yang dipakai di seluruh pipeline."""
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -38,6 +40,22 @@ class Sentence(BaseModel):
     text: str
 
 
+CameraMode = Literal["auto", "track", "switch", "stack", "fit"]
+
+
+class CameraChoice(BaseModel):
+    """Pilihan kamera satu bagian klip (issue #37), waktu video sumber.
+
+    Bagian = potongan teaser atau shot klip utama dari render terakhir. auto = dipilih app
+    (reframe.plan_layout); track = ikuti satu wajah; switch = gantian pembicara; stack = atas-bawah;
+    fit = tampil penuh (latar blur)."""
+
+    kind: Literal["teaser", "main"]
+    start: float
+    end: float
+    mode: CameraMode = "auto"
+
+
 class ClipCandidate(BaseModel):
     id: str
     start: float
@@ -56,6 +74,8 @@ class ClipCandidate(BaseModel):
     hook_type: str = ""    # claim | open_loop | emotion | pain_point | contrarian | number
     hook_score: float = 0  # skor "juri dingin" 1-10
     hook_note: str = ""    # catatan juri / alasan tanpa teaser
+    # kamera per bagian (editor); kosong = semua otomatis
+    camera: list[CameraChoice] = Field(default_factory=list)
 
     @property
     def has_teaser(self) -> bool:
