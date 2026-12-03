@@ -188,8 +188,9 @@ def _clean_tags(tags) -> list[str]:
 
 
 def manual_clip(transcript: Transcript, settings: Settings, start: float, end: float,
-                with_metadata: bool = True) -> ClipCandidate:
-    """Mode Manual: rentang dari pengguna, diselaraskan ke batas kalimat dan kata."""
+                with_metadata: bool = True, run_hooks: bool = True, context: str = "") -> ClipCandidate:
+    """Mode Manual: rentang dari pengguna, diselaraskan ke batas kalimat dan kata.
+    `context`: keterangan tambahan untuk AI (mis. judul dan nama pembicara dari tim)."""
     sentences = build_sentences(transcript)
     if sentences:
         a, b = snap_range(sentences, start, end)
@@ -208,14 +209,50 @@ def manual_clip(transcript: Transcript, settings: Settings, start: float, end: f
                 "title: judul pendek memancing klik (maks 60 karakter). "
                 "hook: teks pembuka maks 8 kata. caption: 1–3 kalimat. hashtags: 3–6, diawali #.\n"
                 + _language_rule(settings, transcript),
-                f"TRANSKRIP KLIP:\n{text}",
+                (f"{context}\n\n" if context else "") + f"TRANSKRIP KLIP:\n{text}",
                 META_SCHEMA,
             )
             clip.title = str(meta.get("title") or clip.title).strip()
             clip.hook = str(meta.get("hook", "")).strip()
             clip.caption = str(meta.get("caption", "")).strip()
             clip.hashtags = _clean_tags(meta.get("hashtags", []))
-            engineer_hooks([clip], sentences, transcript.words, settings, transcript)
+            if run_hooks:
+                engineer_hooks([clip], sentences, transcript.words, settings, transcript)
         except LLMError as exc:
             log.warning("Metadata klip manual gagal dibuat: %s", exc)
     return clip
+
+
+def request_clips(transcript: Transcript, settings: Settings, requests, progress=None) -> list[ClipCandidate]:
+    """Daftar permintaan klip (lihat clipper.requests): rentang + judul dari tim.
+
+    Judul dari tim dipakai APA ADANYA sebagai judul besar (AI tidak boleh menggantinya); AI tetap
+    membuat caption, hashtag, dan teaser. Teaser semua klip disusun dalam satu panggilan sehingga
+    satu potongan tidak dipakai di dua klip."""
+    clips = []
+    for i, req in enumerate(requests):
+        if progress:
+            progress(i / max(len(requests), 1), "Menyiapkan klip permintaan (AI)")
+        ctx = "\n".join(x for x in (
+            f"Judul dari tim (wajib dipakai, jangan diganti): {req.title}" if req.title else "",
+            f"Pembicara: {req.name}" if req.name else "") if x)
+        clip = manual_clip(transcript, settings, req.start, req.end, run_hooks=False, context=ctx)
+        clip.source = "request"
+        if req.title:
+            clip.title = clip.hook = req.title
+        clip.reason = "Permintaan tim" + (f" ({req.name})" if req.name else "") + (
+            f": {req.title}" if req.title else "")
+        clips.append(clip)
+    fixed = {id(c): c.hook for c, r in zip(clips, requests) if r.title}
+    if progress:
+        progress(0.9, "Menyiapkan klip permintaan (AI)")
+    try:
+        engineer_hooks(clips, build_sentences(transcript), transcript.words, settings, transcript)
+    except LLMError as exc:
+        log.warning("Teaser klip permintaan gagal dibuat: %s", exc)
+    for c in clips:  # juri boleh menyarankan judul lain, tapi judul dari tim yang dipakai
+        if id(c) in fixed:
+            c.hook = fixed[id(c)]
+    if progress:
+        progress(1.0, "Menyiapkan klip permintaan (AI)")
+    return clips

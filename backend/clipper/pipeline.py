@@ -181,6 +181,16 @@ class Project:
         self.save_candidates(clips)
         return clip
 
+    def add_requests(self, settings: Settings, requests, progress: ProgressFn = _noop) -> list[ClipCandidate]:
+        """Tambahkan klip dari daftar permintaan (clipper.requests) ke kandidat proyek ini."""
+        from .select import request_clips
+
+        new = request_clips(self._require_transcript(), settings, requests, progress)
+        clips = self.load_candidates() + new
+        self._renumber(clips)
+        self.save_candidates(clips)
+        return new
+
     @staticmethod
     def _renumber(clips: list[ClipCandidate]) -> None:
         used = {c.id for c in clips if c.id}

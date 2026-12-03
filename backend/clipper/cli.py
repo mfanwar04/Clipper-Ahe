@@ -513,6 +513,52 @@ def cmd_render(args: argparse.Namespace) -> None:
         os.startfile(project.clips_dir)
 
 
+def cmd_request(args: argparse.Namespace) -> None:
+    """Daftar permintaan klip: baca teks (nama, menit, judul), tambahkan ke proyek, lalu render."""
+    from .config import default_data_dir
+    from .requests import parse_requests, summary
+
+    path = Path(args.file) if args.file else default_data_dir() / "permintaan.txt"
+    if not path.exists() or not path.read_text(encoding="utf-8-sig", errors="replace").strip():
+        raise SystemExit(f"File permintaan kosong: {path}\n"
+                         "Isi dengan daftar klip, contoh:\n  Pak Giyas\n  10.34 - 11.54\n"
+                         "  Dari 15 murid menjadi 250 murid dalam 4 tahun.")
+    text = path.read_text(encoding="utf-8-sig", errors="replace")
+    project = _pick_project(args.project)
+    if project.load_transcript() is None:
+        raise SystemExit("Proyek ini belum punya transkrip. Proses videonya dulu dengan proses-video.bat.")
+    print(f"Proyek: {project.info.id} ({fmt_time(project.info.duration)})\n")
+    requests, warnings = parse_requests(text, project.info.duration)
+    print(summary(requests, warnings))
+    if not requests:
+        raise SystemExit("\nTidak ada rentang waktu yang terbaca. Contoh baris rentang: 10.34 - 11.54")
+    if not args.yes and sys.stdin.isatty():
+        ans = input("\nLanjut buat dan render klip ini? (Enter = ya, n = batal): ").strip().lower()
+        if ans in ("n", "no", "tidak", "batal"):
+            print("Dibatalkan.")
+            return
+
+    settings = Settings.load()
+    print("\n1) Caption, hashtag, dan teaser (AI)")
+    with waiting(_progress, "Menyiapkan klip permintaan (AI)", "request_s_per_clip", len(requests), 15.0):
+        clips = project.add_requests(settings, requests)
+    for req, c in zip(requests, clips):
+        moved = abs(c.start - req.start) > 0.6 or abs(c.end - req.end) > 0.6
+        if moved:
+            print(f"   [{c.id}] diminta {req.label()}, dipakai {fmt_time(c.start)}-{fmt_time(c.end)} "
+                  "(disesuaikan ke awal/akhir kalimat)")
+    _print_clips(clips)
+    if args.no_render:
+        return
+    print("\n2) Render")
+    _render_all(project, clips, settings)
+    print(f"\nSelesai. Klip tersimpan di: {project.clips_dir}")
+    if sys.platform == "win32" and project.clips_dir.exists():
+        import os
+
+        os.startfile(project.clips_dir)
+
+
 def _print_clips(clips) -> None:
     for c in clips:
         print(f"   [{c.id}] {fmt_time(c.start)}-{fmt_time(c.end)} ({c.duration:.0f}s) "
@@ -603,6 +649,13 @@ def main(argv: list[str] | None = None) -> None:
     rs.add_argument("--hint")
     rs.add_argument("--range", type=_range)
     rs.set_defaults(func=cmd_reselect)
+
+    rq = sub.add_parser("request", help="daftar permintaan klip (nama, menit, judul) ke proyek yang ada")
+    rq.add_argument("--file", help="file teks permintaan (default: data/permintaan.txt)")
+    rq.add_argument("--project", help="nama/sebagian nama proyek; tanpa ini muncul menu")
+    rq.add_argument("--yes", action="store_true", help="tanpa konfirmasi")
+    rq.add_argument("--no-render", action="store_true", help="hanya buat kandidat, tanpa render")
+    rq.set_defaults(func=cmd_request)
 
     render = sub.add_parser("render", help="render ulang klip dari proyek yang ada")
     render.add_argument("project", nargs="?", help="default: proyek terakhir")

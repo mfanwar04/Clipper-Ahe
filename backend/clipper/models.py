@@ -46,7 +46,7 @@ class ClipCandidate(BaseModel):
     reason: str = ""
     caption: str = ""
     hashtags: list[str] = Field(default_factory=list)
-    source: str = "auto"  # auto | manual | guided
+    source: str = "auto"  # auto | manual | guided | request
     # TEASER: potongan [awal, akhir] dari luar klip, diputar berurutan sebelum klip (waktu video sumber).
     # `hook` = JUDUL besar yang tampil setelah teaser.
     teaser: list[list[float]] = Field(default_factory=list)
