@@ -28,7 +28,7 @@ Set `CLIPPER_DATA_DIR=<dir>` to keep projects/settings out of `<repo>/data` (use
 
 On Linux (cloud sandbox) MediaPipe needs `apt-get install -y libegl1 libgles2`. The sandbox has no GPU/NVENC and its network blocks Hugging Face and YouTube, so Whisper models cannot be downloaded and `yt-dlp` cannot be tested there; also no LLM API keys. Transcription, real LLM calls, NVENC and the `.bat` files can only be verified on the user's laptop. Do not try mirrors/workarounds for the blocked hosts.
 
-The `.bat` files in the repo root (`setup`, `proses-video`, `pilih-ulang`, `render-ulang`, `bandingkan-transisi`, `kirim-data`, `bersihkan`, `tes-gpu`, `tes-transkripsi`, `update-ytdlp`, `update-app` (`git pull`), `label-pembicara`, `atur-api-key`, `klip-permintaan`) are thin wrappers over the CLI. Keep them CRLF (`.gitattributes` enforces it) and avoid `if (...)` blocks with user input; quote/strip paths (a pasted `"Copy as path"` once closed the window).
+The `.bat` files in the repo root (`setup`, `proses-video`, `pilih-ulang`, `render-ulang`, `bandingkan-transisi`, `kirim-data`, `bersihkan`, `tes-gpu`, `tes-transkripsi`, `update-ytdlp`, `update-app` (`git pull`), `label-pembicara`, `atur-api-key`, `klip-permintaan`, `lihat-mockup` (mockup tahap 2 dengan data asli)) are thin wrappers over the CLI. Keep them CRLF (`.gitattributes` enforces it) and avoid `if (...)` blocks with user input; quote/strip paths (a pasted `"Copy as path"` once closed the window).
 
 ## Architecture
 
