@@ -752,6 +752,16 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
             raise HTTPException(500, tr(f"Pratinjau gagal dibuat: {exc}", f"The preview could not be made: {exc}"))
         return {"url": f"/api/preview/look.mp4?v={int(out.stat().st_mtime * 1000)}"}
 
+    @app.get("/api/preview/sfx.wav")
+    def preview_sfx(set: str = "classic") -> Response:  # noqa: A002 (nama parameter = query ?set=)
+        """Contoh satu set efek suara (issue #70): swish, swish, whoosh, hit."""
+        from .. import sfx
+
+        if set not in sfx.SETS:
+            raise HTTPException(422, tr("Set efek suara tidak dikenal.", "Unknown sound effect set."))
+        volume = Settings.load(data).hook.sfx_volume
+        return Response(sfx.demo_wav(set, volume), media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
     @app.get("/api/preview/look.mp4")
     def preview_look_mp4():
         out = data / "preview" / "look.mp4"

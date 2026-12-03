@@ -55,7 +55,8 @@ def slugify(text: str) -> str:
 
 
 TITLE_LOOK = ("style", "position", "uppercase", "font", "font_size", "color", "outline_color", "box_color",
-              "accent_color", "duration", "title_in", "title_out", "punch_in", "flash_duration")
+              "accent_color", "duration", "title_in", "title_out", "punch_in", "flash_duration", "sfx", "sfx_volume",
+              "sfx_set")
 
 
 def look_signature(settings: Settings) -> dict:
@@ -440,11 +441,12 @@ class Project:
             gain = speech_gain(self.source, main_parts[0].start, main_parts[-1].end) if main_parts else 1.0
             sfx_events = plan_events([(pt.kind, pt.duration, pt.contiguous) for pt in parts],
                                      title_shown=bool(settings.hook.enabled and clip.hook),
-                                     volume=settings.hook.sfx_volume * gain)
+                                     volume=settings.hook.sfx_volume * gain,
+                                     sfx_set=settings.hook.sfx_set)
             if settings.hook.transition == "cut":  # tanpa kilatan, tanpa whoosh
                 sfx_events = [e for e in sfx_events if e.name != "whoosh"]
             if sfx_events:
-                files = ensure_sfx(self.clips_dir / "_sfx")
+                files = ensure_sfx(self.clips_dir / "_sfx", settings.hook.sfx_set)
                 sfx_inputs = [(files[e.name], e.start, e.offset, e.volume) for e in sfx_events]
 
         # --- kerasnya suara: samakan ke target (mis. -14 LUFS) dengan satu penguatan tetap -----------

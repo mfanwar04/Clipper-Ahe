@@ -261,3 +261,9 @@ pre.notes { white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.55 ui
 /* Pratinjau gaya judul/subtitle (issue #66) */
 .look-preview { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .look-preview img, .look-preview video { width: 180px; max-width: 100%; border-radius: 10px; background: #2b2b3a; transition: opacity .15s; box-shadow: 0 1px 4px #0003; }
+
+/* Set efek suara (issue #70) */
+.sfx-sets { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 360px; }
+.sfx-set { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; border-radius: 8px; border: 1px solid transparent; }
+.sfx-set.on { border-color: var(--accent); background: var(--accent-soft); }
+.sfx-set label { display: flex; align-items: center; gap: 6px; cursor: pointer; }

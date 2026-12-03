@@ -167,10 +167,10 @@ def render_preview_video(settings: Settings, data_dir: Path, out_path: Path, sam
                                 w, h, Path(tmp) / "p.ass", breaks=[teaser_len], title_start=teaser_len)
         sfx = []
         if hook.sfx and info.has_audio:
-            events = plan_events([(p.kind, p.duration, p.contiguous) for p in parts], True, hook.sfx_volume)
+            events = plan_events([(p.kind, p.duration, p.contiguous) for p in parts], True, hook.sfx_volume, hook.sfx_set)
             if hook.transition == "cut":
                 events = [e for e in events if e.name != "whoosh"]
-            files = ensure_sfx(cache / "_sfx")
+            files = ensure_sfx(cache / "_sfx", hook.sfx_set)
             sfx = [(files[e.name], e.start, e.offset, e.volume) for e in events]
         try:
             render_clip(src, info, parts, spec, ass, settings.watermark, out_path, transition=hook.transition,

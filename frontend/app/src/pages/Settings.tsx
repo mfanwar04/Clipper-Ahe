@@ -155,6 +155,36 @@ function LookPreview({ s, part }: { s: S; part: "title" | "subtitle" }) {
   );
 }
 
+// Set efek suara (issue #70): pilihan + tombol dengarkan contoh (swish, swish, whoosh, hit).
+const sfxSets = (): [string, string][] => [
+  ["classic", t("Klasik", "Classic")], ["soft", t("Lembut", "Soft")], ["punchy", t("Tegas", "Punchy")],
+  ["digital", t("Digital", "Digital")], ["cinematic", t("Sinematik", "Cinematic")],
+];
+
+function SfxChoice({ value, set }: { value: string; set: (v: string) => void }) {
+  const [playing, setPlaying] = useState<string | null>(null);
+  const play = (k: string) => {
+    const a = new Audio(`/api/preview/sfx.wav?set=${k}&v=${Date.now()}`);
+    setPlaying(k);
+    a.onended = a.onerror = () => setPlaying(null);
+    a.play().catch(() => setPlaying(null));
+  };
+  return (
+    <div className="sfx-sets">
+      {sfxSets().map(([k, label]) => (
+        <div key={k} className={clsx("sfx-set", k === value && "on")}>
+          <label>
+            <input type="radio" name="sfx_set" checked={k === value} onChange={() => set(k)} /> {label}
+          </label>
+          <button className="btn sm ghost" onClick={() => play(k)} disabled={playing !== null} aria-label={t(`Dengarkan ${label}`, `Listen to ${label}`)}>
+            {playing === k ? t("Diputar...", "Playing...") : t("Dengarkan", "Listen")}
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // Pratinjau video (issue #68): dibuat saat tombol ditekan, memakai pengaturan tersimpan.
 function VideoPreview() {
   const { toast } = useApp();
@@ -358,6 +388,16 @@ export function SettingsPage({ tab }: { tab?: string }) {
             <Row label={t("Efek suara", "Sound effects")} hint={t("Whoosh di kilatan, hit saat judul muncul.", "A whoosh at the flash, a hit when the title appears.")}>
               <Switch label={t("Efek suara", "Sound effects")} on={s.hook.sfx} set={set("hook", "sfx")} />
             </Row>
+            {s.hook.sfx ? (
+              <>
+                <Row label={t("Set efek suara", "Sound effect set")} hint={t("Semua dibuat oleh app sendiri, bebas lisensi.", "All made by the app itself, no licence needed.")}>
+                  <SfxChoice value={s.hook.sfx_set ?? "classic"} set={set("hook", "sfx_set")} />
+                </Row>
+                <Row label={t("Volume efek suara", "Sound effect volume")} hint={t("1 = normal, 0,5 = pelan, 1,5 = lebih keras. Tetap menyesuaikan kerasnya suara bicara.", "1 = normal, 0.5 = quiet, 1.5 = louder. Still follows how loud the speech is.")}>
+                  <input type="number" step={0.1} min={0.1} max={2} key={`sv${s.hook.sfx_volume}`} defaultValue={s.hook.sfx_volume} onBlur={num("hook", "sfx_volume", 0.1, 2)} />
+                </Row>
+              </>
+            ) : null}
             <Row label={t("Judul besar di video", "Big on-screen title")}>
               <Switch label={t("Judul", "Title")} on={s.hook.enabled} set={set("hook", "enabled")} />
             </Row>
