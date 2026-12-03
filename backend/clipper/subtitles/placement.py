@@ -78,5 +78,11 @@ def choose_band(obstacles: list[Obstacle], t0: float, t1: float, preferred: floa
     if free:
         anchor = prev if prev is not None else preferred
         return min(free, key=lambda c: abs(c - anchor))
-    fallback = candidates + [round(0.08 + i * 0.02, 3) for i in range(15)]
+    # cadangan: posisi dengan tumpang tindih paling kecil, tetapi pita teks (tinggi 2*half) harus
+    # SELURUHNYA di dalam bingkai. Dulu cadangan boleh sampai 0.08: judul 3 baris (half 0.16)
+    # terpotong di atas layar (clip09 video Pak Giyas).
+    edge = 0.01
+    top, bottom = half + edge, 1.0 - half - edge
+    fallback = sorted({min(max(c, top), bottom)
+                       for c in candidates + [round(0.08 + i * 0.02, 3) for i in range(15)]})
     return min(fallback, key=lambda c: (overlap(c), abs(c - preferred)))

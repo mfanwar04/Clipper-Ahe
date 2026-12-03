@@ -125,3 +125,14 @@ def test_no_subtitle_while_title_is_shown(tmp_path):
     out2 = AssEngine().build(words, 10.0, SubtitleStyle(), "Judul", hook.model_copy(update={"hide_subtitles": False}),
                              1080, 1920, tmp_path / "h2.ass", title_start=1.0, obstacles=[])
     assert len([l for l in out2.read_text(encoding="utf-8").splitlines() if l.startswith("Dialogue: 0")]) > len(subs)
+
+
+def test_fallback_band_never_leaves_the_frame():
+    from clipper.subtitles.placement import Obstacle, choose_band
+
+    # wajah memenuhi hampir seluruh tinggi layar: tidak ada posisi bebas
+    faces = [Obstacle(0.0, 5.0, 0.2, 0.95)]
+    c = choose_band(faces, 0.0, 2.6, preferred=0.5, half=0.16, lo=0.24, hi=0.72)
+    assert c - 0.16 >= 0.0 and c + 0.16 <= 1.0
+    c = choose_band([Obstacle(0.0, 5.0, 0.0, 0.8)], 0.0, 2.6, preferred=0.5, half=0.16, lo=0.24, hi=0.72)
+    assert c + 0.16 <= 1.0
