@@ -148,6 +148,9 @@ def test_git_update_then_back(git_app, no_network_releases, monkeypatch):
     assert updater.status(app, data, "beta")["previous"]["tag"] == "v0.2.0"
     updater.apply(app, data, "v0.2.0", log=lambda *_: None)  # kembali ke versi sebelumnya
     assert (app / "buka-clipper.bat").read_text() == "b"
+    # setelah kembali, versi yang ditinggalkan (lebih baru) adalah "update", bukan "versi sebelumnya"
+    st = updater.status(app, data, "beta")
+    assert st["update"]["tag"] == "v0.3.0-beta.1" and st["previous"]["tag"] == "v0.1.0"
 
 
 @needs_git

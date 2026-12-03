@@ -217,7 +217,8 @@ def status(root: Path, data_dir: Path, channel: str = "stable", refresh_now: boo
     history = state.get("history") or []
     previous = None
     for h in reversed(history):  # versi sebelum update terakhir yang berhasil
-        if h.get("ok") and h.get("to") == cur["version"] and parse_version(h.get("from")) and h["from"] != cur["version"]:
+        older = parse_version(h.get("from")) and (cv is None or parse_version(h["from"]) < cv)
+        if h.get("ok") and h.get("to") == cur["version"] and older:  # bukan versi lebih baru (itu "update")
             previous = next((r for r in state.get("releases") or [] if r["tag"] == h["from"]),
                             {"tag": h["from"], "name": h["from"], "beta": parse_version(h["from"])[3] == 0,
                              "notes": "", "date": ""})
