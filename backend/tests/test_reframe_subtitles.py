@@ -80,7 +80,7 @@ def test_group_phrases_respects_limits():
 
 def test_ass_engine_writes_all_templates(tmp_path):
     words = [Word(start=i * 0.5, end=i * 0.5 + 0.4, text=f"kata{i}") for i in range(8)]
-    for tpl in ("karaoke", "pop", "highlight", "minimal", "slide"):
+    for tpl in ("karaoke", "pop", "highlight", "minimal", "slide", "bounce", "box", "word"):
         style = SubtitleStyle(template=tpl)
         out = AssEngine().build(words, 4.0, style, "Hook {aneh}", HookSettings(enabled=True, hide_subtitles=False),
                                 1080, 1920, tmp_path / f"{tpl}.ass")
@@ -225,3 +225,21 @@ def test_restless_dead_person_does_not_steal_spotlight_while_other_speaks():
     seen = np.ones((n, 2), dtype=bool)
     sp = pick_speakers(mouth, seen, times, min_shot=1.5, motion=motion)
     assert np.mean(sp) < 0.1
+
+
+def test_new_subtitle_styles_bounce_box_word(tmp_path):
+    """Issue #40: muncul per kata (kata berikutnya tak terlihat tapi memakan tempat), kotak, satu kata."""
+    words = [Word(start=i * 0.5, end=i * 0.5 + 0.4, text=f"kata{i}") for i in range(3)]
+
+    def events(tpl):
+        out = AssEngine().build(words, 2.0, SubtitleStyle(template=tpl, words_per_line=3), "", HookSettings(enabled=False),
+                                1080, 1920, tmp_path / f"{tpl}.ass")
+        return [ln for ln in out.read_text(encoding="utf-8").splitlines() if ln.startswith("Dialogue:")]
+
+    first = events("bounce")[0]
+    assert r"\alpha&HFF&}KATA1" in first and r"\alpha&HFF&}KATA2" in first  # belum diucapkan
+    assert r"\alpha&HFF&" not in events("bounce")[2]  # kata terakhir: semuanya terlihat
+    box = events("box")
+    assert all(",SubBox," in e for e in box)
+    word = events("word")
+    assert len(word) == 3 and all(e.count("KATA") == 1 for e in word)  # satu kata per layar
