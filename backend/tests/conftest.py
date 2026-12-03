@@ -42,3 +42,20 @@ def no_network_releases(monkeypatch):
     monkeypatch.setattr(updater, "_fetch_json", fetch)
     monkeypatch.setattr(updater, "_download", download)
     return fake
+
+
+@pytest.fixture(autouse=True)
+def no_real_recycle_bin(monkeypatch):
+    """Tes tidak pernah mengisi Recycle Bin pengguna: folder yang "dibuang" dihapus biasa dan dicatat."""
+    import shutil
+
+    from clipper import project_remove
+
+    recycled: list = []
+
+    def fake(path):
+        recycled.append(path)
+        shutil.rmtree(path)
+
+    monkeypatch.setattr(project_remove, "recycle", fake)
+    return recycled
