@@ -117,7 +117,11 @@ def render_clip(src: Path, info: VideoInfo, parts: list[Part], spec: OutputSpec,
         fx = []
         if part.push > 0.001 and effective_zoom(part.plan, info, spec.width, spec.height, 1.0 + part.push) > 1:
             frames = max(int(part.duration * fps), 1)
-            fx.append(f"zoompan=z='1+{part.push:.4f}*on/{frames}':d=1:x='iw/2-(iw/zoom/2)':"
+            # zoompan menghasilkan 1 frame per frame masuk: samakan dulu fps-nya dengan output, kalau tidak
+            # sumber 25 fps di output 30 fps kehabisan frame dan gambar membeku ±0,5 dtk sebelum sambungan.
+            # Diperbesar 2x dulu supaya pembulatan posisi zoom tidak membuat gambar bergetar.
+            fx.append(f"fps={fps:g},scale={spec.width * 2}:{spec.height * 2}:flags=bicubic,"
+                      f"zoompan=z='1+{part.push:.4f}*on/{frames}':d=1:x='iw/2-(iw/zoom/2)':"
                       f"y='(ih-ih/zoom)*0.2':s={spec.width}x{spec.height}:fps={fps:g}")
         if transition == "dip" and first_main > 0:
             if i == first_main - 1:
