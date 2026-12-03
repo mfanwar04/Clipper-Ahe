@@ -6,7 +6,7 @@ Struktur folder satu proyek:
         source.mp4        video sumber
         transcript.json
         candidates.json
-        clips/<clip>.mp4  hasil render (+ .ass, .json)
+        clips/<clip>.mp4  hasil render (+ .json; clips/_ass/<clip>.ass = subtitle yang dibakar)
 """
 from __future__ import annotations
 
@@ -283,6 +283,11 @@ class Project:
 
         # --- subtitle + judul ----------------------------------------------------------------
         ass_path = None
+        # .ass TIDAK disimpan di samping .mp4: pemutar (VLC/MPC) memuat otomatis subtitle berawalan sama
+        # dan menumpuknya di atas teks yang sudah dibakar, dengan font pengganti yang jelek.
+        ass_dir = self.clips_dir / "_ass"
+        ass_dir.mkdir(exist_ok=True)
+        (self.clips_dir / f"{stem}.ass").unlink(missing_ok=True)  # sisa dari versi lama
         if settings.subtitle.enabled or (settings.hook.enabled and clip.hook):
             words, breaks, offset = [], [], 0.0
             for i, part in enumerate(parts):
@@ -294,7 +299,7 @@ class Project:
             hook = settings.hook if clip.hook else settings.hook.model_copy(update={"enabled": False})
             ass_path = get_engine("ass").build(
                 words, total, settings.subtitle, clip.hook, hook, spec.width, spec.height,
-                self.clips_dir / f"{stem}.ass", breaks=breaks, title_start=title_start,
+                ass_dir / f"{stem}.ass", breaks=breaks, title_start=title_start,
                 obstacles=obstacles)
 
         out = self.clips_dir / f"{stem}.mp4"

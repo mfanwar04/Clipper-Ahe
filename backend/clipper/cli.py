@@ -357,9 +357,9 @@ def cmd_bundle(_: argparse.Namespace) -> None:
             f = project.path / name
             if f.exists():
                 z.write(f, name)
-        for f in sorted(project.clips_dir.glob("*")):
+        for f in sorted(project.clips_dir.glob("*")) + sorted(project.clips_dir.glob("_ass/*")):
             if f.suffix in (".json", ".ass") and not f.name.startswith("banding_"):
-                z.write(f, f"clips/{f.name}")
+                z.write(f, f"clips/{f.relative_to(project.clips_dir).as_posix()}")
     print(f"Dibuat: {out}  ({out.stat().st_size / 1024:.0f} KB, tanpa video, tanpa API key)")
     if sys.platform == "win32":
         import os
