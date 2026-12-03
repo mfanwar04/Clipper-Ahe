@@ -27,3 +27,12 @@ def test_save_stores_only_changes_and_roundtrips(tmp_path):
     assert "reframe" not in data
     s2 = Settings.load(tmp_path)
     assert s2.api_keys.gemini == "k" and s2.subtitle.template == "karaoke" and s2.hook.enabled
+
+
+def test_title_outline_is_ahe_purple(tmp_path):
+    """Garis tepi judul bawaan = Ungu Ahe #851a87 (panduan merek), dan ikut ke subtitle .ass."""
+    from clipper.subtitles.ass import ass_color
+
+    s = Settings.load(tmp_path)
+    assert s.hook.outline_color.lower() == "#851a87"
+    assert ass_color(s.hook.outline_color) == "&H00871A85"  # ASS memakai urutan BGR
