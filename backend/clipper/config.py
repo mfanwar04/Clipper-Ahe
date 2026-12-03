@@ -128,7 +128,7 @@ class HookSettings(BaseModel):
     font: str = "Anton"
     font_size: int = 165  # pada lebar output 1080
     color: str = "#FFFFFF"
-    outline_color: str = "#E53935"
+    outline_color: str = "#851a87"  # Ungu Ahe (Buku Hebat - Panduan Merek Ahe, hal. 15)
 
 
 class WatermarkSettings(BaseModel):
