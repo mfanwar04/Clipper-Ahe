@@ -213,17 +213,30 @@ def render_clip(src: Path, info: VideoInfo, parts: list[Part], spec: OutputSpec,
         cmd += ["-map", f"[{audio}]", "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
     cmd += _encoder_args(spec) + ["-movflags", "+faststart", str(out_path)]
 
+    _run_ffmpeg(cmd, duration, progress, out_path)
+    return out_path
+
+
+def _run_ffmpeg(cmd: list[str], duration: float, progress, out_path: Path) -> None:
+    """Jalankan FFmpeg dengan `-progress pipe:1`, laporkan persen. Bila dibatalkan (progress melempar
+    exception, mis. tombol Batal di web app), proses FFmpeg dihentikan dan file setengah jadi dihapus."""
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                             encoding="utf-8", errors="replace")
     assert proc.stdout is not None
-    for line in proc.stdout:
-        if progress and line.startswith("out_time_us="):
-            try:
-                progress(min(int(line.split("=")[1]) / 1e6 / duration, 1.0))
-            except ValueError:
-                pass
+    try:
+        for line in proc.stdout:
+            if progress and line.startswith("out_time_us="):
+                try:
+                    frac = min(int(line.split("=")[1]) / 1e6 / duration, 1.0)
+                except ValueError:
+                    continue
+                progress(frac)
+    except BaseException:
+        proc.kill()
+        proc.wait()
+        Path(out_path).unlink(missing_ok=True)
+        raise
     stderr = proc.stderr.read() if proc.stderr else ""
     if proc.wait() != 0:
         tail = "\n".join(stderr.strip().splitlines()[-15:])
         raise MediaError(f"Render gagal:\n{tail}")
-    return out_path

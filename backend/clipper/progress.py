@@ -35,6 +35,20 @@ def fmt_clock(ts: float) -> str:
     return datetime.fromtimestamp(ts).strftime("%H:%M:%S")
 
 
+def remaining(frac: float | None, elapsed: float, since: tuple[float, float] | None = None) -> float | None:
+    """Perkiraan sisa detik, atau None bila belum bisa dihitung (persen belum cukup bergerak).
+    `since` = (detik_berjalan, persen) saat persen pertama kali bergerak (lihat eta_text)."""
+    if frac is None:
+        return None
+    if frac >= 1.0:
+        return 0.0
+    t1, f1 = since if since is not None else (0.0, 0.0)
+    moved, took = frac - f1, elapsed - t1
+    if moved >= 0.02 and took >= 2.0:
+        return took * (1 - frac) / moved
+    return None
+
+
 def eta_text(frac: float | None, elapsed: float, now: float | None = None, approx: bool = False,
              since: tuple[float, float] | None = None) -> str:
     """'45.2% | berjalan 00:12 | sisa ~00:15 | selesai ~13:05:12' (sisa belum tampil bila belum bisa dihitung).
@@ -49,10 +63,8 @@ def eta_text(frac: float | None, elapsed: float, now: float | None = None, appro
     parts.append(f"berjalan {fmt_dur(elapsed)}")
     if frac is not None and frac >= 1.0:
         return " | ".join(parts)
-    t1, f1 = since if since is not None else (0.0, 0.0)
-    moved, took = (frac or 0.0) - f1, elapsed - t1
-    if frac is not None and moved >= 0.02 and took >= 2.0:
-        left = took * (1 - frac) / moved
+    left = remaining(frac, elapsed, since)
+    if left is not None:
         parts.append(f"sisa ~{fmt_dur(left)}")
         parts.append(f"selesai ~{fmt_clock(now + left)}")
     else:

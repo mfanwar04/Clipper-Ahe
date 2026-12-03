@@ -13,6 +13,8 @@ dependencies = [
     "anthropic>=2.0",
     "openai>=1.60",
     "google-genai>=1.0",
+    "fastapi>=0.115",  # server web app lokal (tahap 2)
+    "uvicorn>=0.30",
     "sherpa-onnx>=1.12",  # diarisasi suara (siapa bicara kapan), tanpa PyTorch
     # library CUDA untuk Whisper di GPU NVIDIA (Windows)
     "nvidia-cublas-cu12; sys_platform == 'win32' and platform_machine == 'AMD64'",
@@ -20,7 +22,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "httpx>=0.27"]
 
 [project.scripts]
 clipper = "clipper.cli:main"
