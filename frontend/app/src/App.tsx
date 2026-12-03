@@ -1,0 +1,49 @@
+import { Icon } from "./components/Icon";
+import { Queue } from "./components/Queue";
+import { Home, Projects } from "./pages/Home";
+import { ProjectPage } from "./pages/Project";
+import { SettingsPage } from "./pages/Settings";
+import { AppProvider, useApp } from "./state";
+import { clsx } from "./util";
+
+const NAV: [string, string, string][] = [["/", "Beranda", "home"], ["/proyek", "Proyek", "film"], ["/pengaturan", "Pengaturan", "gear"]];
+
+function Nav({ bottom }: { bottom?: boolean }) {
+  const { path, go } = useApp();
+  const on = (to: string) => (to === "/" ? path === "/" : path.startsWith(to));
+  return (
+    <>
+      {NAV.map(([to, label, icon]) => (
+        <button key={to} className={clsx("nav", on(to) && "on")} onClick={() => go(to)} aria-current={on(to) ? "page" : undefined}>
+          <Icon name={icon} size={bottom ? 20 : 19} />{label}
+        </button>
+      ))}
+    </>
+  );
+}
+
+function Page() {
+  const { path } = useApp();
+  const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
+  if (parts[0] === "proyek" && parts[1]) return <ProjectPage key={parts[1]} pid={parts[1]} step={parts[2]} />;
+  if (parts[0] === "proyek") return <Projects />;
+  if (parts[0] === "pengaturan") return <SettingsPage tab={parts[1]} />;
+  return <Home />;
+}
+
+export function App() {
+  return (
+    <AppProvider>
+      <div className="app">
+        <aside className="side">
+          <div className="brand"><div className="logo"><Icon name="play" size={16} /></div>Clipper Hebat</div>
+          <Nav />
+          <div className="foot">Berjalan di laptop ini saja.<br />Tutup jendela server untuk berhenti.</div>
+        </aside>
+        <main className="main"><Page /></main>
+      </div>
+      <nav className="bnav" aria-label="Navigasi"><Nav bottom /></nav>
+      <Queue />
+    </AppProvider>
+  );
+}

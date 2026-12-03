@@ -274,3 +274,67 @@ def test_cancel_during_render_kills_ffmpeg(tmp_path, monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         render._run_ffmpeg(["ffmpeg"], 10.0, progress, out)
     assert FakeProc.killed and not out.exists()
+
+
+# --- tampilan web dan bantuan sistem -----------------------------------------------------------------
+def test_pick_file_uses_windows_dialog_and_reports_failure(env, monkeypatch):
+    from clipper.server import system
+
+    client, _, _ = env
+    seen = {}
+    monkeypatch.setattr(system, "pick_video_file", lambda d="": seen.setdefault("dir", d) and "D:\\video\\a.mp4")
+    assert client.post("/api/system/pick-file", json={"initial_dir": "D:\\video"}).json() == {"path": "D:\\video\\a.mp4"}
+    assert seen["dir"] == "D:\\video"
+
+    def boom(d=""):
+        raise RuntimeError("tidak ada layar")
+    monkeypatch.setattr(system, "pick_video_file", boom)
+    r = client.post("/api/system/pick-file", json={})
+    assert r.status_code == 500 and "Tempel jalur file" in r.json()["detail"]
+
+
+def test_open_folder_opens_clips_folder(env, monkeypatch):
+    from clipper.server import system
+
+    client, _, data = env
+    p = make_project(data)
+    opened = []
+    monkeypatch.setattr(system, "open_folder", opened.append)
+    assert client.post(f"/api/projects/{PID}/open-folder").status_code == 200
+    assert opened == [p.clips_dir]
+    assert client.post("/api/projects/tidak-ada/open-folder").status_code == 404
+
+
+def test_clear_teaser_from_clip(env):
+    client, _, data = env
+    p = make_project(data)
+    clips = p.load_candidates()
+    clips[0].teaser = [[100.0, 102.5]]
+    p.save_candidates(clips)
+    r = client.patch(f"/api/projects/{PID}/clips/clip01", json={"teaser": []})
+    assert r.status_code == 200 and r.json()["teaser"] == []
+    assert p.load_candidates()[0].teaser == []
+
+
+def test_web_page_served_with_page_fallback(env, monkeypatch, tmp_path):
+    from clipper.server import app as app_mod
+
+    client, _, _ = env
+    static = tmp_path / "static"
+    (static / "assets").mkdir(parents=True)
+    (static / "index.html").write_text("<!doctype html><title>Clipper Hebat</title>", encoding="utf-8")
+    (static / "assets" / "app.js").write_text("console.log(1)", encoding="utf-8")
+    monkeypatch.setattr(app_mod, "STATIC_DIR", static)
+    assert "Clipper Hebat" in client.get("/").text
+    assert client.get("/assets/app.js").text == "console.log(1)"
+    assert "Clipper Hebat" in client.get("/proyek/abc").text       # alamat halaman React
+    assert client.get("/assets/tidak-ada.js").status_code == 404
+    assert client.get("/api/tidak-ada").status_code == 404
+    assert client.get("/../pyproject.toml").status_code == 404
+
+def test_dictionary_patch_replaces_whole_dictionary(env):
+    client, _, _ = env
+    r = client.patch("/api/settings", json={"transcription": {"replacements": {"pelak": "plak"}}})
+    assert r.json()["transcription"]["replacements"] == {"pelak": "plak"}
+    r = client.patch("/api/settings", json={"transcription": {"engine": "groq"}})
+    assert r.json()["transcription"]["replacements"] == {"pelak": "plak"}

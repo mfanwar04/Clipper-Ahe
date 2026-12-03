@@ -565,6 +565,10 @@ def cmd_serve(args: argparse.Namespace) -> None:
 
     from .server import create_app
 
+    # Windows: koneksi yang diputus browser memicu "ERROR asyncio ... ConnectionResetError" yang tidak
+    # berbahaya tetapi menakutkan di jendela server; sembunyikan hanya pesan itu.
+    logging.getLogger("asyncio").addFilter(
+        lambda r: not (r.exc_info and isinstance(r.exc_info[1], ConnectionResetError)))
     print(f"Clipper Hebat berjalan di http://127.0.0.1:{args.port}  (tutup jendela ini untuk berhenti)")
     uvicorn.run(create_app(), host="127.0.0.1", port=args.port, log_level="warning")
 

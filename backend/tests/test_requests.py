@@ -81,3 +81,23 @@ def test_request_clips_keep_team_title_and_share_one_teaser_call(monkeypatch):
     assert clips[0].hook == "Judul dari tim" and clips[0].title == "Judul dari tim"
     assert clips[1].hook == "JUDUL SARAN JURI"              # tanpa judul dari tim: saran AI dipakai
     assert all(c.source == "request" for c in clips) and "Pak A" in clips[0].reason
+
+
+def test_app_template_format_with_empty_blocks():
+    text = """VIDEO: Bikin Podcast (durasi 00:16:30)
+
+MENIT: 00:01:10 - 00:02:05
+JUDUL: Judul satu
+
+menit: 00:03:00-00:03:45
+JUDUL:
+
+MENIT: 00:00:00 - 00:00:00
+JUDUL:
+
+MENIT: 00:00:00 - 00:00:00
+JUDUL: sisa judul yang tidak dipakai
+"""
+    reqs, warnings = parse_requests(text, 990)
+    assert [(r.start, r.end, r.title, r.name) for r in reqs] == [(70, 125, "Judul satu", ""), (180, 225, "", "")]
+    assert warnings == []

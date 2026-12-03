@@ -14,18 +14,20 @@ from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from ..config import Settings, default_data_dir
 from ..pipeline import Project
 from ..select.sentences import parse_time
+from . import system
 from .handlers import make_handlers
 from .jobs import JobQueue
 
 APP_NAME = "Clipper Hebat"
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
-EDITABLE_CLIP_FIELDS = {"title", "hook", "caption", "hashtags"}
+EDITABLE_CLIP_FIELDS = {"title", "hook", "caption", "hashtags", "teaser"}  # teaser [] = tanpa teaser
+STATIC_DIR = Path(__file__).parent / "static"  # hasil build frontend/app (npm run build)
 
 
 # --- bentuk permintaan --------------------------------------------------------------------------------
@@ -68,6 +70,10 @@ class RequestsBody(BaseModel):
 class CheckRequestsBody(BaseModel):
     text: str
     duration: float | None = None
+
+
+class PickBody(BaseModel):
+    initial_dir: str = ""
 
 
 class RenderBody(BaseModel):
@@ -343,6 +349,9 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         patch = {k: v for k, v in patch.items() if k != "version"}
         keys = patch.pop("api_keys", None) or {}
         merged = _deep_merge(current.model_dump(), patch)
+        rep = (patch.get("transcription") or {}).get("replacements")
+        if isinstance(rep, dict):  # kamus dikirim utuh: kata yang dihapus pengguna harus ikut hilang
+            merged["transcription"]["replacements"] = rep
         for name, value in keys.items():
             if name in merged["api_keys"] and isinstance(value, str):
                 merged["api_keys"][name] = value.strip()
@@ -353,9 +362,43 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         new.save(data)
         return settings_view(new)
 
-    @app.get("/")
-    def root() -> dict:
-        return {"app": APP_NAME, "api": "/api", "docs": "/docs",
-                "note": "Tampilan web menyusul (Kiriman A langkah c)."}
+    # --- sistem (laptop ini) -----------------------------------------------------------------------
+    @app.post("/api/system/pick-file")
+    def pick_file(body: PickBody) -> dict:
+        """Jendela pilih-file Windows (browser tidak memberi jalur file asli)."""
+        try:
+            return {"path": system.pick_video_file(body.initial_dir)}
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(500, f"Jendela pilih file gagal dibuka: {exc}. Tempel jalur file sebagai gantinya.")
+
+    @app.post("/api/projects/{pid}/open-folder")
+    def open_clips_folder(pid: str) -> dict:
+        p = open_project(pid)
+        folder = p.clips_dir if p.clips_dir.exists() else p.path
+        system.open_folder(folder)
+        return {"opened": str(folder)}
+
+    # --- tampilan web (hasil build React) ----------------------------------------------------------
+    def index_page():
+        index = STATIC_DIR / "index.html"
+        if not index.exists():
+            return JSONResponse({"app": APP_NAME, "api": "/api", "docs": "/docs",
+                                 "note": "Tampilan web belum dibangun: cd frontend/app && npm run build"})
+        return FileResponse(index, headers={"Cache-Control": "no-cache"})
+
+    @app.get("/", include_in_schema=False)
+    def root():
+        return index_page()
+
+    @app.get("/{rel:path}", include_in_schema=False)
+    def static_or_page(rel: str):
+        if rel.startswith("api/"):
+            raise HTTPException(404, "Alamat API tidak dikenal.")
+        target = (STATIC_DIR / rel).resolve()
+        if target.is_file() and STATIC_DIR.resolve() in target.parents:
+            return FileResponse(target)
+        if "." in rel.rsplit("/", 1)[-1]:
+            return Response(status_code=404)
+        return index_page()  # alamat halaman (mis. /proyek/abc) dilayani oleh React
 
     return app
