@@ -100,7 +100,7 @@ def select_clips(transcript: Transcript, settings: Settings, hint: str = "",
     if time_range:
         user += f"\n\nHanya pilih klip di antara {fmt_time(time_range[0])} dan {fmt_time(time_range[1])}."
 
-    data = complete_json(settings, _system_prompt(settings, transcript), user, CLIP_SCHEMA)
+    data = complete_json(settings, _system_prompt(settings, transcript), user, CLIP_SCHEMA, kind="select")
     source = "guided" if (hint.strip() or time_range) else "auto"
     clips = validate_candidates(data.get("clips", []), sentences, settings, transcript.duration,
                                 source, transcript.words)
@@ -211,6 +211,7 @@ def manual_clip(transcript: Transcript, settings: Settings, start: float, end: f
                 + _language_rule(settings, transcript),
                 (f"{context}\n\n" if context else "") + f"TRANSKRIP KLIP:\n{text}",
                 META_SCHEMA,
+                kind="meta",
             )
             clip.title = str(meta.get("title") or clip.title).strip()
             clip.hook = str(meta.get("hook", "")).strip()

@@ -72,7 +72,8 @@ def make_handlers(data_dir: Path) -> dict:
 
         proj = project(job)
         t = proj._require_transcript()
-        suggestions = suggest_fixes(t, settings(), rep)
+        with proj.usage_scope():
+            suggestions = suggest_fixes(t, settings(), rep)
         rep(1.0, f"{len(suggestions)} usulan")
         return {"rev": revision(t), "suggestions": suggestions}
 

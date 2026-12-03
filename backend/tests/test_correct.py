@@ -92,7 +92,7 @@ def test_ai_suggestions_are_mapped_not_applied(monkeypatch):
     before = t.model_dump()
     seen = {}
 
-    def fake(settings, system, user, schema):
+    def fake(settings, system, user, schema, **_):
         seen["system"], seen["user"] = system, user
         return {"fixes": [
             {"line": 0, "wrong": "akhir", "right": "Ahe", "reason": "kamus: nama brand"},
@@ -119,7 +119,7 @@ def test_ai_suggestions_in_chunks(monkeypatch):
     t = make("satu", "dua", "tiga", "empat", "lima")
     calls = []
 
-    def fake(settings, system, user, schema):
+    def fake(settings, system, user, schema, **_):
         calls.append(user)
         return {"fixes": []}
 

@@ -75,4 +75,4 @@ def _transcribe(video: Path, work_dir: Path, settings: Settings,
         key, model, base_url = settings.api_key("groq"), cfg.groq_model, "https://api.groq.com/openai/v1"
     if not key:
         raise RuntimeError(f"API key {cfg.engine} belum diisi di Pengaturan.")
-    return transcribe_api(audio, key, model, base_url, language, progress)
+    return transcribe_api(audio, key, model, base_url, language, progress, settings, cfg.engine)

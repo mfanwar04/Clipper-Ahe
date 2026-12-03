@@ -153,6 +153,63 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
   return data as T;
 }
 
+export interface UsageTotal {
+  calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  audio_seconds: number;
+  usd: number;
+  idr: number;
+  unpriced: number;
+}
+
+export interface UsageCall {
+  time: string;
+  project: string;
+  kind: string;
+  provider: string;
+  model: string;
+  input_tokens: number;
+  output_tokens: number;
+  audio_seconds: number;
+  seconds: number;
+  usd: number | null;
+  rate: number;
+  rate_date: string | null;
+  idr: number | null;
+  ok: boolean;
+}
+
+export interface ExchangeRate {
+  rate: number;
+  date: string | null;    // tanggal kurs menurut sumbernya
+  fetched: string | null; // tanggal app mengambilnya
+  source: string;         // "default" = perkiraan bawaan app
+  error?: boolean;        // gagal mengambil (offline); kurs lama tetap
+}
+
+export interface PriceRow {
+  model: string;
+  input?: number;  // USD per 1 juta token
+  output?: number;
+  minute?: number; // USD per menit audio (transkripsi)
+  changed: boolean;
+  builtin: boolean;
+}
+
+export interface UsageReport {
+  month: string;
+  total: UsageTotal;
+  months: (UsageTotal & { month: string })[];
+  projects: (UsageTotal & { project: string })[];
+  kinds: (UsageTotal & { kind: string })[];
+  calls: UsageCall[];
+  rate: ExchangeRate;
+  prices: PriceRow[];
+  project_names: Record<string, string>;
+  models: { llm: string; provider: string };
+}
+
 const P = (pid: string) => `/api/projects/${encodeURIComponent(pid)}`;
 
 export const api = {
@@ -185,5 +242,8 @@ export const api = {
   system: () => call<SystemStatus>("GET", "/api/system"),
   startBenchmark: (apply = false) => call<Job>("POST", "/api/system/benchmark", { apply }),
   notifyTest: (ok: boolean) => call<{ popup: boolean; sound: boolean; error: string }>("POST", "/api/system/notify-test", { ok }),
+  usage: (month = "") => call<UsageReport>("GET", `/api/usage?month=${encodeURIComponent(month)}`),
+  usageCsvUrl: (month = "") => `/api/usage.csv?month=${encodeURIComponent(month)}`,
+  refreshRate: () => call<ExchangeRate>("POST", "/api/usage/rate"),
   applyBenchmark: () => call<{ applied: SettingChange[]; settings: Settings }>("POST", "/api/system/apply"),
 };

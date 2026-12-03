@@ -151,13 +151,20 @@ class Project:
 
         if not self.info.has_audio:
             raise RuntimeError("Video tidak punya audio, tidak bisa ditranskripsi.")
-        t = transcribe(self.source, self.path, settings, progress)
+        with self.usage_scope():
+            t = transcribe(self.source, self.path, settings, progress)
         if not t.duration:
             t.duration = self.info.duration
         self.save_transcript(t)
         for tmp in self.path.glob("audio*"):
             tmp.unlink(missing_ok=True)
         return t
+
+    def usage_scope(self):
+        """Panggilan AI di dalam blok ini dicatat atas nama proyek ini (clipper/usage.py)."""
+        from . import usage
+
+        return usage.scope(self.info.id, self.path.parent.parent)
 
     def _require_transcript(self) -> Transcript:
         t = self.load_transcript()
@@ -170,7 +177,8 @@ class Project:
         """Mode Auto/Arahan. Hasil menggantikan kandidat lama hasil AI; klip manual dipertahankan."""
         from .select import select_clips
 
-        clips = select_clips(self._require_transcript(), settings, hint, time_range)
+        with self.usage_scope():
+            clips = select_clips(self._require_transcript(), settings, hint, time_range)
         manual = [c for c in self.load_candidates() if c.source == "manual"]
         merged = clips + manual
         self._renumber(merged)
@@ -180,7 +188,8 @@ class Project:
     def add_manual(self, settings: Settings, start: float, end: float) -> ClipCandidate:
         from .select import manual_clip
 
-        clip = manual_clip(self._require_transcript(), settings, start, end)
+        with self.usage_scope():
+            clip = manual_clip(self._require_transcript(), settings, start, end)
         clips = self.load_candidates() + [clip]
         self._renumber(clips)
         self.save_candidates(clips)
@@ -190,7 +199,8 @@ class Project:
         """Tambahkan klip dari daftar permintaan (clipper.requests) ke kandidat proyek ini."""
         from .select import request_clips
 
-        new = request_clips(self._require_transcript(), settings, requests, progress)
+        with self.usage_scope():
+            new = request_clips(self._require_transcript(), settings, requests, progress)
         clips = self.load_candidates() + new
         self._renumber(clips)
         self.save_candidates(clips)

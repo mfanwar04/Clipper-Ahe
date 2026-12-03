@@ -37,8 +37,11 @@ def _as_dict(obj) -> dict:
 
 def transcribe_api(audio: Path, api_key: str, model: str, base_url: str | None,
                    language: str | None,
-                   progress: Callable[[float, str], None] | None = None) -> Transcript:
+                   progress: Callable[[float, str], None] | None = None,
+                   settings=None, provider: str = "openai") -> Transcript:
     from openai import OpenAI
+
+    from .. import usage
 
     client = OpenAI(api_key=api_key, base_url=base_url)
     duration = probe_audio_duration(audio)
@@ -55,8 +58,12 @@ def transcribe_api(audio: Path, api_key: str, model: str, base_url: str | None,
         )
         if language:
             kwargs["language"] = language
-        with open(path, "rb") as fh:
+        with usage.timer() as took, open(path, "rb") as fh:
             resp = _as_dict(client.audio.transcriptions.create(file=fh, **kwargs))
+        if settings is not None:  # ditagih per menit audio yang dikirim
+            part = min(CHUNK_SECONDS, duration - offset) if len(chunks) > 1 else duration
+            usage.record(settings, kind="transcribe", provider=provider, model=model,
+                         audio_seconds=max(part, 0.0), seconds=took[0])
         detected = detected or (resp.get("language") or "")
         words = [
             Word(start=float(w["start"]) + offset, end=float(w["end"]) + offset,

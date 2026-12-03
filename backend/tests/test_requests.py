@@ -64,7 +64,7 @@ def test_request_clips_keep_team_title_and_share_one_teaser_call(monkeypatch):
     tr = make_transcript(n_sentences=60)
     calls = []
 
-    def fake_meta(settings, system, user, schema):
+    def fake_meta(settings, system, user, schema, **_):
         calls.append("meta")
         return {"title": "Judul AI", "hook": "HOOK AI", "caption": "cap", "hashtags": ["a", "#b"]}
 
