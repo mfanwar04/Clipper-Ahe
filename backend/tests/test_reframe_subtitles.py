@@ -82,7 +82,7 @@ def test_ass_engine_writes_all_templates(tmp_path):
     words = [Word(start=i * 0.5, end=i * 0.5 + 0.4, text=f"kata{i}") for i in range(8)]
     for tpl in ("karaoke", "pop", "highlight", "minimal", "slide"):
         style = SubtitleStyle(template=tpl)
-        out = AssEngine().build(words, 4.0, style, "Hook {aneh}", HookSettings(enabled=True),
+        out = AssEngine().build(words, 4.0, style, "Hook {aneh}", HookSettings(enabled=True, hide_subtitles=False),
                                 1080, 1920, tmp_path / f"{tpl}.ass")
         text = out.read_text(encoding="utf-8")
         assert "PlayResY: 1920" in text

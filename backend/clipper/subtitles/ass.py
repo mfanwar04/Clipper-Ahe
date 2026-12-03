@@ -83,8 +83,11 @@ class AssEngine:
         obstacles = list(obstacles) if obstacles is not None else None
         lines = [self._header(style, hook, out_w, out_h, scale)]
         if hook.enabled and hook_text.strip() and title_start < duration:
-            lines.append(self._title_event(hook_text, title_start, min(hook.duration, duration - title_start),
-                                           hook, out_w, out_h, scale, obstacles))
+            t_len = min(hook.duration, duration - title_start)
+            lines.append(self._title_event(hook_text, title_start, t_len, hook, out_w, out_h, scale, obstacles))
+            if hook.hide_subtitles:  # seperti video acuan: saat judul tampil, tidak ada subtitle
+                t0, t1 = title_start, title_start + t_len
+                words = [w for w in words if w.end <= t0 or w.start >= t1]
         if style.enabled and words:
             lines.extend(self._events(words, duration, style, out_w, out_h, scale, breaks, obstacles))
         out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")

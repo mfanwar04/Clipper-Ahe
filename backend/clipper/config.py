@@ -115,6 +115,8 @@ class HookSettings(BaseModel):
     # JUDUL besar di tengah layar, muncul tepat setelah teaser (atau di awal jika tanpa teaser)
     enabled: bool = True
     duration: float = 2.6
+    # sembunyikan subtitle selama judul tampil (agar tidak bertumpuk)
+    hide_subtitles: bool = True
     # gaya headline: huruf kapital tebal-sempit (Anton) yang memenuhi ±85% lebar layar
     font: str = "Anton"
     font_size: int = 165  # pada lebar output 1080

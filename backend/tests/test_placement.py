@@ -74,7 +74,7 @@ WORDS = [Word(start=i * 0.4, end=i * 0.4 + 0.35, text=f"kata{i}") for i in range
 def test_ass_uses_face_free_positions_and_hook_becomes_obstacle(tmp_path):
     face = [Obstacle(0, 5, 0.58, 0.80)]
     for tpl in ("karaoke", "pop", "highlight", "minimal", "slide"):
-        out = AssEngine().build(WORDS, 3.0, SubtitleStyle(template=tpl), "Hook uji", HookSettings(),
+        out = AssEngine().build(WORDS, 3.0, SubtitleStyle(template=tpl), "Hook uji", HookSettings(hide_subtitles=False),
                                 1080, 1920, tmp_path / f"{tpl}.ass", title_start=0.0, obstacles=list(face))
         text = out.read_text(encoding="utf-8")
         assert "\\an5" in text
@@ -87,7 +87,7 @@ def test_ass_uses_face_free_positions_and_hook_becomes_obstacle(tmp_path):
 
 
 def test_ass_legacy_layout_without_obstacles_or_with_manual_margin(tmp_path):
-    out = AssEngine().build(WORDS, 3.0, SubtitleStyle(), "Hook", HookSettings(), 1080, 1920,
+    out = AssEngine().build(WORDS, 3.0, SubtitleStyle(), "Hook", HookSettings(hide_subtitles=False), 1080, 1920,
                             tmp_path / "a.ass")
     subs = [l for l in out.read_text(encoding="utf-8").splitlines() if l.startswith("Dialogue: 0")]
     assert subs and all("\\pos(" not in l for l in subs)  # subtitle tanpa penempatan khusus
@@ -103,3 +103,25 @@ def test_title_appears_after_teaser_centered_and_uppercase(tmp_path):
     title = next(l for l in out.read_text(encoding="utf-8").splitlines() if l.startswith("Dialogue: 2"))
     assert title.startswith("Dialogue: 2,0:00:04.20,0:00:06.80,Hook")
     assert "FINISH 14 BESAR DENGAN COACH AI" in title and "\\pos(540,960)" in title
+
+
+def test_no_subtitle_while_title_is_shown(tmp_path):
+    from clipper.models import Word
+
+    words = [Word(start=i * 0.5, end=i * 0.5 + 0.4, text=f"k{i}") for i in range(20)]  # 0-10 dtk
+    hook = HookSettings()  # judul 2,6 dtk mulai 1,0
+    out = AssEngine().build(words, 10.0, SubtitleStyle(), "Judul", hook, 1080, 1920, tmp_path / "h.ass",
+                            title_start=1.0, obstacles=[])
+    subs = [l for l in out.read_text(encoding="utf-8").splitlines() if l.startswith("Dialogue: 0")]
+    assert subs
+
+    def secs(s):
+        h, m, sec = s.split(":")
+        return int(h) * 3600 + int(m) * 60 + float(sec)
+
+    for l in subs:
+        start, end = (secs(x) for x in l.split(",")[1:3])
+        assert end <= 1.0 + 1e-6 or start >= 3.6 - 1e-6, l
+    out2 = AssEngine().build(words, 10.0, SubtitleStyle(), "Judul", hook.model_copy(update={"hide_subtitles": False}),
+                             1080, 1920, tmp_path / "h2.ass", title_start=1.0, obstacles=[])
+    assert len([l for l in out2.read_text(encoding="utf-8").splitlines() if l.startswith("Dialogue: 0")]) > len(subs)
