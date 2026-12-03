@@ -52,3 +52,20 @@ def fake_hardware(monkeypatch):
     hw = {"cpu": "CPU tes", "gpus": [], "ram_gb": 16}
     monkeypatch.setattr(sysbench, "current_fingerprint", lambda: dict(hw))
     return hw
+
+
+@pytest.fixture(autouse=True)
+def no_real_recycle_bin(monkeypatch):
+    """Tes tidak pernah mengisi Recycle Bin pengguna: folder yang "dibuang" dihapus biasa dan dicatat."""
+    import shutil
+
+    from clipper import project_remove
+
+    recycled: list = []
+
+    def fake(path):
+        recycled.append(path)
+        shutil.rmtree(path)
+
+    monkeypatch.setattr(project_remove, "recycle", fake)
+    return recycled

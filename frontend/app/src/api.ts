@@ -273,6 +273,8 @@ export const api = {
   pickFile: () => call<{ path: string }>("POST", "/api/system/pick-file", {}),
   openFolder: (pid: string) => call<{ opened: string }>("POST", `${P(pid)}/open-folder`),
   editClip: (pid: string, cid: string, patch: Partial<Clip>) => call<Clip>("PATCH", `${P(pid)}/clips/${cid}`, patch),
+  removeInfo: (pid: string) => call<{ bytes: number; rendered: number; folder: string; archive: string; busy: boolean }>("GET", `${P(pid)}/remove-info`),
+  removeProject: (pid: string, files: boolean) => call<{ mode: "list" | "files"; bytes: number; rendered: number; moved_to: string }>("DELETE", `${P(pid)}?files=${files}`),
   removeClip: (pid: string, cid: string) => call<{ removed: string }>("DELETE", `${P(pid)}/clips/${cid}`),
   transcribe: (pid: string) => call<Job>("POST", `${P(pid)}/transcribe`),
   editWords: (pid: string, rev: string, edits: WordEdit[]) =>

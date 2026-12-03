@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 from ..config import Settings, default_data_dir
 from ..pipeline import Project
 from ..select.sentences import parse_time
-from .. import notify, report, sysbench, updater, usage
+from .. import notify, project_remove, report, sysbench, updater, usage
 from . import system
 from .handlers import make_handlers
 from .i18n import parse_lang, reset_lang, set_lang, tr
@@ -620,7 +620,9 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
     # --- pemakaian AI + kurs ------------------------------------------------------------------------
     def project_names() -> dict[str, str]:
         names = {}
-        for f in (data / "projects").glob("*/project.json"):
+        # proyek yang dihapus dari daftar tetap bernama di laporan pemakaian AI
+        found = [*project_remove.archive_root(data).glob("*/project.json"), *(data / "projects").glob("*/project.json")]
+        for f in found:
             try:
                 names[f.parent.name] = Project(f.parent).info.name
             except ValueError:
@@ -846,6 +848,33 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         updater.spawn_apply(app.state.app_root, data, body.tag, os.getpid())
         threading.Timer(0.5, app.state.request_exit).start()  # setelah jawaban ini terkirim
         return {"tag": body.tag, "from": st["current"]["version"]}
+
+    # --- hapus proyek (issue #38) ---------------------------------------------------------------------
+    def project_busy(pid: str) -> None:
+        if any(j["project_id"] == pid and j["status"] in ("queued", "running") for j in jobs.snapshot()):
+            raise HTTPException(409, tr("Proyek ini masih punya pekerjaan di antrian. Tunggu selesai atau batalkan dulu.",
+                                        "This project still has work in the queue. Wait for it to finish or cancel it first."))
+
+    @app.get("/api/projects/{pid}/remove-info")
+    def remove_info(pid: str) -> dict:
+        """Yang ditampilkan sebelum konfirmasi hapus: ukuran folder, klip jadi, apakah sedang sibuk."""
+        p = open_project(pid)
+        busy = any(j["project_id"] == pid and j["status"] in ("queued", "running") for j in jobs.snapshot())
+        return {**project_remove.folder_info(p.path), "folder": str(p.path),
+                "archive": str(project_remove.archive_root(data)), "busy": busy}
+
+    @app.delete("/api/projects/{pid}")
+    def remove_project(pid: str, files: bool = False) -> dict:
+        """files=false: keluar dari daftar, folder dipindah ke data/projects-arsip. files=true: ke Recycle Bin."""
+        p = open_project(pid)
+        project_busy(pid)
+        try:
+            return project_remove.remove(p.path, data, files)
+        except PermissionError:
+            raise HTTPException(409, tr("Ada file proyek yang sedang dibuka (mis. video diputar). Tutup dulu lalu coba lagi.",
+                                        "A project file is still open (e.g. a video playing). Close it and try again."))
+        except OSError as exc:
+            raise HTTPException(500, tr(f"Gagal menghapus proyek: {exc}", f"Could not delete the project: {exc}"))
 
     @app.post("/api/projects/{pid}/open-folder")
     def open_clips_folder(pid: str) -> dict:
