@@ -7,14 +7,15 @@ import { openReport } from "../components/Report";
 import { jobText, LangPref, locale, t } from "../i18n";
 import { isActive, useApp } from "../state";
 import { clsx, useLoad } from "../util";
+import { PresetTab } from "./PresetTab";
 import { SystemTab } from "./SystemTab";
 import { UpdateTab } from "./UpdateTab";
 import { UsageTab } from "./UsageTab";
 
-type Tab = "ai" | "brand" | "pilih" | "judul" | "subtitle" | "export" | "transkripsi" | "pemakaian" | "sistem" | "update";
+type Tab = "ai" | "brand" | "pilih" | "judul" | "subtitle" | "preset" | "export" | "transkripsi" | "pemakaian" | "sistem" | "update";
 const tabs = (): [Tab, string][] => [
   ["ai", t("AI & kunci API", "AI & API keys")], ["brand", t("Profil brand", "Brand profile")], ["pilih", t("Pilih klip", "Finding clips")], ["judul", t("Judul & teaser", "Title & teaser")],
-  ["subtitle", t("Subtitle", "Subtitles")], ["export", t("Export", "Export")], ["transkripsi", t("Transkripsi & kamus", "Transcription & dictionary")],
+  ["subtitle", t("Subtitle", "Subtitles")], ["preset", t("Preset gaya", "Style presets")], ["export", t("Export", "Export")], ["transkripsi", t("Transkripsi & kamus", "Transcription & dictionary")],
   ["pemakaian", t("Pemakaian AI", "AI usage")], ["sistem", t("Laptop ini", "This laptop")], ["update", t("Update app", "App updates")],
 ];
 
@@ -492,6 +493,7 @@ export function SettingsPage({ tab }: { tab?: string }) {
             </Row>
           </>
         ) : null}
+        {cur === "preset" ? <PresetTab onApplied={setData} /> : null}
         {cur === "sistem" ? <SystemTab onApplied={reload} /> : null}
         {cur === "pemakaian" ? <UsageTab /> : null}
         {cur === "update" ? <UpdateTab s={s} save={save} /> : null}
