@@ -1,7 +1,7 @@
 """Bersama untuk semua tes."""
 import pytest
 
-from clipper import notify, usage
+from clipper import notify, updater, usage
 
 
 @pytest.fixture(autouse=True)
@@ -20,3 +20,25 @@ def no_network_rate(monkeypatch):
     answer = {"value": None}
     monkeypatch.setattr(usage, "_fetch_rate", lambda: answer["value"])
     return answer
+
+
+@pytest.fixture(autouse=True)
+def no_network_releases(monkeypatch):
+    """Tes tidak pernah memeriksa rilis di GitHub atau mengunduh zip rilis. Isi `["releases"]` dengan daftar
+    rilis gaya API GitHub, dan `["zips"]` dengan {tag: jalur zip} untuk tes update."""
+    fake = {"releases": None, "zips": {}}
+
+    def fetch(url):
+        if fake["releases"] is None:
+            raise OSError("tidak ada internet di tes")
+        return fake["releases"]
+
+    def download(url, dest, progress=None):
+        tag = url.rsplit("/", 1)[-1]
+        if tag not in fake["zips"]:
+            raise OSError(f"zip {tag} tidak ada di tes")
+        dest.write_bytes(fake["zips"][tag].read_bytes())
+
+    monkeypatch.setattr(updater, "_fetch_json", fetch)
+    monkeypatch.setattr(updater, "_download", download)
+    return fake

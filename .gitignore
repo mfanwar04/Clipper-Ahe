@@ -18,3 +18,6 @@ tools/
 
 # Frontend (hasil build ada di backend/clipper/server/static dan ikut di-commit)
 node_modules/
+
+# Versi terpasang + daftar file app (update dari zip rilis, clipper/updater.py)
+.clipper-version.json

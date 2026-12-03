@@ -6,13 +6,14 @@ import { LangPref, t } from "../i18n";
 import { useApp } from "../state";
 import { clsx, useLoad } from "../util";
 import { SystemTab } from "./SystemTab";
+import { UpdateTab } from "./UpdateTab";
 import { UsageTab } from "./UsageTab";
 
-type Tab = "ai" | "pilih" | "judul" | "subtitle" | "export" | "transkripsi" | "pemakaian" | "sistem";
+type Tab = "ai" | "pilih" | "judul" | "subtitle" | "export" | "transkripsi" | "pemakaian" | "sistem" | "update";
 const tabs = (): [Tab, string][] => [
   ["ai", t("AI & kunci API", "AI & API keys")], ["pilih", t("Pilih klip", "Finding clips")], ["judul", t("Judul & teaser", "Title & teaser")],
   ["subtitle", t("Subtitle", "Subtitles")], ["export", t("Export", "Export")], ["transkripsi", t("Transkripsi & kamus", "Transcription & dictionary")],
-  ["pemakaian", t("Pemakaian AI", "AI usage")], ["sistem", t("Laptop ini", "This laptop")],
+  ["pemakaian", t("Pemakaian AI", "AI usage")], ["sistem", t("Laptop ini", "This laptop")], ["update", t("Update app", "App updates")],
 ];
 
 const keyList = (): [string, string, string][] => [
@@ -198,6 +199,7 @@ export function SettingsPage({ tab }: { tab?: string }) {
         ) : null}
         {cur === "sistem" ? <SystemTab onApplied={reload} /> : null}
         {cur === "pemakaian" ? <UsageTab /> : null}
+        {cur === "update" ? <UpdateTab s={s} save={save} /> : null}
         {cur === "transkripsi" ? (
           <>
             <Row label={t("Cara transkripsi", "Transcription")} hint={t("Di laptop ini gratis (butuh kartu grafis agar cepat); lewat internet berbayar kecil.", "On this laptop it is free (a graphics card makes it fast); over the internet it costs a little.")}>
@@ -248,7 +250,10 @@ export function SettingsPage({ tab }: { tab?: string }) {
         <Row label={t("Scan sistem & benchmark", "System scan & benchmark")} hint={t("Memilih pengaturan tercepat untuk laptop ini.", "Picks the fastest settings for this laptop.")}>
           <button className="btn sm" onClick={() => go("/pengaturan/sistem")}>{t("Buka", "Open")}</button>
         </Row>
-        <Row label={t("Update app & yt-dlp", "Update app & yt-dlp")}><Later what={t("Kiriman A: update satu klik, saluran beta/stabil", "Release A: one-click update, beta/stable channels")} /></Row>
+        <Row label={t("Update app", "App updates")} hint={t("Versi baru, saluran stabil/beta, kembali ke versi sebelumnya.", "New versions, stable/beta channel, going back to the previous version.")}>
+          <button className="btn sm" onClick={() => go("/pengaturan/update")}>{t("Buka", "Open")}</button>
+        </Row>
+        <Row label={t("Update yt-dlp", "Update yt-dlp")}><Later what={t("Kiriman A: tombol update pengunduh YouTube (sementara: update-ytdlp.bat)", "Release A: a button to update the YouTube downloader (for now: update-ytdlp.bat)")} /></Row>
       </div>
     </>
   );

@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 from ..config import Settings, default_data_dir
 from ..pipeline import Project
 from ..select.sentences import parse_time
-from .. import notify, sysbench, usage
+from .. import notify, sysbench, updater, usage
 from . import system
 from .handlers import make_handlers
 from .i18n import parse_lang, reset_lang, set_lang, tr
@@ -100,6 +100,10 @@ class NotifyTestBody(BaseModel):
     ok: bool = True  # True = contoh "selesai", False = contoh "gagal"
 
 
+class UpdateApplyBody(BaseModel):
+    tag: str  # rilis yang dipasang (lebih baru = update, lebih lama = kembali ke versi itu)
+
+
 class RenderBody(BaseModel):
     clips: list[str] = Field(default_factory=list, description="Kosong = semua klip")
 
@@ -163,9 +167,16 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         jobs.stop()
 
     usage.refresh_rate_later(data)  # kurs USD->Rp hari ini, di belakang layar (gagal = kurs terakhir)
+    try:
+        if Settings.load(data).update.auto_check:
+            updater.refresh_later(data)  # rilis baru di GitHub, paling sering sekali sehari
+    except Exception:  # noqa: BLE001 - pengaturan rusak tidak boleh mencegah app terbuka
+        pass
 
     app = FastAPI(title=APP_NAME, version="0.2.0", lifespan=lifespan)
     app.state.data_dir, app.state.jobs = data, jobs
+    # folder app yang diperbarui, dan cara menghentikan server untuk update (diisi `clipper serve`)
+    app.state.app_root, app.state.request_exit = updater.APP_ROOT, None
 
     @app.middleware("http")
     async def local_only(request: Request, call_next):
@@ -201,7 +212,8 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
     # --- umum --------------------------------------------------------------------------------------
     @app.get("/api/health")
     def health() -> dict:
-        return {"app": APP_NAME, "version": app.version, "data_dir": str(data)}
+        return {"app": APP_NAME, "version": app.version, "data_dir": str(data),
+                "release": updater.current_version(app.state.app_root)["version"]}
 
     # --- proyek ------------------------------------------------------------------------------------
     @app.get("/api/projects")
@@ -558,6 +570,48 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         if sent["error"] and not (sent["popup"] or sent["sound"]):
             raise HTTPException(500, tr(f"Notifikasi gagal: {sent['error']}", f"Notification failed: {sent['error']}"))
         return sent
+
+    # --- update satu klik (clipper/updater.py) -----------------------------------------------------
+    def busy_jobs() -> int:
+        return sum(1 for j in jobs.snapshot() if j["status"] in ("queued", "running"))
+
+    @app.get("/api/update")
+    def update_status(refresh: bool = False) -> dict:
+        """Versi terpasang, rilis di saluran yang dipilih, update yang tersedia, dan versi untuk kembali.
+        `refresh` = periksa GitHub sekarang (tanpa itu: daftar terakhir, diperiksa otomatis sekali sehari)."""
+        channel = Settings.load(data).update.channel
+        st = updater.status(app.state.app_root, data, channel, refresh_now=refresh)
+        st["busy"] = busy_jobs()
+        st["can_restart"] = app.state.request_exit is not None
+        return st
+
+    @app.post("/api/update/apply", status_code=202)
+    def update_apply(body: UpdateApplyBody) -> dict:
+        """Mulai memasang satu rilis: jendela pembaru terbuka, server berhenti, lalu app dibuka lagi."""
+        if updater.known_release(data, body.tag) is None:
+            raise HTTPException(404, tr("Versi itu tidak ada di daftar rilis. Periksa update dulu.",
+                                        "That version is not in the release list. Check for updates first."))
+        st = updater.status(app.state.app_root, data, Settings.load(data).update.channel)
+        if "dirty" in st["blocked"]:
+            raise HTTPException(409, tr("Ada file app yang diubah tetapi belum di-commit (mode pengembang). "
+                                        "Simpan atau buang perubahan itu dulu.",
+                                        "Some app files have uncommitted changes (developer mode). "
+                                        "Commit or discard them first."))
+        if "no_uv" in st["blocked"]:
+            raise HTTPException(409, tr("uv belum terpasang. Jalankan setup.bat sekali.",
+                                        "uv is not installed. Run setup.bat once."))
+        if busy_jobs():
+            raise HTTPException(409, tr("Antrian masih berjalan. Tunggu selesai atau batalkan dulu, lalu update.",
+                                        "The queue is still working. Wait for it to finish or cancel it, then update."))
+        if app.state.request_exit is None:
+            raise HTTPException(409, tr("Server ini tidak bisa menutup dirinya sendiri. Pakai update-app.bat.",
+                                        "This server cannot close itself. Use update-app.bat instead."))
+        import os
+        import threading
+
+        updater.spawn_apply(app.state.app_root, data, body.tag, os.getpid())
+        threading.Timer(0.5, app.state.request_exit).start()  # setelah jawaban ini terkirim
+        return {"tag": body.tag, "from": st["current"]["version"]}
 
     @app.post("/api/projects/{pid}/open-folder")
     def open_clips_folder(pid: str) -> dict:

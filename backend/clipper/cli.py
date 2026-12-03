@@ -603,8 +603,22 @@ def cmd_serve(args: argparse.Namespace) -> None:
     # berbahaya tetapi menakutkan di jendela server; sembunyikan hanya pesan itu.
     logging.getLogger("asyncio").addFilter(
         lambda r: not (r.exc_info and isinstance(r.exc_info[1], ConnectionResetError)))
+    from .updater import EXIT_FOR_UPDATE
+
     print(f"Clipper Hebat berjalan di http://127.0.0.1:{args.port}  (tutup jendela ini untuk berhenti)")
-    uvicorn.run(create_app(), host="127.0.0.1", port=args.port, log_level="warning")
+    app = create_app()
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=args.port, log_level="warning"))
+    updating = []
+
+    def request_exit() -> None:  # tombol Update di web app: berhenti, pembaru di jendela lain mengambil alih
+        updating.append(True)
+        server.should_exit = True
+
+    app.state.request_exit = request_exit
+    server.run()
+    if updating:
+        print("Clipper Hebat sedang diperbarui di jendela lain; jendela ini menutup sendiri.")
+        sys.exit(EXIT_FOR_UPDATE)
 
 
 def _print_clips(clips) -> None:

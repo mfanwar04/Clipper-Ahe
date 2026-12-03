@@ -13,14 +13,19 @@ echo Menyalakan Clipper Hebat...
 echo Jendela app terbuka sendiri dalam beberapa detik.
 echo Biarkan jendela hitam ini terbuka. Tutup jendela ini untuk mematikan app.
 echo.
-start "" /b powershell -NoProfile -WindowStyle Hidden -Command "for ($i = 0; $i -lt 120; $i++) { try { Invoke-WebRequest -UseBasicParsing %URL%api/health -TimeoutSec 1 | Out-Null; break } catch { Start-Sleep -Milliseconds 500 } }; try { Start-Process msedge -ArgumentList '--app=%URL%' } catch { Start-Process '%URL%' }"
+rem "diam" = dibuka lagi oleh pembaru: jendela app yang masih terbuka memuat ulang sendiri.
+if not "%~1"=="diam" start "" /b powershell -NoProfile -WindowStyle Hidden -Command "for ($i = 0; $i -lt 120; $i++) { try { Invoke-WebRequest -UseBasicParsing %URL%api/health -TimeoutSec 1 | Out-Null; break } catch { Start-Sleep -Milliseconds 500 } }; try { Start-Process msedge -ArgumentList '--app=%URL%' } catch { Start-Process '%URL%' }"
+rem Kode keluar 75 = sedang diperbarui (jendela pembaru mengambil alih). Baris "if errorlevel 75" harus
+rem tepat sesudah serve: file .bat ini bisa ditimpa update, jadi jendela ini keluar sebelum membaca lebih jauh.
 backend\.venv\Scripts\python.exe -m clipper serve --port 8765
+if errorlevel 75 exit
 echo.
 echo Server berhenti. Jika ada pesan error di atas, foto layar ini dan kirim ke Claude.
 pause
 exit /b 0
 
 :buka_saja
+if "%~1"=="diam" exit /b 0
 start "" msedge --app=%URL%
 exit /b 0
 

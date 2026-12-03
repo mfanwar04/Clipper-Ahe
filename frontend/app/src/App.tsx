@@ -5,13 +5,31 @@ import { Home, Projects } from "./pages/Home";
 import { ProjectPage } from "./pages/Project";
 import { SettingsPage } from "./pages/Settings";
 import { AppProvider, useApp } from "./state";
-import { clsx } from "./util";
+import { api } from "./api";
+import { clsx, useLoad } from "./util";
 
 const nav = (): [string, string, string][] => [
   ["/", t("Beranda", "Home"), "home"],
   ["/proyek", t("Proyek", "Projects"), "film"],
   ["/pengaturan", t("Pengaturan", "Settings"), "gear"],
 ];
+
+/** Versi app di kaki sidebar + tanda bila ada versi baru (daftar rilis diperiksa server sekali sehari). */
+function VersionInfo() {
+  const { go } = useApp();
+  const { data } = useLoad(() => api.updateStatus(false).catch(() => null), []);
+  if (!data) return null;
+  return (
+    <div style={{ marginTop: 8 }}>
+      {t("Versi", "Version")} {data.current.version ?? "?"}
+      {data.update ? (
+        <> <button className="pill info" style={{ border: 0, cursor: "pointer" }} onClick={() => go("/pengaturan/update")}>
+          {t(`Versi baru: ${data.update.tag}`, `New version: ${data.update.tag}`)}
+        </button></>
+      ) : null}
+    </div>
+  );
+}
 
 function Nav({ bottom }: { bottom?: boolean }) {
   const { path, go } = useApp();
@@ -55,6 +73,7 @@ function Shell() {
           <div className="foot">
             {t("Berjalan di laptop ini saja.", "Runs on this laptop only.")}<br />
             {t("Tutup jendela server untuk berhenti.", "Close the server window to stop.")}
+            <VersionInfo />
           </div>
         </aside>
         <main className="main"><Page /></main>
