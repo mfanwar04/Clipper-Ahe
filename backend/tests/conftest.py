@@ -42,3 +42,13 @@ def no_network_releases(monkeypatch):
     monkeypatch.setattr(updater, "_fetch_json", fetch)
     monkeypatch.setattr(updater, "_download", download)
     return fake
+
+
+@pytest.fixture(autouse=True)
+def fake_hardware(monkeypatch):
+    """Tes tidak membaca hardware laptop (nvidia-smi, registry). Ubah isi dict ini untuk meniru hardware lain."""
+    from clipper import sysbench
+
+    hw = {"cpu": "CPU tes", "gpus": [], "ram_gb": 16}
+    monkeypatch.setattr(sysbench, "current_fingerprint", lambda: dict(hw))
+    return hw

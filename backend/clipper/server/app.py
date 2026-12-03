@@ -221,6 +221,7 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
     app.state.data_dir, app.state.jobs = data, jobs
     # folder app yang diperbarui, dan cara menghentikan server untuk update (diisi `clipper serve`)
     app.state.app_root, app.state.request_exit = updater.APP_ROOT, None
+    app.state.hardware = None  # ciri hardware, dibaca sekali saat pertama dibutuhkan (issue #41)
 
     @app.middleware("http")
     async def local_only(request: Request, call_next):
@@ -732,7 +733,24 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
             active = next((j for j in bench if j.status in ("queued", "running")), None)
             job = active.view() if active else None
         diff = sysbench.changes(Settings.load(data), result["recommended"]) if result else []
-        return {"result": result, "changes": diff, "job": job, "auto_start": result is None and not bench}
+        started = bool(sysbench.load_state(data).get("started"))
+        hw = sysbench.pending_hardware_change(result, hardware_now(), data) if result and not job else []
+        return {"result": result, "changes": diff, "job": job,
+                "auto_start": result is None and not bench and not started,
+                "notes": sysbench.notes(result, tr("id", "en")) if result else "",
+                "hardware_changed": hw}
+
+    def hardware_now() -> dict:
+        """Ciri hardware laptop ini, dibaca sekali per jalannya server (hardware tidak berganti saat app jalan)."""
+        if app.state.hardware is None:
+            app.state.hardware = sysbench.current_fingerprint()
+        return app.state.hardware
+
+    @app.post("/api/system/hardware-ok")
+    def hardware_ok() -> dict:
+        """Pengguna memilih tidak menjalankan benchmark lagi untuk hardware ini: jangan tanya lagi."""
+        sysbench.save_state(data, hardware_ok=hardware_now())
+        return {"ok": True}
 
     @app.post("/api/system/benchmark", status_code=202)
     def start_benchmark(body: BenchmarkBody):
@@ -740,6 +758,7 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
             active = next((j for j in benchmark_jobs() if j.status in ("queued", "running")), None)
         if active:
             return queued(active)
+        sysbench.mark_started(data)
         return queued(jobs.submit("benchmark", "Scan sistem + benchmark", params={"apply": body.apply}))
 
     def ytdlp_jobs():
