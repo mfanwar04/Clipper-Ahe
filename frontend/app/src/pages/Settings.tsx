@@ -136,6 +136,40 @@ function RemotionRow({ engine, setEngine, template, setTemplate }: {
   );
 }
 
+// Pratinjau gaya (issue #66): satu gambar dari server, dibuat ulang setiap pengaturan tampilan berubah.
+function LookPreview({ s, part }: { s: S; part: "title" | "subtitle" }) {
+  const stamp = JSON.stringify([s.hook, s.subtitle, s.export.aspect]);
+  const [state, setState] = useState<"loading" | "ok" | "error">("loading");
+  const [shown, setShown] = useState(stamp);
+  if (shown !== stamp) { setShown(stamp); setState("loading"); }
+  const src = `/api/preview/look.jpg?part=${part}&v=${hash(stamp)}`;
+  return (
+    <div className="look-preview">
+      <img src={src} alt={part === "title" ? t("Pratinjau judul", "Title preview") : t("Pratinjau subtitle", "Subtitle preview")}
+        onLoad={() => setState("ok")} onError={() => setState("error")} style={{ opacity: state === "loading" ? 0.5 : 1 }} />
+      <div className="hint">
+        {state === "error" ? t("Pratinjau gagal dibuat.", "The preview could not be made.")
+          : t("Contoh dari proyek terakhir. Saat render, posisi menyesuaikan wajah.", "A sample from your latest project. When rendering, the position moves away from faces.")}
+      </div>
+    </div>
+  );
+}
+
+function hash(text: string): number {
+  let h = 0;
+  for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
+  return h >>> 0;
+}
+
+function Colour({ value, set, label }: { value: string; set: (v: string) => void; label: string }) {
+  return (
+    <label className="row" style={{ flexWrap: "nowrap", gap: 6 }}>
+      <input type="color" value={value} onChange={(e) => set(e.target.value)} aria-label={label} />
+      <span className="hint" style={{ margin: 0 }}>{label}</span>
+    </label>
+  );
+}
+
 function Switch({ on, set, label }: { on: boolean; set: (v: boolean) => void; label: string }) {
   return (
     <label className="sw" title={label}>
@@ -297,14 +331,45 @@ export function SettingsPage({ tab }: { tab?: string }) {
             <Row label={t("Lama judul tampil (detik)", "Title shown for (seconds)")}>
               <input type="number" step={0.1} min={1} max={6} defaultValue={s.hook.duration} onBlur={num("hook", "duration", 1, 6)} />
             </Row>
-            <Row label={t("Warna garis tepi judul", "Title outline colour")} hint={t("Diatur di Profil brand.", "Set in Brand profile.")}>
-              <button className="btn sm" onClick={() => go("/pengaturan/brand")}>{t("Buka Profil brand", "Open Brand profile")}</button>
-            </Row>
+            {s.hook.enabled ? (
+              <>
+                <Row label={t("Pratinjau judul", "Title preview")}><LookPreview s={s} part="title" /></Row>
+                <Row label={t("Gaya judul", "Title style")}>
+                  <Choice label={t("Gaya judul", "Title style")} value={s.hook.style ?? "headline"} set={set("hook", "style")}
+                    options={[["headline", t("Headline (garis tepi tebal)", "Headline (thick outline)")], ["box", t("Kotak warna", "Colour box")], ["dim", t("Layar digelapkan", "Darkened screen")], ["accent", t("Dua warna", "Two colours")], ["clean", t("Bersih (bayangan lembut)", "Clean (soft shadow)")]]} />
+                </Row>
+                <Row label={t("Huruf judul", "Title font")}>
+                  <Choice label={t("Huruf judul", "Title font")} value={s.hook.font} set={set("hook", "font")}
+                    options={[["Anton", "Anton"], ["Bebas Neue", "Bebas Neue"], ["Poppins Black", "Poppins Black"], ["Poppins ExtraBold", "Poppins ExtraBold"]]} />
+                </Row>
+                <Row label={t("Posisi judul", "Title position")} hint={t("Judul tetap bergeser bila menutupi wajah.", "The title still moves if it would cover a face.")}>
+                  <Choice label={t("Posisi judul", "Title position")} value={s.hook.position ?? "center"} set={set("hook", "position")}
+                    options={[["center", t("Tengah", "Centre")], ["upper", t("Atas", "Upper")], ["lower", t("Bawah", "Lower")]]} />
+                </Row>
+                <Row label={t("Ukuran judul", "Title size")} hint={t("Bawaan 165 (pada lebar 1080).", "Default 165 (at 1080 wide).")}>
+                  <input type="number" step={5} min={80} max={240} key={`fs${s.hook.font_size}`} defaultValue={s.hook.font_size} onBlur={num("hook", "font_size", 80, 240)} />
+                </Row>
+                <Row label={t("Huruf besar semua", "All capitals")}><Switch label={t("Kapital", "Capitals")} on={s.hook.uppercase ?? true} set={set("hook", "uppercase")} /></Row>
+                <Row label={t("Warna judul", "Title colours")} hint={t("Garis tepi juga ada di Profil brand.", "The outline is also in Brand profile.")}>
+                  <div className="row" style={{ flexWrap: "wrap", gap: 12 }}>
+                    <Colour label={t("Teks", "Text")} value={s.hook.color} set={set("hook", "color")} />
+                    {(s.hook.style ?? "headline") === "box" ? <Colour label={t("Kotak", "Box")} value={s.hook.box_color ?? "#851a87"} set={set("hook", "box_color")} />
+                      : s.hook.style === "clean" ? null : <Colour label={t("Garis tepi", "Outline")} value={s.hook.outline_color} set={set("hook", "outline_color")} />}
+                    {s.hook.style === "accent" ? <Colour label={t("Aksen", "Accent")} value={s.hook.accent_color ?? "#ef851a"} set={set("hook", "accent_color")} /> : null}
+                  </div>
+                </Row>
+              </>
+            ) : null}
           </>
         ) : null}
         {cur === "subtitle" ? (
           <>
             <Row label={t("Subtitle", "Subtitles")}><Switch label={t("Subtitle", "Subtitles")} on={s.subtitle.enabled} set={set("subtitle", "enabled")} /></Row>
+            {s.subtitle.enabled ? (
+              <Row label={t("Pratinjau subtitle", "Subtitle preview")} hint={s.subtitle.engine === "remotion" ? t("Pratinjau memakai mesin biasa; gaya Remotion hanya terlihat di hasil render.", "The preview uses the standard engine; Remotion styles only show in the rendered video.") : undefined}>
+                <LookPreview s={s} part="subtitle" />
+              </Row>
+            ) : null}
             <RemotionRow engine={s.subtitle.engine ?? "ass"} setEngine={set("subtitle", "engine")}
               template={s.subtitle.motion_template ?? "pill"} setTemplate={set("subtitle", "motion_template")} />
             <Row label={t("Gaya", "Style")} hint={s.subtitle.engine === "remotion" ? t("Untuk mesin biasa (dan cadangan bila Remotion gagal).", "For the standard engine (and the fallback if Remotion fails).") : undefined}>

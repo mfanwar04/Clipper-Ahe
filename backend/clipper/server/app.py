@@ -722,6 +722,24 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         s.save(data)
         return settings_view(s)
 
+    # --- pratinjau gaya (issue #66) -----------------------------------------------------------------
+    @app.get("/api/preview/look.jpg")
+    def preview_look(part: str = "title") -> Response:
+        """Satu gambar dengan judul/subtitle sesuai pengaturan tersimpan (Pengaturan > Judul/Subtitle)."""
+        import tempfile
+
+        from ..preview import PreviewError, render_preview
+
+        if part not in ("title", "subtitle"):
+            raise HTTPException(422, tr("Bagian pratinjau tidak dikenal.", "Unknown preview part."))
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                out = render_preview(Settings.load(data), data, part, Path(tmp) / "look.jpg")  # type: ignore[arg-type]
+            except PreviewError as exc:
+                raise HTTPException(500, tr(f"Pratinjau gagal dibuat: {exc}", f"The preview could not be made: {exc}"))
+            body = out.read_bytes()
+        return Response(body, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
     def benchmark_jobs():
         return [j for j in jobs.jobs if j.kind == "benchmark"]
 

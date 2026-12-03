@@ -257,3 +257,7 @@ th { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spa
 .vrow .vname { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; background: none; border: 0; padding: 0; text-align: left; color: inherit; font: inherit; cursor: pointer; min-width: 0; flex: 1 1 220px }
 
 pre.notes { white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.55 ui-monospace, Consolas, monospace; background: var(--panel2); border-radius: 8px; padding: 10px 12px; margin: 6px 0 0 }
+
+/* Pratinjau gaya judul/subtitle (issue #66) */
+.look-preview { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.look-preview img { width: 180px; max-width: 100%; border-radius: 10px; background: #2b2b3a; transition: opacity .15s; box-shadow: 0 1px 4px #0003; }

@@ -156,6 +156,16 @@ class HookSettings(BaseModel):
     font_size: int = 165  # pada lebar output 1080
     color: str = "#FFFFFF"
     outline_color: str = "#851a87"  # Ungu Ahe (Buku Hebat - Panduan Merek Ahe, hal. 15)
+    # gaya judul (subtitles/ass.py AssEngine._title_event):
+    #   headline = huruf besar bergaris tepi tebal (video acuan), box = tiap baris di atas kotak warna,
+    #   dim = layar digelapkan selama judul tampil, accent = separuh akhir kata berwarna aksen,
+    #   clean = tanpa garis tepi tebal, bayangan lembut
+    style: Literal["headline", "box", "dim", "accent", "clean"] = "headline"
+    # posisi judul (tetap bergeser menjauhi wajah)
+    position: Literal["center", "upper", "lower"] = "center"
+    uppercase: bool = True
+    box_color: str = "#851a87"     # warna kotak untuk gaya box (Ungu Ahe)
+    accent_color: str = "#ef851a"  # warna aksen untuk gaya accent (Oranye Ahe)
 
 
 class WatermarkSettings(BaseModel):

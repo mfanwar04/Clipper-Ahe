@@ -21,7 +21,7 @@ from typing import Callable
 
 from ..config import HookSettings, SubtitleStyle
 from ..models import Word
-from .ass import AssEngine, group_phrases
+from .ass import AssEngine, group_phrases, title_band
 from .placement import Obstacle, choose_band
 
 APP_ROOT = Path(__file__).resolve().parents[3]
@@ -66,9 +66,7 @@ def layout_phrases(words: list[Word], duration: float, style: SubtitleStyle, hoo
     obstacles = list(obstacles) if obstacles is not None else None
     if hook.enabled and hook_text.strip() and title_start < duration:
         t1 = title_start + min(hook.duration, duration - title_start)
-        if obstacles is not None:  # judul jadi penghalang, seperti AssEngine._title_event
-            c = choose_band(obstacles, title_start, t1, preferred=0.5, half=0.16, lo=0.24, hi=0.72)
-            obstacles.append(Obstacle(title_start, t1, c - 0.16, c + 0.16))
+        title_band(obstacles, title_start, t1, hook)  # judul jadi penghalang, seperti AssEngine._title_event
         if hook.hide_subtitles:
             words = [w for w in words if w.end <= title_start or w.start >= t1]
     preferred = AssEngine._PREFERRED[style.position]
