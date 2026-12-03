@@ -223,7 +223,8 @@ def build_report(data_dir: Path, description: str = "", project_path: Path | Non
             add_json("pengaturan.json", _settings_view(settings))
         else:
             add_file(data_dir / "settings.json", "pengaturan-rusak.json")  # tetap disamarkan
-        for name, arc in (("system.json", "laptop.json"), ("update.json", "update.json")):
+        for name, arc in (("system.json", "laptop.json"), ("catatan-benchmark.txt", "catatan-benchmark.txt"),
+                          ("update.json", "update.json")):
             if (data_dir / name).is_file():
                 add_file(data_dir / name, arc)
         if jobs:

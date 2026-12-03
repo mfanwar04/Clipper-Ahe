@@ -536,3 +536,39 @@ def test_system_auto_start_not_repeated_after_cancel(env, monkeypatch):
     wait_job(client, job["id"])
     # dibatalkan atau selesai tanpa hasil: web app tidak memulainya lagi sendiri (bisa dari Pengaturan)
     assert client.get("/api/system").json()["auto_start"] is False
+
+
+def test_system_never_auto_starts_again_once_started(env, monkeypatch):
+    """Issue #41: benchmark yang pernah dimulai tidak diulang otomatis, juga setelah riwayat antrian
+    terpangkas atau system.json hilang/berformat lama."""
+    from clipper import sysbench
+
+    client, jobs, data = env
+    monkeypatch.setitem(jobs.handlers, "benchmark", lambda job, rep: {})
+    job = client.post("/api/system/benchmark", json={"apply": True}).json()
+    wait_job(client, job["id"])
+    jobs.jobs.clear()  # riwayat antrian terpangkas (hanya 50 pekerjaan selesai yang disimpan)
+    assert client.get("/api/system").json()["auto_start"] is False
+    assert sysbench.load_state(data)["started"]
+
+
+def test_system_asks_when_hardware_changed(env, fake_hardware):
+    from clipper import sysbench
+
+    client, _, data = env
+    info = {"cpu": {"name": "CPU tes", "threads": 8}, "ram": {"total_gb": 16.0},
+            "gpus": [{"name": "NVIDIA GeForce GTX 1650", "nvidia": True, "vram_gb": 4.0}]}
+    result = {"version": sysbench.RESULT_VERSION, "when": 1764900000, "scan": info, "recommended": {},
+              "issues": [], "applied": [], "whisper": [], "render": []}
+    (data / sysbench.RESULT_FILE).write_text(json.dumps(result), encoding="utf-8")
+    fake_hardware["gpus"] = ["NVIDIA GeForce GTX 1650"]
+    st = client.get("/api/system").json()
+    assert st["hardware_changed"] == [] and "GTX 1650 (4,0 GB)" in st["notes"]
+    assert "GTX 1650 (4.0 GB)" in client.get("/api/system", headers={"X-Clipper-Lang": "en"}).json()["notes"]
+
+    client.app.state.hardware = None  # server dibuka lagi di laptop dengan kartu grafis lain
+    fake_hardware["gpus"] = ["NVIDIA GeForce RTX 4060"]
+    st = client.get("/api/system").json()
+    assert st["hardware_changed"][0]["now"] == "NVIDIA GeForce RTX 4060" and st["auto_start"] is False
+    client.post("/api/system/hardware-ok")
+    assert client.get("/api/system").json()["hardware_changed"] == []

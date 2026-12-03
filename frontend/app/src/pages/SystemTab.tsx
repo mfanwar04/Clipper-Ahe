@@ -1,5 +1,6 @@
 // Pengaturan > Laptop ini: hasil scan sistem + benchmark (clipper/sysbench.py) dan pengaturan pilihannya.
 import { api, SettingChange, SystemStatus } from "../api";
+import { Icon } from "../components/Icon";
 import { line } from "../components/Queue";
 import { dec, jobText, locale, t } from "../i18n";
 import { isActive, useApp } from "../state";
@@ -137,6 +138,20 @@ export function SystemTab({ onApplied }: { onApplied: () => void }) {
             {r.sample === "project" ? t("Audio uji: 30 detik dari video proyek terbaru.", "Test audio: 30 seconds from the latest project video.")
               : r.sample === "tts" ? t("Audio uji: suara buatan Windows (belum ada proyek).", "Test audio: a Windows synthetic voice (no projects yet).") : null}
           </div>
+
+          {data.notes ? (
+            <>
+              <div className="row between" style={{ marginTop: 16 }}>
+                <h3 style={{ margin: 0 }}>{t("Catatan benchmark", "Benchmark notes")}</h3>
+                <button className="btn sm" onClick={() => navigator.clipboard.writeText(data.notes).then(() => toast(t("Catatan disalin", "Notes copied")))}>
+                  <Icon name="copy" size={14} />{t("Salin", "Copy")}
+                </button>
+              </div>
+              <p className="hint">{t("Benchmark cukup sekali. App tidak menjalankannya lagi sendiri; bila hardware laptop berganti, app bertanya dulu. Catatan ini ikut di zip Laporkan masalah.",
+                "The benchmark only needs to run once. The app never reruns it by itself; if the laptop's hardware changes, it asks first. These notes are included in the Report a problem zip.")}</p>
+              <pre className="notes">{data.notes}</pre>
+            </>
+          ) : null}
 
           {sc ? (
             <>

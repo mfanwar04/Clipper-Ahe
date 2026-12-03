@@ -27,6 +27,8 @@ from .config import Settings, default_data_dir
 from .progress import waiting
 
 RESULT_FILE = "system.json"
+STATE_FILE = "system-state.json"  # benchmark pernah dimulai + hardware yang sudah dikonfirmasi (issue #41)
+NOTES_FILE = "catatan-benchmark.txt"
 RESULT_VERSION = 1
 
 # spek minimal (PLAN.md bagian 12)
@@ -447,6 +449,141 @@ def load_result(data_dir: Path | None = None) -> dict | None:
     return raw if raw.get("version") == RESULT_VERSION else None
 
 
+# --- sekali saja + hardware berubah + catatan (issue #41) ----------------------------------------------
+def load_state(data_dir: Path | None = None) -> dict:
+    try:
+        raw = json.loads(((data_dir or default_data_dir()) / STATE_FILE).read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(data_dir: Path | None = None, **changes) -> dict:
+    data = data_dir or default_data_dir()
+    state = {**load_state(data), **changes}
+    data.mkdir(parents=True, exist_ok=True)
+    (data / STATE_FILE).write_text(json.dumps(state, indent=1, ensure_ascii=False), encoding="utf-8")
+    return state
+
+
+def mark_started(data_dir: Path | None = None) -> None:
+    """Dicatat saat benchmark dimasukkan ke antrian: app tidak pernah memulainya otomatis lagi, juga bila
+    yang ini dibatalkan/gagal, riwayat antrian sudah terpangkas, atau format system.json berubah."""
+    save_state(data_dir, started=time.time())
+
+
+def fingerprint(info: dict) -> dict:
+    """Ciri hardware yang menentukan hasil benchmark: prosesor, kartu grafis NVIDIA, RAM."""
+    ram = (info.get("ram") or {}).get("total_gb")
+    return {"cpu": (info.get("cpu") or {}).get("name") or "",
+            "gpus": sorted(g["name"] for g in info.get("gpus") or [] if g.get("nvidia")),
+            "ram_gb": None if ram is None else round(float(ram))}
+
+
+def current_fingerprint() -> dict:
+    """Ciri hardware sekarang, cepat (tanpa tes disk/CUDA): dipakai sekali per jalannya server."""
+    total, _ = _ram_gb()
+    return fingerprint({"cpu": {"name": _cpu_name()}, "gpus": _nvidia_gpus(),
+                        "ram": {"total_gb": total}})
+
+
+def hardware_changes(before: dict, now: dict) -> list[dict]:
+    """Bagian hardware yang berbeda dari saat benchmark. Nilai kosong (gagal dibaca) tidak dihitung."""
+    out = []
+    if before.get("cpu") and now.get("cpu") and before["cpu"] != now["cpu"]:
+        out.append({"what": "cpu", "before": before["cpu"], "now": now["cpu"]})
+    if before.get("gpus") != now.get("gpus") and before.get("gpus") is not None and now.get("gpus") is not None:
+        out.append({"what": "gpu", "before": ", ".join(before["gpus"]) or "-", "now": ", ".join(now["gpus"]) or "-"})
+    if before.get("ram_gb") and now.get("ram_gb") and abs(before["ram_gb"] - now["ram_gb"]) >= 2:
+        out.append({"what": "ram", "before": f"{before['ram_gb']} GB", "now": f"{now['ram_gb']} GB"})
+    return out
+
+
+def pending_hardware_change(result: dict | None, now: dict, data_dir: Path | None = None) -> list[dict]:
+    """Perubahan hardware yang perlu ditanyakan ke pengguna (kosong bila sama atau sudah dijawab)."""
+    if not result:
+        return []
+    if load_state(data_dir).get("hardware_ok") == now:
+        return []
+    return hardware_changes(fingerprint(result.get("scan") or {}), now)
+
+
+def _num(v: float, lang: str) -> str:
+    s = f"{v:.1f}"
+    return s.replace(".", ",") if lang == "id" else s
+
+
+def notes(result: dict, lang: str = "id") -> str:
+    """Catatan hasil benchmark yang mudah dibaca: spek, kecepatan, pengaturan terpilih dan alasannya."""
+    def T(i: str, e: str) -> str:
+        return i if lang == "id" else e
+
+    sc = result.get("scan") or {}
+    when = time.strftime("%d-%m-%Y %H:%M", time.localtime(result.get("when", 0)))
+    gpus = [g for g in sc.get("gpus") or []]
+    gpu_txt = ", ".join(f"{g['name']}" + (f" ({_num(g['vram_gb'], lang)} GB)" if g.get("vram_gb") else "") for g in gpus) or "-"
+    ram = (sc.get("ram") or {}).get("total_gb")
+    disk = sc.get("disk") or {}
+    lines = [T(f"Catatan benchmark Clipper Hebat - {when}", f"Clipper Hebat benchmark notes - {when}"), "",
+             T("Laptop", "Laptop"),
+             f"- {T('Prosesor', 'Processor')}: {(sc.get('cpu') or {}).get('name') or '?'} ({(sc.get('cpu') or {}).get('threads', '?')} {T('thread', 'threads')})",
+             f"- RAM: {_num(ram, lang) + ' GB' if ram is not None else '?'}",
+             f"- {T('Kartu grafis', 'Graphics card')}: {gpu_txt}",
+             f"- {T('Ruang kosong', 'Free space')}: {_num(disk['free_gb'], lang) + ' GB' if disk.get('free_gb') is not None else '?'}",
+             f"- Windows {(sc.get('os') or {}).get('release', '?')}", "",
+             T("Kecepatan transkripsi (berapa kali lebih cepat dari durasi video)", "Transcription speed (times faster than the video's length)")]
+    where = {"cuda": T("kartu grafis", "graphics card"), "cpu": T("prosesor", "processor")}
+    whisper = result.get("whisper") or []
+    for w in whisper:
+        name = f"{w['model']} {T('di', 'on')} {where.get(w['device'], w['device'])} ({w['compute']})"
+        lines.append(f"- {name}: " + (f"{_num(w['speed'], lang)}x" if w.get("ok") else T("gagal", "failed") + f" ({w.get('error', '?')})"))
+    if not whisper:
+        lines.append("- " + T("tidak dites (tidak ada audio uji)", "not tested (no test audio)"))
+    lines += ["", T("Kecepatan render 5 detik video", "Rendering 5 seconds of video")]
+    for r in result.get("render") or []:
+        name = f"{where['cuda'] if r['encoder'].endswith('_nvenc') else where['cpu']} ({r['encoder']})"
+        lines.append(f"- {name}: " + (f"{_num(r['seconds'], lang)} {T('detik', 'seconds')}" if r.get("ok") else T("gagal", "failed")))
+    rec = result.get("recommended") or {}
+    lines += ["", T("Pengaturan yang dipilih dan alasannya", "Settings chosen and why")]
+    tr = rec.get("transcription")
+    best = fastest(whisper, tr["local_model"]) if tr else None
+    if tr and best:
+        dev = where.get(best["device"], best["device"])
+        cpu_best = max((w["speed"] for w in whisper if w.get("ok") and w["device"] == "cpu"), default=None)
+        why = T(f"paling cepat: {_num(best['speed'], lang)}x", f"fastest: {_num(best['speed'], lang)}x")
+        if best["device"] == "cuda" and cpu_best:
+            why += T(f", prosesor hanya {_num(cpu_best, lang)}x", f", processor only {_num(cpu_best, lang)}x")
+        if tr["local_model"] != BEST_MODEL:
+            why += T(f"; model {BEST_MODEL} terlalu lambat di laptop ini", f"; the {BEST_MODEL} model is too slow on this laptop")
+        lines.append(f"- {T('Transkripsi', 'Transcription')}: {tr['local_model']} {T('di', 'on')} {dev} ({why})")
+        if tr.get("device") == "auto":
+            lines.append("  " + T("Mode otomatis: bila kartu grafis bermasalah, app pindah ke prosesor sendiri.",
+                                  "Automatic mode: if the graphics card fails, the app falls back to the processor."))
+    else:
+        lines.append(f"- {T('Transkripsi', 'Transcription')}: {T('tidak diubah', 'unchanged')}")
+    ex = rec.get("export")
+    ok = {r["encoder"]: r for r in result.get("render") or [] if r.get("ok")}
+    gpu = next((r for e, r in ok.items() if e.endswith("_nvenc")), None)
+    cpu = next((r for e, r in ok.items() if not e.endswith("_nvenc")), None)
+    if ex:
+        if gpu and cpu:
+            why = T(f"kartu grafis {_num(gpu['seconds'], lang)} dtk, prosesor {_num(cpu['seconds'], lang)} dtk",
+                    f"graphics card {_num(gpu['seconds'], lang)} s, processor {_num(cpu['seconds'], lang)} s")
+        else:
+            why = T("satu-satunya yang berhasil", "the only one that worked")
+        pick = where["cpu"] if ex["encoder"] == "cpu" else (where["cuda"] if gpu else where["cpu"])
+        lines.append(f"- Render: {pick} ({why})")
+    applied = result.get("applied") or []
+    lines += ["", T("Diterapkan ke pengaturan", "Applied to the settings") + ": " +
+              (", ".join(f"{c['section']}.{c['key']} {c['current']} -> {c['recommended']}" for c in applied)
+               or T("tidak ada perubahan (pengaturan sudah sesuai atau dipilih manual)", "no changes (settings already matched, or chosen by hand)"))]
+    if result.get("issues"):
+        lines += ["", T("Catatan masalah (kode)", "Issues (codes)") + ": " + ", ".join(result["issues"])]
+    lines += ["", T("Benchmark hanya dijalankan sekali. Jalankan lagi dari Pengaturan > Laptop ini bila hardware berganti.",
+                    "The benchmark runs only once. Run it again from Settings > This laptop if the hardware changes.")]
+    return "\n".join(lines) + "\n"
+
+
 # --- benchmark lengkap -------------------------------------------------------------------------------
 def benchmark(progress, data_dir: Path | None = None, do_apply: bool = False) -> dict:
     """Scan + tes transkripsi + tes render -> data/system.json. `progress` = ConsoleProgress (CLI) atau
@@ -521,5 +658,7 @@ def benchmark(progress, data_dir: Path | None = None, do_apply: bool = False) ->
         "applied": apply(rec, data) if do_apply else [],
     }
     (data / RESULT_FILE).write_text(json.dumps(result, indent=1, ensure_ascii=False), encoding="utf-8")
+    (data / NOTES_FILE).write_text(notes(result, "id"), encoding="utf-8")
+    save_state(data, started=load_state(data).get("started") or t_start, hardware_ok=fingerprint(info))
     progress(1.0, "Memilih pengaturan")
     return result

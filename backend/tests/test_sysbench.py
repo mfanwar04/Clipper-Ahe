@@ -178,3 +178,32 @@ def test_run_child_times_out_and_cancels(tmp_path):
     assert time.time() - t0 < 10
     code, out, _ = sysbench.run_child([sys.executable, "-c", "print('RESULT {}')"], timeout=30)
     assert code == 0 and out.startswith("RESULT")
+
+
+# --- sekali saja, hardware berubah, catatan (issue #41) --------------------------------------------------
+def test_benchmark_writes_readable_notes_and_hardware(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLIPPER_DATA_DIR", str(tmp_path))
+    fake_tests(monkeypatch, {(TURBO, "cuda"): 3.9, (TURBO, "cpu"): 0.5})
+    res = sysbench.benchmark(FakeProgress(), tmp_path, do_apply=True)
+    text = (tmp_path / sysbench.NOTES_FILE).read_text(encoding="utf-8")
+    assert "CPU tes" in text and "3,9x" in text and "prosesor hanya 0,5x" in text
+    assert "Render: kartu grafis (kartu grafis 1,0 dtk, prosesor 3,0 dtk)" in text
+    en = sysbench.notes(res, "en")
+    assert "fastest: 3.9x, processor only 0.5x" in en and "8 threads" in en
+    state = sysbench.load_state(tmp_path)
+    assert state["started"] and state["hardware_ok"] == {"cpu": "CPU tes", "gpus": [], "ram_gb": 16}
+
+
+def test_hardware_change_detected_and_ignored_after_answer(tmp_path):
+    info = scan_info()
+    info["gpus"] = [{"name": "NVIDIA GeForce GTX 1650", "nvidia": True}]
+    result = {"scan": info}
+    same = {"cpu": "CPU tes", "gpus": ["NVIDIA GeForce GTX 1650"], "ram_gb": 16}
+    assert sysbench.pending_hardware_change(result, same, tmp_path) == []
+    assert sysbench.pending_hardware_change(result, {**same, "ram_gb": 17}, tmp_path) == []  # beda kecil
+    other = {**same, "gpus": ["NVIDIA GeForce RTX 4060"]}
+    assert sysbench.pending_hardware_change(result, other, tmp_path) == [
+        {"what": "gpu", "before": "NVIDIA GeForce GTX 1650", "now": "NVIDIA GeForce RTX 4060"}]
+    assert sysbench.pending_hardware_change(result, {**same, "cpu": ""}, tmp_path) == []  # gagal dibaca
+    sysbench.save_state(tmp_path, hardware_ok=other)  # pengguna menjawab "tidak usah"
+    assert sysbench.pending_hardware_change(result, other, tmp_path) == []

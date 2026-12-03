@@ -1,6 +1,7 @@
 // Keadaan bersama: alamat halaman (router kecil), antrian pekerjaan dari server, dan pesan singkat (toast).
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { api, Job } from "./api";
+import { api, HardwareChange, Job } from "./api";
+import { Modal } from "./components/Modal";
 import { applyLang, getLang, jobText, Lang, LangPref, t } from "./i18n";
 
 // --- router ------------------------------------------------------------------------------------------
@@ -101,8 +102,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // scan sistem + benchmark otomatis saat app pertama kali dibuka (sekali; bisa diulang dari Pengaturan)
+  const [hw, setHw] = useState<HardwareChange[]>([]);
   useEffect(() => {
     api.system().then((st) => {
+      setHw(st.hardware_changed ?? []);  // hardware berganti sejak benchmark: tanya dulu, jangan mulai sendiri
       if (!st.auto_start) return;
       api.startBenchmark(true).then((j) => {
         addJob(j);
@@ -115,7 +118,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   return (
     <Ctx.Provider value={{ go, path, jobs, version, addJob, refreshJobs, toast, lang, setLang }}>
-      <LangScope key={lang}>{children}</LangScope>
+      <LangScope key={lang}>
+        {children}
+        {hw.length ? <HardwarePrompt changes={hw} onClose={() => setHw([])} onRun={() => {
+          setHw([]);
+          api.startBenchmark(true).then((j) => { addJob(j); toast(t("Benchmark dimulai (2-5 menit).", "Benchmark started (2-5 minutes).")); }).catch((e) => toast(e.message));
+        }} /> : null}
+      </LangScope>
       <div className={"toast" + (toastMsg ? " on" : "")} role="status">{toastMsg}</div>
     </Ctx.Provider>
   );
@@ -124,6 +133,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
 export const isActive = (j: Job) => ACTIVE.has(j.status);
 
 // digambar ulang utuh saat bahasa berganti (teks dibaca dari t() saat menggambar)
+/** Hardware laptop berbeda dari saat benchmark (issue #41): benchmark tidak diulang sendiri, pengguna ditanya. */
+function HardwarePrompt({ changes, onClose, onRun }: { changes: HardwareChange[]; onClose: () => void; onRun: () => void }) {
+  const name = (w: string) => ({ cpu: t("Prosesor", "Processor"), gpu: t("Kartu grafis", "Graphics card"), ram: "RAM" } as Record<string, string>)[w] ?? w;
+  const skip = () => { api.hardwareOk().catch(() => {}); onClose(); };
+  return (
+    <Modal title={t("Hardware laptop berubah", "This laptop's hardware changed")} onClose={onClose}>
+      <p className="muted small" style={{ marginTop: 0 }}>{t("Sejak benchmark terakhir:", "Since the last benchmark:")}</p>
+      <ul className="small" style={{ marginTop: 0 }}>
+        {changes.map((c) => <li key={c.what}><b>{name(c.what)}</b>: {c.before} &rarr; {c.now}</li>)}
+      </ul>
+      <p className="muted small">{t("Jalankan benchmark lagi supaya app memilih pengaturan tercepat untuk hardware ini? Butuh 2-5 menit.",
+        "Run the benchmark again so the app picks the fastest settings for this hardware? Takes 2-5 minutes.")}</p>
+      <div className="row" style={{ justifyContent: "flex-end", gap: 8 }}>
+        <button className="btn" onClick={skip}>{t("Tidak usah", "No thanks")}</button>
+        <button className="btn pri" onClick={onRun}>{t("Jalankan benchmark", "Run the benchmark")}</button>
+      </div>
+    </Modal>
+  );
+}
+
 function LangScope({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }

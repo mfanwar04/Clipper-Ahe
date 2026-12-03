@@ -134,7 +134,8 @@ export interface SystemResult {
   issues: string[];
   applied: SettingChange[];
 }
-export interface SystemStatus { result: SystemResult | null; changes: SettingChange[]; job: Job | null; auto_start: boolean }
+export interface HardwareChange { what: "cpu" | "gpu" | "ram"; before: string; now: string }
+export interface SystemStatus { result: SystemResult | null; changes: SettingChange[]; job: Job | null; auto_start: boolean; notes: string; hardware_changed: HardwareChange[] }
 export interface RemotionStatus { installed: boolean; node: string | null; node_version: string | null; needs_update: boolean; project: boolean; job: Job | null; last: Job | null }
 export interface YtdlpStatus { version: string | null; job: Job | null; last: Job | null }
 
@@ -306,6 +307,7 @@ export const api = {
   logoUrl: (v: string | number) => `/api/brand/logo?v=${encodeURIComponent(String(v))}`,
   system: () => call<SystemStatus>("GET", "/api/system"),
   startBenchmark: (apply = false) => call<Job>("POST", "/api/system/benchmark", { apply }),
+  hardwareOk: () => call<{ ok: boolean }>("POST", "/api/system/hardware-ok"),
   ytdlp: () => call<YtdlpStatus>("GET", "/api/system/ytdlp"),
   updateYtdlp: () => call<Job>("POST", "/api/system/ytdlp", {}),
   remotion: () => call<RemotionStatus>("GET", "/api/system/remotion"),

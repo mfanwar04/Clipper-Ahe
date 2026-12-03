@@ -45,6 +45,16 @@ def no_network_releases(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def fake_hardware(monkeypatch):
+    """Tes tidak membaca hardware laptop (nvidia-smi, registry). Ubah isi dict ini untuk meniru hardware lain."""
+    from clipper import sysbench
+
+    hw = {"cpu": "CPU tes", "gpus": [], "ram_gb": 16}
+    monkeypatch.setattr(sysbench, "current_fingerprint", lambda: dict(hw))
+    return hw
+
+
+@pytest.fixture(autouse=True)
 def no_real_recycle_bin(monkeypatch):
     """Tes tidak pernah mengisi Recycle Bin pengguna: folder yang "dibuang" dihapus biasa dan dicatat."""
     import shutil
