@@ -142,7 +142,8 @@ def transcribe_local(audio: Path, model_name: str, device: str, language: str | 
 
     for seg in iterate_with_heartbeat(segments_iter, duration, stalled, interval=20.0, quiet=True):
         words = [
-            Word(start=float(w.start), end=float(w.end), text=w.word.strip())
+            Word(start=float(w.start), end=float(w.end), text=w.word.strip(),
+                 prob=round(float(w.probability), 3) if w.probability is not None else None)
             for w in (seg.words or [])
             if w.word.strip()
         ]

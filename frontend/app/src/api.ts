@@ -57,9 +57,16 @@ export interface ProjectDetail extends ProjectSummary {
   candidates: Clip[];
 }
 
-export interface Word { start: number; end: number; text: string }
+export interface Word { start: number; end: number; text: string; prob?: number; orig?: string }
 export interface Segment { start: number; end: number; text: string; words: Word[] }
-export interface Transcript { language: string; duration: number; segments: Segment[] }
+export interface Transcript { language: string; duration: number; segments: Segment[]; rev: string; doubt_below: number }
+export type WordEdit = [number, string]; // [indeks kata di seluruh transkrip, teks baru]; "" = buang kata
+
+/** Usulan AI untuk satu tempat (lihat clipper/transcribe/correct.py suggest_fixes). */
+export interface Suggestion {
+  id: number; line: number; start: number; i: number; n: number;
+  wrong: string; right: string; reason: string; context: string; edits: WordEdit[];
+}
 
 export type JobStatus = "queued" | "running" | "done" | "failed" | "cancelled" | "interrupted";
 
@@ -138,6 +145,11 @@ export const api = {
   editClip: (pid: string, cid: string, patch: Partial<Clip>) => call<Clip>("PATCH", `${P(pid)}/clips/${cid}`, patch),
   removeClip: (pid: string, cid: string) => call<{ removed: string }>("DELETE", `${P(pid)}/clips/${cid}`),
   transcribe: (pid: string) => call<Job>("POST", `${P(pid)}/transcribe`),
+  editWords: (pid: string, rev: string, edits: WordEdit[]) =>
+    call<Transcript & { changed: number }>("POST", `${P(pid)}/transcript/edits`, { rev, edits }),
+  replaceAll: (pid: string, rev: string, find: string, replace: string) =>
+    call<Transcript & { replaced: number }>("POST", `${P(pid)}/transcript/replace`, { rev, find, replace }),
+  suggestFixes: (pid: string) => call<Job>("POST", `${P(pid)}/transcript/suggest`),
   select: (pid: string, body: { mode: "auto" | "guided"; hint?: string; start?: string; end?: string }) =>
     call<Job>("POST", `${P(pid)}/select`, body),
   manual: (pid: string, start: string, end: string) => call<Job>("POST", `${P(pid)}/manual`, { start, end }),
