@@ -281,3 +281,48 @@ def test_server_apply_waits_for_queue(server):
     r = client.post("/api/update/apply", json={"tag": "v0.2.0"}, headers={"X-Clipper-Lang": "en"})
     release.set()
     assert r.status_code == 409 and "queue" in r.json()["detail"] and spawned == []
+
+
+def test_auto_check_each_open_with_short_gap_and_notify_once(server, no_network_releases, monkeypatch):
+    """Issue #42: tiap app dibuka (GET /api/update?auto=true) daftar rilis diperiksa, paling sering tiap
+    10 menit; pemberitahuan versi baru muncul sekali per versi; offline = diam, pakai daftar terakhir."""
+    import threading
+
+    client, app, *_ = server
+    for th in threading.enumerate():  # pemeriksaan saat server mulai (latar belakang) selesai dulu
+        if th.name == "cek-update":
+            th.join(5)
+    state = updater.load_state(app.state.data_dir)
+    state["checked_ts"] = 0
+    updater.save_state(app.state.data_dir, state)
+    calls = []
+    real = updater._fetch_json
+    monkeypatch.setattr(updater, "_fetch_json", lambda url: calls.append(url) or real(url))
+    st = client.get("/api/update?auto=true").json()
+    assert len(calls) == 1 and st["update"]["tag"] == "v0.2.0" and st["notify"] is True
+    assert client.get("/api/update?auto=true").json()["notify"] is True and len(calls) == 1  # < 10 menit
+    assert client.post("/api/update/notified", json={"tag": "v0.2.0"}).status_code == 200
+    assert client.get("/api/update?auto=true").json()["notify"] is False
+
+    # 10 menit kemudian app dibuka lagi tanpa internet: daftar lama dipakai, tidak ada galat yang mengganggu
+    state = updater.load_state(app.state.data_dir)
+    state["checked_ts"] -= updater.CHECK_EVERY + 1
+    updater.save_state(app.state.data_dir, state)
+    no_network_releases["releases"] = None
+    st = client.get("/api/update?auto=true").json()
+    assert len(calls) == 2 and st["update"]["tag"] == "v0.2.0" and st["check_error"]
+
+    # versi lebih baru terbit: diberitahu lagi
+    no_network_releases["releases"] = [rel("v0.4.0"), *RELEASES]
+    state = updater.load_state(app.state.data_dir)
+    state["checked_ts"] = 0
+    updater.save_state(app.state.data_dir, state)
+    st = client.get("/api/update?auto=true").json()
+    assert st["update"]["tag"] == "v0.4.0" and st["notify"] is True
+
+    client.patch("/api/settings", json={"update": {"auto_check": False}})
+    state["checked_ts"] = 0
+    updater.save_state(app.state.data_dir, state)
+    n = len(calls)
+    st = client.get("/api/update?auto=true").json()
+    assert len(calls) == n and st["notify"] is False  # periksa otomatis dimatikan pengguna

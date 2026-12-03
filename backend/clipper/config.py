@@ -206,7 +206,7 @@ class UsageSettings(BaseModel):
 class UpdateSettings(BaseModel):
     # update satu klik (clipper/updater.py): "stable" = rilis biasa (tim), "beta" = juga pre-release (pemilik)
     channel: Literal["stable", "beta"] = "stable"
-    auto_check: bool = True  # periksa rilis baru di GitHub saat app dibuka (paling sering sekali sehari)
+    auto_check: bool = True  # periksa rilis baru di GitHub tiap app dibuka (jeda minimum 10 menit, #42)
 
 
 SETTINGS_VERSION = 2

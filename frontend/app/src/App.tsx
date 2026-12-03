@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { Icon } from "./components/Icon";
+import { Modal } from "./components/Modal";
 import { Queue } from "./components/Queue";
 import { openReport, ReportHost } from "./components/Report";
 import { t } from "./i18n";
@@ -6,7 +8,7 @@ import { Home, Projects } from "./pages/Home";
 import { ProjectPage } from "./pages/Project";
 import { SettingsPage } from "./pages/Settings";
 import { AppProvider, useApp } from "./state";
-import { api } from "./api";
+import { api, UpdateStatus } from "./api";
 import { clsx, useLoad } from "./util";
 
 const nav = (): [string, string, string][] => [
@@ -15,10 +17,9 @@ const nav = (): [string, string, string][] => [
   ["/pengaturan", t("Pengaturan", "Settings"), "gear"],
 ];
 
-/** Versi app di kaki sidebar + tanda bila ada versi baru (daftar rilis diperiksa server sekali sehari). */
-function VersionInfo() {
+/** Versi app di kaki sidebar + tanda bila ada versi baru. */
+function VersionInfo({ data }: { data: UpdateStatus | null }) {
   const { go } = useApp();
-  const { data } = useLoad(() => api.updateStatus(false).catch(() => null), []);
   if (!data) return null;
   return (
     <div style={{ marginTop: 8 }}>
@@ -29,6 +30,32 @@ function VersionInfo() {
         </button></>
       ) : null}
     </div>
+  );
+}
+
+/** Pemberitahuan versi baru, sekali per versi (#42). Di luar sidebar: sidebar disembunyikan di layar sempit. */
+function UpdateNotice({ data }: { data: UpdateStatus | null }) {
+  const { go } = useApp();
+  const [shown, setShown] = useState(false);
+  const fresh = data?.update && data.notify && !shown ? data.update : null;
+  if (!data || !fresh) return null;
+  const close = (open: boolean) => {
+    setShown(true);
+    api.updateNotified(fresh.tag).catch(() => {});
+    if (open) go("/pengaturan/update");
+  };
+  return (
+    <Modal title={t(`Versi baru tersedia: ${fresh.tag}`, `New version available: ${fresh.tag}`)} onClose={() => close(false)}>
+      <p className="muted small" style={{ marginTop: 0 }}>
+        {t(`Anda memakai versi ${data.current.version ?? "?"}. Update memakan 1-2 menit; proyek, pengaturan dan kunci API tidak disentuh.`,
+          `You are on version ${data.current.version ?? "?"}. Updating takes 1-2 minutes; projects, settings and API keys are not touched.`)}
+      </p>
+      {fresh.notes ? <pre className="small" style={{ maxHeight: 220, overflow: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere", background: "var(--panel2)", borderRadius: 8, padding: "10px 12px", fontFamily: "inherit" }}>{fresh.notes}</pre> : null}
+      <div className="row" style={{ justifyContent: "flex-end", gap: 8, marginTop: 10 }}>
+        <button className="btn" onClick={() => close(false)}>{t("Nanti", "Later")}</button>
+        <button className="btn pri" onClick={() => close(true)}>{t("Lihat update", "See the update")}</button>
+      </div>
+    </Modal>
   );
 }
 
@@ -65,6 +92,8 @@ export function App() {
 
 // komponen tersendiri (bukan JSX langsung di App) agar teksnya dibaca ulang saat bahasa berganti
 function Shell() {
+  // tiap app dibuka server memeriksa rilis di GitHub (#42; halaman tidak menunggu, offline = daftar terakhir)
+  const { data: update } = useLoad(() => api.updateStatus(false, true).catch(() => null), []);
   return (
     <>
       <div className="app">
@@ -74,7 +103,7 @@ function Shell() {
           <div className="foot">
             {t("Berjalan di laptop ini saja.", "Runs on this laptop only.")}<br />
             {t("Tutup jendela server untuk berhenti.", "Close the server window to stop.")}
-            <VersionInfo />
+            <VersionInfo data={update} />
             <button className="linkbtn" onClick={() => openReport()}><Icon name="warn" size={13} />{t("Laporkan masalah", "Report a problem")}</button>
           </div>
         </aside>
@@ -83,6 +112,7 @@ function Shell() {
       <nav className="bnav" aria-label={t("Navigasi", "Navigation")}><Nav bottom /></nav>
       <Queue />
       <ReportHost />
+      <UpdateNotice data={update} />
     </>
   );
 }

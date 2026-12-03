@@ -138,7 +138,7 @@ export function UpdateTab({ s, save }: { s: S; save: (patch: S, msg?: string) =>
           <option value="beta">Beta</option>
         </select>
       </Row>
-      <Row label={t("Periksa otomatis", "Check automatically")} hint={t("Saat app dibuka, paling sering sekali sehari. Hanya membaca daftar rilis di GitHub; tidak ada data yang dikirim.", "When the app opens, at most once a day. It only reads the release list on GitHub; no data is sent.")}>
+      <Row label={t("Periksa otomatis", "Check automatically")} hint={t("Setiap kali app dibuka (di belakang layar; tanpa internet memakai daftar terakhir). Versi baru diberitahukan sekali. Hanya membaca daftar rilis di GitHub; tidak ada data yang dikirim.", "Every time the app opens (in the background; without internet the last list is used). A new version is announced once. It only reads the release list on GitHub; no data is sent.")}>
         <label className="sw" title={t("Periksa otomatis", "Check automatically")}>
           <input type="checkbox" checked={s.update?.auto_check ?? true} onChange={(e) => save({ update: { auto_check: e.target.checked } })}
             aria-label={t("Periksa otomatis", "Check automatically")} /><i />
