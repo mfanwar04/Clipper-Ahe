@@ -6,6 +6,9 @@ Template:
 - highlight : kata aktif diberi blok warna di belakangnya.
 - minimal   : frasa tampil dengan fade, tanpa efek per kata.
 - slide     : frasa masuk dari bawah sambil fade.
+- bounce    : kata muncul satu per satu saat diucapkan; kata aktif memantul masuk dan berganti warna.
+- box       : frasa di atas kotak gelap transparan, kata aktif berganti warna (mudah dibaca di video ramai).
+- word      : satu kata besar per layar, muncul dengan pop.
 """
 from __future__ import annotations
 
@@ -127,6 +130,11 @@ class AssEngine:
                       f"{ass_color(hook.color)},{ass_color(hook.outline_color)},{ass_color('#000000', 0x90)},"
                       f"0,0,0,0,100,100,1,0,1,{10 * scale:.1f},{3 * scale:.1f},5,{title_lr},{title_lr},"
                       f"0,1")
+        # kotak gelap untuk template "box" (BorderStyle 3: kotak di belakang tiap baris)
+        pad = max(style.outline_width, 6.0) * 2.2 * scale
+        box_col = ass_color("#000000", 0x50)
+        box = (f"Style: SubBox,{style.font},{size},{primary},{primary},{box_col},{box_col},{bold},0,0,0,"
+               f"100,100,0,0,3,{pad:.1f},0,{align},{margin_lr},{margin_lr},{margin_v},1")
         return "\n".join([
             "[Script Info]",
             "ScriptType: v4.00+",
@@ -139,6 +147,7 @@ class AssEngine:
             "[V4+ Styles]",
             f"Format: {fields}",
             sub,
+            box,
             hook_style,
             "",
             "[Events]",
@@ -178,7 +187,9 @@ class AssEngine:
         hl = ass_color(style.highlight_color)
         base = ass_color(style.primary_color)
         events: list[str] = []
-        phrases = group_phrases(words, max(1, style.words_per_line), breaks=breaks)
+        per_phrase = 1 if style.template == "word" else max(1, style.words_per_line)
+        phrases = group_phrases(words, per_phrase, breaks=breaks)
+        sty = "SubBox" if style.template == "box" else "Sub"
         smart = obstacles is not None and not style.margin_v  # margin manual = pengguna menentukan sendiri
         prev_c: float | None = None
 
@@ -218,11 +229,14 @@ class AssEngine:
                     word = fmt(w)
                     if j == i:
                         parts.append(self._active(word, style, hl, base, scale))
+                    elif j > i and style.template == "bounce":
+                        # belum diucapkan: tak terlihat tetapi tetap memakan tempat (baris tidak bergeser)
+                        parts.append(f"{{\\alpha&HFF&}}{word}{{\\r}}")
                     else:
                         parts.append(word)
                 prefix = f"{{{pos}}}" if pos else ""
                 events.append(
-                    f"Dialogue: 0,{ass_time(w_start)},{ass_time(w_end)},Sub,,0,0,0,,{prefix}{' '.join(parts)}"
+                    f"Dialogue: 0,{ass_time(w_start)},{ass_time(w_end)},{sty},,0,0,0,,{prefix}{' '.join(parts)}"
                 )
         return events
 
@@ -237,4 +251,14 @@ class AssEngine:
             # blok warna: outline tebal berwarna highlight, teks berwarna utama
             bord = max(style.outline_width * scale * 2.2, 10 * scale)
             return f"{{\\3c{hl}\\bord{bord:.1f}\\c{base}}}{word}{reset}"
+        if style.template == "bounce":
+            # memantul: kecil -> lewat sedikit (118%) -> kembali, seperti pegas
+            return (f"{{\\c{hl}\\fscx60\\fscy60\\t(0,110,0.7,\\fscx118\\fscy118)"
+                    f"\\t(110,190,\\fscx96\\fscy96)\\t(190,250,\\fscx100\\fscy100)}}{word}{reset}")
+        if style.template == "box":
+            return f"{{\\c{hl}}}{word}{reset}"
+        if style.template == "word":
+            # satu kata besar (135%) yang muncul dengan pop
+            return (f"{{\\fscx80\\fscy80\\t(0,90,0.7,\\fscx145\\fscy145)\\t(90,170,\\fscx135\\fscy135)}}"
+                    f"{word}{reset}")
         return word

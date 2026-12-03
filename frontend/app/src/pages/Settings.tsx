@@ -309,7 +309,7 @@ export function SettingsPage({ tab }: { tab?: string }) {
               template={s.subtitle.motion_template ?? "pill"} setTemplate={set("subtitle", "motion_template")} />
             <Row label={t("Gaya", "Style")} hint={s.subtitle.engine === "remotion" ? t("Untuk mesin biasa (dan cadangan bila Remotion gagal).", "For the standard engine (and the fallback if Remotion fails).") : undefined}>
               <Choice label={t("Gaya subtitle", "Subtitle style")} value={s.subtitle.template} set={set("subtitle", "template")}
-                options={[["pop", "Pop"], ["karaoke", "Karaoke"], ["highlight", t("Sorot kata", "Word highlight")], ["minimal", "Minimal"], ["slide", t("Geser", "Slide")]]} />
+                options={[["pop", "Pop"], ["karaoke", "Karaoke"], ["highlight", t("Sorot kata", "Word highlight")], ["minimal", "Minimal"], ["slide", t("Geser", "Slide")], ["bounce", t("Muncul per kata", "Word by word")], ["box", t("Kotak", "Box")], ["word", t("Satu kata", "One word")]]} />
             </Row>
             <Row label={t("Posisi", "Position")} hint={t("Subtitle otomatis menghindari wajah.", "Subtitles automatically avoid faces.")}>
               <Choice label={t("Posisi", "Position")} value={s.subtitle.position} set={set("subtitle", "position")}
