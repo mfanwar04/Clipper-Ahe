@@ -94,7 +94,7 @@ menjadi klip pendek vertikal 30–90 detik untuk TikTok, Reels, dan Shorts.
 ## 9. Urutan pembangunan
 
 1. Pipeline inti: transkripsi → pilih klip → potong → reframe → subtitle (bisa dites).
-2. UI dasar: upload, **koreksi transkrip** (bagian 3 butir 2), daftar kandidat, **daftar permintaan klip** (tempel teks berisi nama, rentang menit, dan judul per klip; salah ketik waktu dibetulkan, entri ganda dibuang, judul dipakai apa adanya, klip ditambahkan ke video yang sudah ditranskripsi), render.
+2. UI dasar: upload, **koreksi transkrip** (bagian 3 butir 2), daftar kandidat, **daftar permintaan klip** (tempel teks berisi nama, rentang menit, dan judul per klip; salah ketik waktu dibetulkan, entri ganda dibuang, judul dipakai apa adanya, klip ditambahkan ke video yang sudah ditranskripsi; logikanya sudah ada di `clipper/requests.py` + `klip-permintaan.bat`, web app tinggal membuat halamannya), render.
 3. Editor: timeline + waveform, trim, edit subtitle.
 4. Pengaturan lengkap, preset, dan export.
 5. Installer (`setup.bat` / `start.bat`) + tombol update.
