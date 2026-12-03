@@ -251,6 +251,7 @@ export interface UpdateStatus {
   channel: "stable" | "beta";
   releases: Release[];
   update: Release | null;    // versi baru di saluran ini
+  notify: boolean;           // versi baru ini belum pernah diberitahukan (sekali per versi, #42)
   previous: Release | null;  // untuk "Kembali ke versi sebelumnya"
   checked: string | null;
   check_error: string | null;
@@ -320,7 +321,8 @@ export const api = {
   usage: (month = "") => call<UsageReport>("GET", `/api/usage?month=${encodeURIComponent(month)}`),
   usageCsvUrl: (month = "") => `/api/usage.csv?month=${encodeURIComponent(month)}`,
   health: () => call<{ app: string; version: string; release: string | null }>("GET", "/api/health"),
-  updateStatus: (refresh = false) => call<UpdateStatus>("GET", `/api/update${refresh ? "?refresh=true" : ""}`),
+  updateStatus: (refresh = false, auto = false) => call<UpdateStatus>("GET", `/api/update${refresh ? "?refresh=true" : auto ? "?auto=true" : ""}`),
+  updateNotified: (tag: string) => call<{ ok: boolean }>("POST", "/api/update/notified", { tag }),
   updateApply: (tag: string) => call<{ tag: string; from: string | null }>("POST", "/api/update/apply", { tag }),
   refreshRate: () => call<ExchangeRate>("POST", "/api/usage/rate"),
   applyBenchmark: () => call<{ applied: SettingChange[]; settings: Settings }>("POST", "/api/system/apply"),
