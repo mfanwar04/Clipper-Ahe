@@ -41,14 +41,14 @@ def ensure_models() -> tuple[Path, Path]:
     d.mkdir(parents=True, exist_ok=True)
     seg, emb = d / SEG_DIR / "model.onnx", d / "emb.onnx"
     if not seg.exists():
-        print("Mengunduh model segmentasi suara (±7 MB, sekali saja)...")
+        print("Mengunduh model segmentasi suara (sekitar 7 MB, sekali saja)...")
         tmp = d / "seg.tar.bz2"
         urllib.request.urlretrieve(SEG_URL, tmp)
         with tarfile.open(tmp) as t:
             t.extractall(d)
         tmp.unlink()
     if not emb.exists():
-        print("Mengunduh model pengenal suara (±40 MB, sekali saja)...")
+        print("Mengunduh model pengenal suara (sekitar 40 MB, sekali saja)...")
         urllib.request.urlretrieve(EMB_URL, emb)
     return seg, emb
 
@@ -61,7 +61,7 @@ def extract_audio(source: Path, out: Path, start: float = 0.0, end: float | None
 
 
 def diarize(source: Path, threshold: float = 0.5, start: float = 0.0, end: float | None = None,
-            num_speakers: int = -1, quiet: bool = False) -> list[tuple[float, float, int]]:
+            num_speakers: int = -1, quiet: bool = False, progress=None) -> list[tuple[float, float, int]]:
     """Segmen (mulai, selesai, id) dalam detik sumber. `start`/`end` membatasi rentang audio;
     `num_speakers` > 0 memaksa jumlah suara (lebih stabil daripada ambang untuk rentang pendek)."""
     try:
@@ -88,24 +88,21 @@ def diarize(source: Path, threshold: float = 0.5, start: float = 0.0, end: float
         min_duration_on=0.2, min_duration_off=0.3)
     import time
 
-    t0, last = time.time(), [0.0]
+    if progress is None and not quiet:
+        from .progress import ConsoleProgress
 
-    def progress(done: int, total: int) -> int:
-        """Cetak persen dan perkiraan sisa waktu (paling sering tiap 5 detik)."""
-        now = time.time()
-        if not quiet and total > 0 and (now - last[0] >= 5 or done >= total):
-            last[0] = now
-            frac = done / total
-            left = (now - t0) * (1 - frac) / frac if frac > 0.02 else None
-            eta = f", sisa sekitar {max(1, round(left / 60))} menit" if left is not None else ""
-            print(f"\r  Analisis suara: {frac * 100:.0f}%{eta}      ", end="", flush=True)
+        progress = ConsoleProgress()
+
+    def on_chunk(done: int, total: int) -> int:
+        if progress is not None and total > 0:
+            progress(min(done / total, 0.999), "Analisis suara")
         return 0
 
     if len(audio) < 16000:  # < 1 detik: tidak ada yang bisa dianalisis
         return []
-    res = sherpa_onnx.OfflineSpeakerDiarization(cfg).process(audio, callback=progress).sort_by_start_time()
-    if not quiet:
-        print()
+    res = sherpa_onnx.OfflineSpeakerDiarization(cfg).process(audio, callback=on_chunk).sort_by_start_time()
+    if progress is not None:
+        progress(1.0, "Analisis suara")
     return [(float(r.start) + start, float(r.end) + start, int(r.speaker)) for r in res]
 
 
@@ -208,14 +205,13 @@ class Voice:
         try:
             import time
 
+            from .progress import fmt_dur, note
+
             t_start = time.time()
-            print(f"  Analisis suara {b - a:.0f} dtk audio (perkiraan {max(5, round((b - a) * 0.4))} dtk)...",
-                  end="", flush=True)
             local = diarize(self.source, self.threshold, start=a, end=b,
                             num_speakers=self.num_speakers, quiet=True)
-            print(f" selesai {time.time() - t_start:.0f} dtk")
+            note(f"  Analisis suara {b - a:.0f} dtk audio (2 orang): selesai dalam {fmt_dur(time.time() - t_start)}")
         except (Exception, SystemExit) as e:  # model tak bisa diunduh, paket belum ada, dll.
-            print()
             log.warning("Diarisasi suara dilewati: %s", e)
             self.failed = True
             return None

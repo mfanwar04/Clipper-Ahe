@@ -136,7 +136,9 @@ def transcribe_local(audio: Path, model_name: str, device: str, language: str | 
     duration = float(info.duration or 0)
     segments: list[Segment] = []
     def stalled(line: str) -> None:
-        print("\n" + line.strip(), flush=True)
+        from ..progress import note
+
+        note("  " + line.strip())
 
     for seg in iterate_with_heartbeat(segments_iter, duration, stalled, interval=20.0, quiet=True):
         words = [

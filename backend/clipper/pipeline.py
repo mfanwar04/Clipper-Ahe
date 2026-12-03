@@ -87,6 +87,7 @@ class Project:
                 progress(0.0, "Menyalin video ke folder proyek")
                 video = path / f"source{src.suffix.lower()}"
                 shutil.copy2(src, video)
+                progress(1.0, "Menyalin video ke folder proyek")
             vi = probe(video)
         except Exception:
             shutil.rmtree(path, ignore_errors=True)
@@ -213,6 +214,19 @@ class Project:
 
         stem = name or clip.id
         info = self.video_info
+        # progres satu klip: analisis wajah 0-40%, render 40-100% (jam & sisa waktu untuk seluruh klip)
+        FACE_SHARE = 0.4
+        face_total = sum(b - a for a, b in (clip.teaser or [])) + (clip.end - clip.start)
+        face_done = [0.0]
+
+        def face_progress(span: float):
+            base = face_done[0]
+
+            def cb(f: float) -> None:
+                frac = (base + f * span) / max(face_total, 1e-6)
+                progress(FACE_SHARE * min(frac, 1.0), f"{stem} - analisis wajah")
+            face_done[0] += span
+            return cb
         spec = output_spec(settings.export, info)
         for w in spec.warnings:
             log.warning(w)
@@ -229,7 +243,7 @@ class Project:
         single = settings.reframe.model_copy(
             update={"two_person_layout": "switch"} if settings.reframe.two_person_layout == "auto" else {})
 
-        progress(0.0, "Menganalisis wajah")
+        progress(0.0, f"{stem} - analisis wajah")
         parts: list[Part] = []
         debug, trims, obstacles = [], {}, []
 
@@ -253,7 +267,8 @@ class Project:
             for k, (a, b) in enumerate(clip.teaser):
                 fw, lw = speech_bounds(all_words, a, b)
                 a2, b2 = snap_to_cuts(self.source, a, b, fw, lw, info.fps)
-                frames = analyze_faces(self.source, a2, b2, info, settings.reframe.analysis_fps)
+                frames = analyze_faces(self.source, a2, b2, info, settings.reframe.analysis_fps,
+                                       face_progress(b - a))
                 plan = plan_reframe(frames, info, aspect, single, b2 - a2, self._voice_at(a2))
                 add(Part(a2, b2, plan, push=max(settings.hook.punch_in - 1.0, 0.0), kind="teaser"),
                     frames, f"teaser{k}")
@@ -262,7 +277,8 @@ class Project:
         a, b = clip.start, clip.end
         fw, lw = speech_bounds(all_words, a, b)
         a2, b2 = snap_to_cuts(self.source, a, b, fw, lw, info.fps)
-        frames = analyze_faces(self.source, a2, b2, info, settings.reframe.analysis_fps)
+        frames = analyze_faces(self.source, a2, b2, info, settings.reframe.analysis_fps,
+                               face_progress(b - a))
         speech = [(w.start - a2, w.end - a2) for w in all_words if a2 <= w.start <= b2]
         head, tail = dead_edges(frames, speech, b2 - a2)
         if head or tail:
@@ -329,7 +345,7 @@ class Project:
 
         out = self.clips_dir / f"{stem}.mp4"
         render_clip(self.source, info, parts, spec, ass_path, settings.watermark, out,
-                    lambda f: progress(0.2 + 0.8 * f, "Merender klip"),
+                    lambda f: progress(FACE_SHARE + (1 - FACE_SHARE) * min(f, 0.999), f"{stem} - render video"),
                     transition=settings.hook.transition, flash_duration=settings.hook.flash_duration,
                     sfx=sfx_inputs, audio_gain_db=gain_db)
         modes = sorted({pt.plan.mode for pt in parts if pt.kind == "main"})
@@ -346,5 +362,5 @@ class Project:
                                     "warnings": spec.warnings}
         (self.clips_dir / f"{stem}.json").write_text(
             json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
-        progress(1.0, "Selesai")
+        progress(1.0, f"{stem} - selesai")
         return out

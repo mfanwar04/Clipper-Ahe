@@ -91,14 +91,15 @@ def _iter_frames(src: Path, start: float, duration: float, fps: float, info: Vid
 
 
 def analyze_faces(src: Path, start: float, end: float, info: VideoInfo,
-                  fps: float = 5.0) -> list[FrameFaces]:
-    """Deteksi wajah (YuNet, kuat untuk wajah kecil) + bukaan mulut (MediaPipe pada crop wajah)."""
+                  fps: float = 5.0, progress=None) -> list[FrameFaces]:
+    """Deteksi wajah (YuNet, kuat untuk wajah kecil) + bukaan mulut (MediaPipe pada crop wajah).
+    `progress(frac)` dipanggil per frame (0..1 dari rentang ini)."""
     with _quiet_native_stderr():
-        return _analyze_faces(src, start, end, info, fps)
+        return _analyze_faces(src, start, end, info, fps, progress)
 
 
 def _analyze_faces(src: Path, start: float, end: float, info: VideoInfo,
-                   fps: float) -> list[FrameFaces]:
+                   fps: float, progress=None) -> list[FrameFaces]:
     import cv2
 
     detector = None
@@ -106,7 +107,10 @@ def _analyze_faces(src: Path, start: float, end: float, info: VideoInfo,
     results: list[FrameFaces] = []
     prev_gray = None
     try:
+        span = max(end - start, 1e-6)
         for t, frame in _iter_frames(src, start, end - start, fps, info):
+            if progress is not None:
+                progress(min(t / span, 1.0))
             h, w = frame.shape[:2]
             gray = cv2.GaussianBlur(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (3, 3), 0).astype(np.float32)
             if detector is None:

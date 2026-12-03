@@ -11,11 +11,28 @@ from .config import Settings
 from .select.sentences import fmt_time, parse_time
 
 
-def _progress(frac: float, label: str) -> None:
-    sys.stdout.write(f"\r  {label}: {frac * 100:5.1f}%   ")
-    sys.stdout.flush()
-    if frac >= 1.0:
-        sys.stdout.write("\n")
+from .progress import ConsoleProgress, Overall, fmt_dur, waiting
+
+# satu baris progres untuk semua langkah: persen, berjalan, sisa, jam selesai (diperbarui tiap detik)
+_progress = ConsoleProgress()
+
+
+def _render_all(project, clips, settings, name=None) -> None:
+    """Render beberapa klip dengan progres total (ditimbang durasi klip + teaser)."""
+    weights = [(c.end - c.start) + sum(b - a for a, b in (c.teaser or [])) for c in clips]
+    total = Overall(weights, "Klip")
+    for i, clip in enumerate(clips):
+        print(f" {total.header(i, clip.id)}")
+        out = project.render(clip, settings, _progress, name=name(clip) if name else None)
+        total.finish(i)
+        print(f"   {clip.id} -> {out}")
+    print(f" {total.summary()}")
+
+
+def _select_with_progress(project, settings, hint, time_range):
+    minutes = max(project.info.duration / 60, 1.0)
+    with waiting(_progress, "Memilih klip + teaser (AI)", "select_s_per_video_min", minutes, 3.0):
+        return project.select(settings, hint, time_range)
 
 
 def _range(text: str) -> tuple[float, float]:
@@ -209,14 +226,15 @@ def cmd_run(args: argparse.Namespace) -> None:
     print("2) Transkripsi")
     t0 = time.time()
     transcript = project.transcribe(settings, _progress)
+    _progress.done()
     print(f"   Bahasa: {transcript.language}, {len(transcript.segments)} segmen, "
-          f"{time.time() - t0:.0f} detik")
+          f"{fmt_dur(time.time() - t0)}")
 
     print("3) Memilih klip")
     if args.manual:
         clips = [project.add_manual(settings, *r) for r in args.manual]
     else:
-        clips = project.select(settings, args.hint or "", args.range)
+        clips = _select_with_progress(project, settings, args.hint or "", args.range)
     _print_clips(clips)
     if not clips:
         _no_clips_help(project, settings)
@@ -225,10 +243,7 @@ def cmd_run(args: argparse.Namespace) -> None:
     if args.no_render:
         return
     print("4) Render")
-    for clip in clips[: args.limit or None]:
-        t0 = time.time()
-        out = project.render(clip, settings, _progress)
-        print(f"   {clip.id} -> {out} ({time.time() - t0:.0f} detik)")
+    _render_all(project, clips[: args.limit or None], settings)
     print(f"\nSelesai. Klip tersimpan di: {project.clips_dir}")
     if sys.platform == "win32":
         import os
@@ -411,7 +426,7 @@ def cmd_diarize(args: argparse.Namespace) -> None:
 
     project = _pick_project(args.project)
     t0 = time.time()
-    segs = diarize.diarize(project.source, args.threshold)
+    segs = diarize.diarize(project.source, args.threshold, progress=_progress)
     out = project.path / "diarization-full.json"
     diarize.save(segs, out)
     print(f"{len(segs)} segmen, {len({s for _, _, s in segs})} suara berbeda ({time.time() - t0:.0f} detik). "
@@ -455,16 +470,13 @@ def cmd_reselect(args: argparse.Namespace) -> None:
     project = _latest_project()
     print("Proyek:", project.info.id)
     print("1) Memilih klip (AI)")
-    clips = project.select(settings, args.hint or "", args.range)
+    clips = _select_with_progress(project, settings, args.hint or "", args.range)
     _print_clips(clips)
     if not clips:
         _no_clips_help(project, settings)
         return
     print("2) Render")
-    for clip in clips:
-        t0 = time.time()
-        out = project.render(clip, settings, _progress)
-        print(f"   {clip.id} -> {out.name} ({time.time() - t0:.0f} detik)")
+    _render_all(project, clips, settings)
     print(f"\nSelesai. Klip tersimpan di: {project.clips_dir}")
     if sys.platform == "win32":
         import os
@@ -493,9 +505,7 @@ def cmd_render(args: argparse.Namespace) -> None:
     if not clips:
         _no_clips_help(project, settings)
         return
-    for clip in clips:
-        out = project.render(clip, settings, _progress)
-        print(f"   {clip.id} -> {out}")
+    _render_all(project, clips, settings)
     print(f"\nSelesai. Klip tersimpan di: {project.clips_dir}")
     if sys.platform == "win32" and project.clips_dir.exists():
         import os
