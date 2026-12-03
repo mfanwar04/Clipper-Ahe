@@ -232,6 +232,9 @@ export function SettingsPage({ tab }: { tab?: string }) {
             <Row label={t("Kerasnya suara (LUFS)", "Loudness (LUFS)")} hint={t("-14 = standar TikTok/Reels. 0 = tidak diubah.", "-14 = TikTok/Reels standard. 0 = unchanged.")}>
               <input type="number" step={1} min={-30} max={0} defaultValue={s.export.loudness_target} onBlur={num("export", "loudness_target", -30, 0)} />
             </Row>
+            <Row label={t("Versi render per klip", "Render versions per clip")} hint={t("Render ulang = versi baru. Lebih dari ini, yang tertua dibuang (kecuali yang dipakai).", "A re-render becomes a new version. Beyond this, the oldest is deleted (never the one in use).")}>
+              <input type="number" step={1} min={1} max={20} defaultValue={s.export.max_versions ?? 5} onBlur={num("export", "max_versions", 1, 20)} />
+            </Row>
           </>
         ) : null}
         {cur === "sistem" ? <SystemTab onApplied={reload} /> : null}

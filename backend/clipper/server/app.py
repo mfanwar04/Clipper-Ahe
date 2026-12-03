@@ -113,6 +113,10 @@ class ReportBody(BaseModel):
     include_transcript: bool = False  # transkrip + subtitle berisi ucapan di video: hanya bila dipilih
 
 
+class UseVersionBody(BaseModel):
+    delete_others: bool = False  # "Pakai ini, hapus versi lain"
+
+
 class RenderBody(BaseModel):
     clips: list[str] = Field(default_factory=list, description="Kosong = semua klip")
 
@@ -141,6 +145,8 @@ def _project_summary(p: Project) -> dict:
 
 
 def _clip_view(p: Project, clip) -> dict:
+    from .. import versions
+
     d = clip.model_dump()
     meta_path = p.clips_dir / f"{clip.id}.json"
     video = p.clips_dir / f"{clip.id}.mp4"
@@ -159,7 +165,10 @@ def _clip_view(p: Project, clip) -> dict:
             "size": video.stat().st_size,
             **{k: meta.get(k) for k in ("duration", "teaser_seconds", "encoder", "width", "height",
                                         "reframe", "shots", "trims", "warnings", "loudness")},
+            "version": versions.active(p.clips_dir, clip.id),
         }
+    d["versions"] = [v | {"url": f"/api/projects/{p.info.id}/files/{v['file']}"}
+                     for v in versions.list_versions(p.clips_dir, clip.id)]
     return d
 
 
@@ -319,11 +328,32 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         """Video sumber dan hasil klip (mendukung Range, jadi video bisa digeser/seek)."""
         p = open_project(pid)
         target = (p.path / rel).resolve()
+        clips = p.clips_dir.resolve()
         allowed = (target.parent == p.path.resolve() and target.name.startswith("source.")) or \
-                  (target.parent == p.clips_dir.resolve() and target.suffix == ".mp4")
+                  (target.parent == clips and target.suffix == ".mp4") or \
+                  (target.parent.parent == clips / "_versions" and re.fullmatch(r"v\d+\.mp4", target.name))
         if not allowed or not target.is_file():
             raise HTTPException(404, tr("File tidak ditemukan.", "File not found."))
         return FileResponse(target)
+
+    @app.post("/api/projects/{pid}/clips/{cid}/versions/{n}/use")
+    def use_version(pid: str, cid: str, n: int, body: UseVersionBody | None = None) -> dict:
+        """Versi render `n` jadi yang dipakai (clips/<klip>.mp4); opsional hapus versi lainnya."""
+        from .. import versions
+
+        p = open_project(pid)
+        clip = next((c for c in p.load_candidates() if c.id == cid), None)
+        if clip is None:
+            raise HTTPException(404, tr("Klip tidak ditemukan.", "Clip not found."))
+        if any(j["project_id"] == pid and j["kind"] == "render" and j["status"] in ("queued", "running")
+               for j in jobs.snapshot()):
+            raise HTTPException(409, tr("Klip proyek ini sedang dirender. Tunggu selesai dulu.",
+                                        "Clips of this project are being rendered. Wait until it finishes."))
+        try:
+            removed = versions.use(p.clips_dir, cid, n, bool(body and body.delete_others))
+        except KeyError:
+            raise HTTPException(404, tr(f"Versi v{n} tidak ada.", f"Version v{n} does not exist."))
+        return {"clip": _clip_view(p, clip), "removed": removed}
 
     @app.patch("/api/projects/{pid}/clips/{cid}")
     def edit_clip(pid: str, cid: str, patch: dict[str, Any]) -> dict:

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { api, Clip, ProjectDetail } from "../api";
+import { api, Clip, ClipVersion, ProjectDetail, VersionChange } from "../api";
 import { Icon } from "../components/Icon";
 import { Later, Modal } from "../components/Modal";
 import { dec, jobText, t } from "../i18n";
 import { useApp } from "../state";
-import { clsx, fmt } from "../util";
+import { clsx, fmt, fmtDate, fmtSize } from "../util";
 import type { StepProps } from "./Project";
 
 type Filter = "all" | "picked" | "check";
@@ -22,6 +22,71 @@ function SourcePlayer({ p, clip }: { p: ProjectDetail; clip: Clip }) {
     return () => el.removeEventListener("timeupdate", stop);
   }, [clip.end]);
   return <video ref={v} controls autoPlay playsInline src={`${api.sourceUrl(p)}#t=${clip.start}`} />;
+}
+
+function changeText(ch: VersionChange[]): string {
+  const name: Record<VersionChange, string> = {
+    first: t("render pertama", "first render"),
+    same: t("klip sama, dirender ulang (mis. setelah pengaturan diubah)", "same clip, rendered again (e.g. after a settings change)"),
+    range: t("rentang", "range"),
+    title: t("judul", "title"),
+    teaser: t("teaser", "teaser"),
+    camera: t("kamera", "camera"),
+    look: t("ukuran/encoder/transisi", "size/encoder/transition"),
+  };
+  if (!ch.length) return "";
+  if (ch.includes("first") || ch.includes("same")) return name[ch[0]];
+  return `${t("berubah", "changed")}: ${ch.map((c) => name[c]).join(", ")}`;
+}
+
+/** Versi render satu klip (issue #35): putar, pakai, atau pakai sambil menghapus versi lain. */
+function Versions({ p, clip, playing, setPlaying, onChanged }: {
+  p: ProjectDetail; clip: Clip; playing: number; setPlaying: (n: number) => void; onChanged: (c: Clip) => void;
+}) {
+  const { toast } = useApp();
+  const [busy, setBusy] = useState(false);
+  const use = async (v: ClipVersion, deleteOthers: boolean) => {
+    if (deleteOthers && !confirm(t(`Pakai v${v.version} dan hapus ${clip.versions.length - 1} versi lain dari ${clip.id}? Video versi lain dihapus permanen.`,
+      `Use v${v.version} and delete the other ${clip.versions.length - 1} versions of ${clip.id}? The other videos are deleted permanently.`))) return;
+    setBusy(true);
+    try {
+      const r = await api.useVersion(p.id, clip.id, v.version, deleteOthers);
+      toast(deleteOthers ? t(`${clip.id}: v${v.version} dipakai, ${r.removed.length} versi lain dihapus`, `${clip.id}: using v${v.version}, ${r.removed.length} other versions deleted`)
+        : t(`${clip.id}: sekarang memakai v${v.version}`, `${clip.id}: now using v${v.version}`));
+      onChanged(r.clip);
+    } catch (e: any) {
+      toast(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="versions">
+      <div className="small muted" style={{ marginBottom: 6 }}>
+        {t("Setiap render ulang disimpan sebagai versi baru. Versi yang dipakai muncul di Hasil dan folder klip.",
+          "Each re-render is kept as a new version. The version in use appears in Results and the clips folder.")}
+      </div>
+      {clip.versions.map((v) => (
+        <div key={v.version} className={clsx("vrow", v.version === playing && "on")}>
+          <button className="vname" onClick={() => setPlaying(v.version)} aria-pressed={v.version === playing} title={t("Putar versi ini", "Play this version")}>
+            <b>v{v.version}</b>
+            {v.active ? <span className="pill ok">{t("dipakai", "in use")}</span> : null}
+            <span className="small muted">{fmtDate(v.rendered)} | {v.duration ? fmt(v.duration) : "-"} | {fmtSize(v.size)}</span>
+            <span className="small">{changeText(v.changes)}</span>
+          </button>
+          {v.active ? null : (
+            <div className="row" style={{ gap: 6 }}>
+              <button className="btn sm" disabled={busy} onClick={() => use(v, false)}>{t("Pakai versi ini", "Use this version")}</button>
+              <button className="btn sm" disabled={busy} onClick={() => use(v, true)}>{t("Pakai ini, hapus versi lain", "Use this, delete the others")}</button>
+            </div>
+          )}
+          {v.active && clip.versions.length > 1 ? (
+            <button className="btn sm" disabled={busy} onClick={() => use(v, true)}>{t("Hapus versi lain", "Delete the others")}</button>
+          ) : null}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function EditClip({ p, clip, onClose, onSaved }: { p: ProjectDetail; clip: Clip; onClose: () => void; onSaved: (c: Clip) => void }) {
@@ -79,6 +144,7 @@ export function Review({ p, reload, jobs }: StepProps) {
   const [filter, setFilter] = useState<Filter>("all");
   const [menu, setMenu] = useState<string | null>(null);
   const [preview, setPreview] = useState<Clip | null>(null);
+  const [playing, setPlaying] = useState(0); // versi yang diputar di pratinjau (0 = yang dipakai)
   const [editing, setEditing] = useState<Clip | null>(null);
   const clips = p.candidates;
   const aiBusy = jobs.find((j) => ["select", "manual", "requests"].includes(j.kind));
@@ -185,13 +251,13 @@ export function Review({ p, reload, jobs }: StepProps) {
           const dur = c.render?.duration ?? c.end - c.start + c.teaser.reduce((s, [a, b]) => s + b - a, 0);
           return (
             <div key={c.id} className={clsx("cand", picked.has(c.id) && "sel")}>
-              <button className="vwrap" onClick={() => setPreview(c)} aria-label={`${t("Putar", "Play")} ${c.id}`}>
+              <button className="vwrap" onClick={() => { setPlaying(0); setPreview(c); }} aria-label={`${t("Putar", "Play")} ${c.id}`}>
                 {c.render ? <video muted preload="metadata" src={`${c.render.url}?v=${Math.round(c.render.updated)}#t=${at.toFixed(1)}`} /> :
                   <div className="vempty"><b>{c.hook || c.title}</b><span>{fmt(c.start)} - {fmt(c.end)}</span><span className="small">{t("putar dari video sumber", "plays from the source video")}</span></div>}
                 <span className="play"><span><Icon name="play" /></span></span>
                 <span className="vbadge">
                   <span className="pill">{fmt(dur)}</span>
-                  <span className="row" style={{ gap: 4 }}>{stPill(c)}{twoPeople(c) ? <span className="pill">{t("2 orang", "2 people")}</span> : null}</span>
+                  <span className="row" style={{ gap: 4 }}>{stPill(c)}{c.versions.length > 1 ? <span className="pill" title={t(`${c.versions.length} versi render`, `${c.versions.length} render versions`)}>v{c.render?.version ?? c.versions[0].version}</span> : null}{twoPeople(c) ? <span className="pill">{t("2 orang", "2 people")}</span> : null}</span>
                 </span>
               </button>
               <div className="body">
@@ -221,7 +287,10 @@ export function Review({ p, reload, jobs }: StepProps) {
                     </button>
                     {menu === c.id ? (
                       <div className="dd" onClick={(e) => e.stopPropagation()}>
-                        <button onClick={() => { setMenu(null); renderClips([c.id]); }}>{c.render ? t("Render ulang klip ini", "Re-render this clip") : t("Render klip ini", "Render this clip")}<small>{t("Hanya", "Only")} {c.id}</small></button>
+                        <button onClick={() => { setMenu(null); renderClips([c.id]); }}>{c.render ? t("Render ulang klip ini", "Re-render this clip") : t("Render klip ini", "Render this clip")}<small>{c.render ? t("Jadi versi baru, yang lama tetap ada", "Becomes a new version, the old one is kept") : `${t("Hanya", "Only")} ${c.id}`}</small></button>
+                        {c.versions.length > 1 ? (
+                          <button onClick={() => { setMenu(null); setPlaying(0); setPreview(c); }}>{t(`Versi render (${c.versions.length})`, `Render versions (${c.versions.length})`)}<small>{t("Bandingkan, pakai, atau hapus", "Compare, use or delete")}</small></button>
+                        ) : null}
                         {c.teaser.length ? (
                           <button onClick={() => { setMenu(null); noTeaser(c); }}>{t("Tanpa teaser", "No teaser")}<small>{t("Klip langsung mulai dari judul", "The clip starts straight with the title")}</small></button>
                         ) : null}
@@ -251,7 +320,11 @@ export function Review({ p, reload, jobs }: StepProps) {
       </div>
       {preview ? (
         <Modal title={`${preview.id} - ${preview.title}`} onClose={() => setPreview(null)}>
-          {preview.render ? <video controls autoPlay playsInline src={`${preview.render.url}?v=${Math.round(preview.render.updated)}`} /> :
+          {preview.render ? (() => {
+            const v = preview.versions.find((x) => x.version === playing) ?? preview.versions.find((x) => x.active);
+            const src = v ? `${v.url}?v=${Math.round(v.rendered)}` : `${preview.render.url}?v=${Math.round(preview.render.updated)}`;
+            return <video key={src} controls autoPlay playsInline src={src} />;
+          })() :
             p.source_exists ? <SourcePlayer p={p} clip={preview} /> : <div className="note">{t("Belum dirender dan video sumber sudah dihapus.", "Not rendered yet, and the source video has been deleted.")}</div>}
           <div className="small" style={{ marginTop: 10 }}>
             <b>{t("Urutan", "Order")}:</b> {preview.teaser.length ? `teaser ${dec(preview.teaser.reduce((s, [a, b]) => s + b - a, 0))} ${t("dtk → kilatan", "s → flash")} → ` : ""}
@@ -259,6 +332,10 @@ export function Review({ p, reload, jobs }: StepProps) {
             {preview.render ? "" : ` (${t("pratinjau ini memutar video sumber tanpa teaser, judul, dan subtitle", "this preview plays the source video without the teaser, title and subtitles")})`}
           </div>
           {preview.render?.warnings?.length ? <div className="note warn" style={{ marginTop: 8 }}>{preview.render.warnings.join(" ")}</div> : null}
+          {preview.versions.length > 1 ? (
+            <Versions p={p} clip={preview} playing={playing || (preview.versions.find((x) => x.active)?.version ?? 0)} setPlaying={setPlaying}
+              onChanged={(c) => { setPreview(c); setPlaying(0); reload(); }} />
+          ) : null}
           <div className="row" style={{ marginTop: 12 }}>
             <button className="btn sm" onClick={() => { setEditing(preview); setPreview(null); }}><Icon name="edit" size={15} />{t("Ubah klip ini", "Edit this clip")}</button>
           </div>
