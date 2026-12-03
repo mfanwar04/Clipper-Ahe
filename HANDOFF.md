@@ -17,7 +17,7 @@ App lokal Windows untuk membuat klip vertikal dari video panjang. Pengguna adala
 
 ## Status per tahap (PLAN.md bagian 9)
 - **Tahap 1 (pipeline inti): selesai dan dipakai pengguna.** Transkripsi, pemilihan klip (Auto/Arahan/Manual), reframe, subtitle, render, export.
-- **Tahap 2 (UI web FastAPI + React): BELUM dimulai.** Berikutnya setelah validasi pembicara (atau lebih dulu bila pengguna meminta).
+- **Tahap 2 (UI web FastAPI + React): dimulai sesi ke-5 dengan mockup.** `frontend/mockup/index.html` (satu file HTML statis, data contoh dari proyek Pak Giyas, tombol hanya simulasi): Beranda (video baru: file/link YouTube, proyek terakhir), Proyek, detail proyek dengan 4 langkah (Transkrip = koreksi kata + cari-ganti + kamus, kata yang Whisper ragukan bergaris kuning; Pilih klip = Otomatis/Arahan/Manual/Daftar permintaan dengan pemeriksaan daftar; Review klip = kartu 9:16 dengan judul, skor, teaser + catatan juri, trim +-0,5 dtk, pilih/buang, pratinjau; Hasil = salin caption/hashtag, unduh, buka folder), Pengaturan (AI & kunci API, Judul & teaser dengan warna stroke, Subtitle, Export, Aplikasi: update app/yt-dlp, tes GPU, bersihkan), panel Antrian satu-per-satu dengan format progres CLI. Responsif (sidebar di laptop, navigasi bawah di HP). **Menunggu persetujuan/masukan pengguna** sebelum membangun FastAPI + React.
 - Tahap 3 (editor + timeline waveform), 4 (pengaturan/preset/export lengkap di UI), 5 (installer + tombol update app): belum.
 
 ## Perubahan sesi ke-4 (2026-12-03)
