@@ -43,6 +43,7 @@ TITLES: dict[str, tuple[tuple[str, str], tuple[str, str]]] = {
     "select": (("Pilihan klip dari AI siap", "AI clip picks are ready"), ("AI gagal memilih klip", "AI could not pick clips")),
     "manual": (("Klip manual siap", "Manual clip ready"), ("Klip manual gagal dibuat", "Manual clip could not be made")),
     "requests": (("Klip permintaan siap", "Requested clips ready"), ("Klip permintaan gagal dibuat", "Requested clips could not be made")),
+    "rehook": (("Teaser baru dari AI siap", "New AI teaser ready"), ("AI gagal mencari teaser", "AI could not find a teaser")),
     "render": (("Render selesai", "Render finished"), ("Render gagal", "Render failed")),
     "fix_transcript": (("Saran koreksi transkrip siap", "Transcript fix suggestions ready"),
                        ("Saran koreksi transkrip gagal", "Transcript fix suggestions failed")),

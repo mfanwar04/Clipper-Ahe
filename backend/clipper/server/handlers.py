@@ -67,6 +67,14 @@ def make_handlers(data_dir: Path) -> dict:
                  for r, c in zip(reqs, clips) if abs(c.start - r.start) > 0.6 or abs(c.end - r.end) > 0.6]
         return {"clips": clip_ids(clips), "warnings": warnings, "adjusted": moved}
 
+    def rehook(job: Job, rep: Reporter) -> dict:
+        """Teaser lain (opsional judul baru) untuk satu klip."""
+        p = job.params
+        label = "Mencari judul & teaser baru (AI)" if p.get("title") else "Mencari teaser lain (AI)"
+        with waiting(rep, label, "rehook_s_per_clip", 1.0, 25.0):
+            clip, found = project(job).rehook(p["clip"], settings(), bool(p.get("title")))
+        return {"clips": [clip.id], "found": found, "note": clip.hook_note}
+
     def fix_transcript(job: Job, rep: Reporter) -> dict:
         from ..transcribe.correct import revision, suggest_fixes
 
@@ -105,5 +113,5 @@ def make_handlers(data_dir: Path) -> dict:
         return update(rep)
 
     return {"import": import_video, "transcribe": transcribe, "select": select, "manual": manual,
-            "requests": requests, "render": render, "fix_transcript": fix_transcript,
+            "requests": requests, "rehook": rehook, "render": render, "fix_transcript": fix_transcript,
             "benchmark": system_benchmark, "ytdlp": update_ytdlp}

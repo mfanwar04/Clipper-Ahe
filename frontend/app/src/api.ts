@@ -277,6 +277,11 @@ export const api = {
   manual: (pid: string, start: string, end: string) => call<Job>("POST", `${P(pid)}/manual`, { start, end }),
   requests: (pid: string, text: string) => call<Job>("POST", `${P(pid)}/requests`, { text }),
   checkRequests: (text: string, duration?: number) => call<RequestCheck>("POST", "/api/requests/check", { text, duration }),
+  snap: (pid: string, start: number, end: number, kind: "clip" | "teaser" = "clip", edge: "start" | "end" | "both" = "both") =>
+    call<{ start: number; end: number }>("POST", `${P(pid)}/snap`, { start, end, kind, edge }),
+  waveform: (pid: string, start: number, end: number) =>
+    call<{ start: number; step: number; peaks: number[] }>("GET", `${P(pid)}/waveform?start=${start.toFixed(2)}&end=${end.toFixed(2)}`),
+  rehook: (pid: string, clip: string, title = false) => call<Job>("POST", `${P(pid)}/clips/${clip}/rehook`, { title }),
   render: (pid: string, clips: string[] = []) => call<Job>("POST", `${P(pid)}/render`, { clips }),
   useVersion: (pid: string, clip: string, n: number, deleteOthers = false) =>
     call<{ clip: Clip; removed: number[] }>("POST", `${P(pid)}/clips/${clip}/versions/${n}/use`, { delete_others: deleteOthers }),

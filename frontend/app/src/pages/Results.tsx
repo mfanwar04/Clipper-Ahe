@@ -64,6 +64,7 @@ export function Results({ p, jobs }: StepProps) {
                 </div>
                 <div className="row">
                   <a className="btn sm" href={src} download={`${c.id}.mp4`}><Icon name="dl" size={15} />{t("Unduh", "Download")}</a>
+                  <button className="btn sm" onClick={() => go(`/proyek/${p.id}/ubah/${c.id}/hasil`)}><Icon name="edit" size={15} />{t("Ubah", "Edit")}</button>
                   {r.encoder ? <span className="small muted">encoder {r.encoder}</span> : null}
                 </div>
                 {r.warnings?.length ? <div className="note warn">{r.warnings.join(" ")}</div> : null}

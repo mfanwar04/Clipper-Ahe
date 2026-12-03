@@ -206,6 +206,45 @@ class Project:
         self.save_candidates(clips)
         return new
 
+    def rehook(self, clip_id: str, settings: Settings, retitle: bool = False) -> tuple[ClipCandidate, bool]:
+        """AI mencari teaser LAIN untuk satu klip (editor / menu Review). Potongan teaser klip lain dan
+        teaser klip ini sekarang tidak boleh dipakai. `retitle` = judul di video ikut diganti (kecuali
+        judul dari daftar permintaan tim). Bila tidak ada teaser baru, teaser lama tetap dipakai.
+        Hasil: (klip tersimpan, ada teaser baru)."""
+        from .select.hooks import engineer_hooks
+        from .select.sentences import build_sentences
+
+        if not settings.hook.spoken:
+            raise ValueError("Teaser dimatikan di Pengaturan > Judul & teaser.")
+        t = self._require_transcript()
+        clips = self.load_candidates()
+        clip = next((c for c in clips if c.id == clip_id), None)
+        if clip is None:
+            raise ValueError(f"Klip {clip_id} tidak ditemukan.")
+        taken = [(a, b) for c in clips for a, b in c.teaser]
+        work = clip.model_copy(deep=True)
+        work.teaser = []
+        forced = settings.model_copy(update={"hook": settings.hook.model_copy(update={"always_teaser": True})})
+        with self.usage_scope():
+            engineer_hooks([work], build_sentences(t), t.words, forced, t, taken=taken)
+        if work.hook_note.startswith("teaser dilewati"):  # panggilan AI gagal (kunci, jaringan, saldo)
+            raise ValueError("AI gagal mencari teaser: " + work.hook_note.split(": ", 1)[-1])
+
+        clips = self.load_candidates()  # bisa berubah selama AI bekerja (mis. klip lain diedit)
+        clip = next((c for c in clips if c.id == clip_id), None)
+        if clip is None:
+            raise ValueError(f"Klip {clip_id} sudah dibuang dari daftar.")
+        found = bool(work.teaser)
+        if found:
+            clip.teaser, clip.hook_text, clip.hook_type = work.teaser, work.hook_text, work.hook_type
+            clip.hook_score, clip.hook_note = work.hook_score, work.hook_note
+        else:
+            clip.hook_note = work.hook_note + ("; teaser lama tetap dipakai" if clip.teaser else "")
+        if retitle and clip.source != "request" and work.hook:
+            clip.hook = work.hook
+        self.save_candidates(clips)
+        return clip, found
+
     @staticmethod
     def _renumber(clips: list[ClipCandidate]) -> None:
         used = {c.id for c in clips if c.id}

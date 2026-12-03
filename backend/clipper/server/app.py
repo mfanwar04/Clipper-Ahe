@@ -29,7 +29,9 @@ from .jobs import JobQueue
 
 APP_NAME = "Clipper Hebat"
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
-EDITABLE_CLIP_FIELDS = {"title", "hook", "caption", "hashtags", "teaser"}  # teaser [] = tanpa teaser
+# teaser [] = tanpa teaser; start/end/teaser diperiksa clipper.editor (teaser tidak boleh dari dalam klip)
+EDITABLE_CLIP_FIELDS = {"title", "hook", "caption", "hashtags", "teaser", "start", "end"}
+WAVEFORM_MAX = 600.0  # detik; timeline editor hanya butuh klip +-15 dtk
 STATIC_DIR = Path(__file__).parent / "static"  # hasil build frontend/app (npm run build)
 LOGO_TYPES = {".png", ".jpg", ".jpeg", ".webp"}
 
@@ -115,6 +117,17 @@ class ReportBody(BaseModel):
 
 class UseVersionBody(BaseModel):
     delete_others: bool = False  # "Pakai ini, hapus versi lain"
+
+
+class SnapBody(BaseModel):
+    start: float
+    end: float
+    kind: Literal["clip", "teaser"] = "clip"
+    edge: Literal["start", "end", "both"] = "both"
+
+
+class RehookBody(BaseModel):
+    title: bool = False  # True = judul di video ikut dibuat ulang
 
 
 class RenderBody(BaseModel):
@@ -355,8 +368,21 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
             raise HTTPException(404, tr(f"Versi v{n} tidak ada.", f"Version v{n} does not exist."))
         return {"clip": _clip_view(p, clip), "removed": removed}
 
+    def clip_busy(pid: str, cid: str) -> None:
+        """409 selama klip ini sedang dirender atau AI sedang mencarikan teasernya."""
+        for j in jobs.snapshot():
+            if j["project_id"] != pid or j["status"] not in ("queued", "running"):
+                continue
+            if j["kind"] == "render" and j["status"] == "running" and (not j["params"].get("clips") or cid in j["params"]["clips"]):
+                raise HTTPException(409, tr(f"{cid} sedang dirender. Tunggu selesai dulu.", f"{cid} is being rendered. Wait until it finishes."))
+            if j["kind"] == "rehook" and j["params"].get("clip") == cid:
+                raise HTTPException(409, tr(f"AI sedang mencari teaser untuk {cid}. Tunggu selesai dulu.",
+                                            f"AI is looking for a teaser for {cid}. Wait until it finishes."))
+
     @app.patch("/api/projects/{pid}/clips/{cid}")
     def edit_clip(pid: str, cid: str, patch: dict[str, Any]) -> dict:
+        from ..editor import EditError, apply_edit
+
         p = open_project(pid)
         bad = set(patch) - EDITABLE_CLIP_FIELDS
         if bad:
@@ -365,10 +391,52 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         clip = next((c for c in clips if c.id == cid), None)
         if clip is None:
             raise HTTPException(404, tr("Klip tidak ditemukan.", "Clip not found."))
-        updated = clip.model_validate(clip.model_dump() | patch)
+        clip_busy(pid, cid)
+        t = p.load_transcript() if {"teaser", "start", "end"} & set(patch) else None
+        try:
+            updated = apply_edit(clip, patch, p.info.duration, t.words if t else [])
+        except EditError as exc:
+            raise HTTPException(422, tr(exc.id_text, exc.en_text))
         clips[clips.index(clip)] = updated
         p.save_candidates(clips)
         return _clip_view(p, updated)
+
+    @app.post("/api/projects/{pid}/snap")
+    def snap_range(pid: str, body: SnapBody) -> dict:
+        """Tempelkan tepi rentang ke batas kata terdekat (editor: setelah garis timeline dilepas)."""
+        from ..editor import snap
+
+        p = open_project(pid)
+        need_transcript(p)
+        t = p.load_transcript()
+        start, end = snap(t.words, body.start, body.end, body.kind, body.edge)
+        return {"start": start, "end": end}
+
+    @app.get("/api/projects/{pid}/waveform")
+    def project_waveform(pid: str, start: float, end: float) -> dict:
+        """Gelombang suara video sumber untuk timeline editor (puncak per 0,1 dtk, 0-100)."""
+        from ..media import waveform
+
+        p = open_project(pid)
+        if not p.source.exists():
+            raise HTTPException(409, tr("Video sumber proyek ini sudah dihapus.", "This project's source video has been deleted."))
+        start = max(start, 0.0)
+        end = min(end, p.info.duration or end, start + WAVEFORM_MAX)
+        if end <= start:
+            raise HTTPException(422, tr("Rentang gelombang suara kosong.", "The waveform range is empty."))
+        step = 0.1
+        return {"start": start, "step": step, "peaks": waveform(p.source, start, end, step)}
+
+    @app.post("/api/projects/{pid}/clips/{cid}/rehook", status_code=202)
+    def start_rehook(pid: str, cid: str, body: RehookBody | None = None):
+        p = open_project(pid)
+        need_transcript(p)
+        if not any(c.id == cid for c in p.load_candidates()):
+            raise HTTPException(404, tr("Klip tidak ditemukan.", "Clip not found."))
+        clip_busy(pid, cid)
+        title = bool(body and body.title)
+        name = "Judul & teaser baru (AI)" if title else "Teaser lain (AI)"
+        return queued(jobs.submit("rehook", f"{name} {cid}: {p.info.name}", pid, {"clip": cid, "title": title}))
 
     @app.delete("/api/projects/{pid}/clips/{cid}")
     def remove_clip(pid: str, cid: str) -> dict:

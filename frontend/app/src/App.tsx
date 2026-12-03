@@ -49,7 +49,7 @@ function Nav({ bottom }: { bottom?: boolean }) {
 function Page() {
   const { path } = useApp();
   const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
-  if (parts[0] === "proyek" && parts[1]) return <ProjectPage key={parts[1]} pid={parts[1]} step={parts[2]} />;
+  if (parts[0] === "proyek" && parts[1]) return <ProjectPage key={parts[1]} pid={parts[1]} step={parts[2]} clip={parts[3]} from={parts[4]} />;
   if (parts[0] === "proyek") return <Projects />;
   if (parts[0] === "pengaturan") return <SettingsPage tab={parts[1]} />;
   return <Home />;

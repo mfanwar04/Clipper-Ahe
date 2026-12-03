@@ -271,8 +271,12 @@ def validate_candidate(item: dict, by_index: dict[int, Sentence], words: list[Wo
 
 
 def engineer_hooks(clips: list[ClipCandidate], sentences: list[Sentence], words: list[Word],
-                   settings: Settings, transcript: Transcript) -> None:
-    """Isi teaser/hook_text/hook (judul)/... pada klip. Gagal atau lemah: tanpa teaser."""
+                   settings: Settings, transcript: Transcript,
+                   taken: list[tuple[float, float]] | None = None) -> None:
+    """Isi teaser/hook_text/hook (judul)/... pada klip. Gagal atau lemah: tanpa teaser.
+
+    `taken` = rentang waktu yang tidak boleh dipakai lagi sebagai teaser (teaser klip lain, atau teaser
+    sekarang saat pengguna meminta teaser lain untuk satu klip)."""
     if not settings.hook.spoken or not clips:
         return
     keys = {id(c): c.id or f"klip{n}" for n, c in enumerate(clips, 1)}
@@ -292,6 +296,11 @@ def engineer_hooks(clips: list[ClipCandidate], sentences: list[Sentence], words:
         f"- {key}: {clip_lines(c)}. Judul sementara: \"{c.title}\". Isi: {c.reason}"
         for key, c in by_key.items())
     user = f"TRANSKRIP LENGKAP:\n{format_for_llm(sentences)}\n\nKLIP YANG BUTUH PEMBUKA:\n{listing}"
+    taken = [(float(a), float(b)) for a, b in (taken or [])]
+    blocked = [s.index for s in sentences if any(s.start < b and a < s.end for a, b in taken)]
+    if blocked:
+        user += ("\n\nBARIS YANG SUDAH DIPAKAI SEBAGAI TEASER (jangan dipakai lagi untuk potongan teaser): "
+                 + ", ".join(str(i) for i in blocked))
     try:
         data = complete_json(settings, system, user, GEN_SCHEMA, kind="teaser")
     except LLMError as exc:
@@ -344,7 +353,7 @@ def engineer_hooks(clips: list[ClipCandidate], sentences: list[Sentence], words:
                 scored.append((cand, v, score, bool(v.get("clear", False))))
         scored_by[key] = scored
     order = sorted(by_key, key=lambda k: -max((t[2] for t in scored_by[k] if t[0].pieces), default=-1))
-    used: list[tuple[float, float]] = []
+    used: list[tuple[float, float]] = list(taken)
 
     def reused(cand: TeaserCandidate) -> bool:
         return any(p.start < e and s < p.end for p in cand.pieces for s, e in used)

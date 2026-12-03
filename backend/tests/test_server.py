@@ -89,7 +89,7 @@ def test_edit_and_remove_clip(env):
     p = make_project(data)
     r = client.patch(f"/api/projects/{PID}/clips/clip02", json={"title": "Baru", "hashtags": ["#ahe"]})
     assert r.status_code == 200 and r.json()["title"] == "Baru"
-    assert client.patch(f"/api/projects/{PID}/clips/clip02", json={"start": 0}).status_code == 422
+    assert client.patch(f"/api/projects/{PID}/clips/clip02", json={"score": 99}).status_code == 422
     assert client.delete(f"/api/projects/{PID}/clips/clip01").status_code == 200
     assert [c.id for c in p.load_candidates()] == ["clip02"]
     assert p.load_candidates()[0].hashtags == ["#ahe"]
@@ -435,7 +435,10 @@ def test_job_titles_and_steps_have_english_text(env, monkeypatch):
     titles.append(client.post(f"/api/projects/{PID}/render", json={}).json()["title"])
     titles.append(client.post("/api/system/benchmark", json={}).json()["title"])
     titles.append(client.post("/api/system/ytdlp").json()["title"])
-    steps = ["Menyalin video ke folder proyek", "Mengunduh video", "Unduhan selesai, menggabungkan", "Video siap",
+    titles.append(client.post(f"/api/projects/{PID}/clips/clip01/rehook", json={}).json()["title"])
+    titles.append(client.post(f"/api/projects/{PID}/clips/clip02/rehook", json={"title": True}).json()["title"])
+    steps = ["Mencari teaser lain (AI)", "Mencari judul & teaser baru (AI)",
+             "Teaser dimatikan di Pengaturan > Judul & teaser.","Menyalin video ke folder proyek", "Mengunduh video", "Unduhan selesai, menggabungkan", "Video siap",
              "Memuat model Whisper", "Transkripsi (CUDA)", "Transkripsi lewat API", "Memilih klip + teaser (AI)",
              "Klip manual: judul + teaser (AI)", "Menyiapkan klip permintaan (AI)", "AI memeriksa transkrip (1/3)",
              "AI memeriksa transkrip", "14 usulan", "Analisis suara", "clip01 - analisis wajah",

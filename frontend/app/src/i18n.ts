@@ -63,6 +63,12 @@ const JOB_TEXT: [RegExp, string][] = [
   [/^Daftar permintaan \((\d+) klip\): (.*)$/, "Request list ($1 clips): $2"],
   [/^Render semua \((\d+) klip\): (.*)$/, "Render all ($1 clips): $2"], // "Render clip01, clip02: ..." sudah netral
   [/^Koreksi transkrip \(AI\): (.*)$/, "Transcript check (AI): $1"],
+  [/^Judul & teaser baru \(AI\) (\S+): (.*)$/, "New title & teaser (AI) $1: $2"],
+  [/^Teaser lain \(AI\) (\S+): (.*)$/, "Another teaser (AI) $1: $2"],
+  [/^Mencari judul & teaser baru \(AI\)$/, "Finding a new title & teaser (AI)"],
+  [/^Mencari teaser lain \(AI\)$/, "Finding another teaser (AI)"],
+  [/^Teaser dimatikan di Pengaturan > Judul & teaser\.$/, "Teasers are turned off in Settings > Title & teaser."],
+  [/^AI gagal mencari teaser: (.*)$/, "AI could not find a teaser: $1"],
   [/^Menyalin video ke folder proyek$/, "Copying the video into the project folder"],
   [/^Mengunduh video$/, "Downloading the video"],
   [/^Unduhan selesai, menggabungkan$/, "Download finished, merging"],
