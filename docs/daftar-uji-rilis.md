@@ -47,6 +47,21 @@ Pakai proyek lama dengan klip 2 orang yang sudah dirender. Tidak ada cek yang me
 | 25 | Pengaturan > Preset: Pakai preset bawaan (mis. Energik), simpan pengaturan sekarang sebagai preset sendiri, hapus preset sendiri itu | Pengaturan ikut berubah, warna brand tidak berubah; preset sendiri muncul lalu hilang setelah dihapus |
 | 26 | Halaman proyek > **Gaya video**: pilih preset lain dari pengaturan umum, render 1 klip; lalu hapus preset itu dan buka proyeknya lagi | Render proyek memakai preset proyek (proyek lain tetap pakai pengaturan umum); setelah preset dihapus muncul peringatan, render tidak gagal |
 
+### Tambahan sejak v0.5.0 (jendela app, pindah data, installer: issue #43)
+
+| No | Langkah | Hasil yang diharapkan |
+|---|---|---|
+| 27 | Buka app dari `buka-clipper.bat` (folder app git) atau ikon Desktop | Jendela app sendiri tanpa jendela hitam, ikon AHE di taskbar; buka kedua kali = jendela yang sama muncul |
+| 28 | Tutup jendela saat ada tugas di Antrian: coba *Lanjut di latar*, buka lagi dari ikon tray, lalu *Hentikan & tutup* | Tugas jalan terus di latar; jendela kembali; tutup menghentikan tugas dan app |
+| 29 | Pengaturan > Update app dari jendela app: update ke rilis ini | Jendela pembaru dengan progres, app terbuka lagi sendiri di jendela app dengan versi baru |
+| 30 | Pengaturan > Laptop ini > Lokasi data: pindah ke drive D:, lalu kembali | Progres + jam selesai, app terbuka lagi, proyek dan klip tetap ada |
+| 31 | Laptop lain/akun Windows lain: unduh `ClipperHebat-Setup.exe` dari Release, pasang ke `D:\ClipperHebat` | "Run anyway" lalu pemasangan tanpa admin; progres langkah library/FFmpeg dengan persen, sisa dan jam selesai; shortcut Desktop + Start Menu; app terbuka di akhir |
+| 32 | Laptop tanpa GPU NVIDIA (atau lihat `pemasangan.json`) | `cuda: false`, folder `backend\.venv\Lib\site-packages
+vidia` tidak ada; transkripsi tetap jalan di CPU |
+| 33 | Saat pemasangan library, cabut internet | Pesan gagal yang jelas + **Coba lagi**; setelah internet kembali, Coba lagi berhasil |
+| 34 | Proses 1 video pendek di app hasil installer, lalu Update app ke rilis berikutnya (beta) | Proses sampai render berhasil; update cara zip berhasil, app terbuka lagi |
+| 35 | Uninstall dari Settings Windows: jawab **Tidak**, pasang lagi ke folder yang sama; lalu uninstall jawab **Ya** | Tidak = proyek tetap ada dan muncul lagi setelah pasang ulang; Ya = folder data masuk Recycle Bin, folder app hilang |
+
 Catat hasilnya di PR rilis (centang per nomor). Satu saja gagal = jangan naikkan ke stabil.
 
 ## Cara membuat rilis (update satu klik membaca rilis GitHub)
@@ -56,5 +71,7 @@ Catat hasilnya di PR rilis (centang per nomor). Satu saja gagal = jangan naikkan
 2. Pakai beberapa hari di laptop pemilik, jalankan daftar uji di atas.
 3. **Stabil:** buat rilis baru tanpa centang pre-release, tag tanpa `-beta`, mis. `v0.2.0`, pada commit yang sama.
    Laptop tim (saluran Stabil) lalu melihat tombol "Update sekarang".
-4. Nama tag wajib `vX.Y.Z` atau `vX.Y.Z-beta.N`; tag lain diabaikan app. Jangan memindahkan atau menghapus tag yang sudah dirilis
+4. Setelah rilis diterbitkan, GitHub Actions (workflow *Installer*) membuat `ClipperHebat-Setup.exe` dan melampirkannya
+   ke rilis itu (±10 menit). Laptop baru memasang dari file itu.
+5. Nama tag wajib `vX.Y.Z` atau `vX.Y.Z-beta.N`; tag lain diabaikan app. Jangan memindahkan atau menghapus tag yang sudah dirilis
    (laptop yang ingin kembali ke versi itu membutuhkannya).

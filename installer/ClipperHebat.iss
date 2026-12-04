@@ -89,9 +89,6 @@ Name: "{autoprograms}\Clipper Hebat"; Filename: "{app}\backend\.venv\Scripts\pyt
 Filename: "{app}\backend\.venv\Scripts\pythonw.exe"; Parameters: "-m clipper app"; WorkingDir: "{app}"; Description: "{cm:OpenApp}"; Flags: postinstall nowait skipifsilent; Check: LibsReady
 
 [Code]
-const
-  SW_HIDE = 0;
-
 var
   LibsOk: Boolean;
   CancelAsked: Boolean;
