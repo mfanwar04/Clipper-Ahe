@@ -139,7 +139,8 @@ var Owner: HWND;
 begin
   RestoreTicks := RestoreTicks + 1;
   Owner := WinGetWindow(WizardForm.Handle, WIN_GW_OWNER);
-  if (Owner <> 0) and WinIsIconic(Owner) then WinShowWindow(Owner, WIN_SW_RESTORE);
+  if Owner <> 0 then
+    if WinIsIconic(Owner) then WinShowWindow(Owner, WIN_SW_RESTORE);
   if WinIsIconic(WizardForm.Handle) then
   begin
     WinShowWindow(WizardForm.Handle, WIN_SW_RESTORE);
