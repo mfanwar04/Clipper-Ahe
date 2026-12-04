@@ -10,11 +10,10 @@ from pydantic import BaseModel, Field
 
 
 def default_data_dir() -> Path:
-    env = os.environ.get("CLIPPER_DATA_DIR")
-    if env:
-        return Path(env)
-    # <repo>/data
-    return Path(__file__).resolve().parents[2] / "data"
+    """CLIPPER_DATA_DIR > lokasi pilihan pengguna (lokasi-data.json, issue #88) > <folder app>/data."""
+    from .datalocation import resolve
+
+    return resolve()
 
 
 class TranscriptionSettings(BaseModel):
