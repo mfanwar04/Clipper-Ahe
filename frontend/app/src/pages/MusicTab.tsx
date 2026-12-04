@@ -1,5 +1,6 @@
 // Pengaturan > Musik (issue #111): musik latar bergiliran per klip, volume, ducking, pustaka lagu.
 import { useEffect, useRef, useState } from "react";
+import { MusicSearch } from "../components/MusicSearch";
 import { api, MusicLibrary, MusicTrack, Settings as S } from "../api";
 import { t } from "../i18n";
 import { useApp } from "../state";
@@ -31,6 +32,7 @@ export function MusicTab({ s, save }: { s: S; save: (patch: S, msg?: string) => 
   const m = s.music as MusicLibrary["settings"];
   const { data, error, setData } = useLoad(() => api.music(), [JSON.stringify(m.tracks)]);
   const [busy, setBusy] = useState(false);
+  const [searching, setSearching] = useState(false);
   const [volume, setVolume] = useState<number>(m.volume);
   const player = useMusicPlayer();
   useEffect(() => setVolume(m.volume), [m.volume]);
@@ -92,7 +94,9 @@ export function MusicTab({ s, save }: { s: S; save: (patch: S, msg?: string) => 
         </div>
         <div className="ctl">
           <button className="btn sm" disabled={busy} onClick={pick}>{busy ? t("Membuka...", "Opening...") : t("Tambah musik...", "Add music...")}</button>
+          <button className="btn sm" onClick={() => setSearching(true)}>{t("Cari di internet...", "Find online...")}</button>
         </div>
+        {searching ? <MusicSearch onClose={() => setSearching(false)} onAdded={(r) => setData(r)} /> : null}
       </div>
       {error ? <div className="note warn">{error}</div> : null}
       {data && !data.tracks.length ? <p className="muted">{t("Pustaka musik masih kosong.", "The music library is empty.")}</p> : null}

@@ -317,7 +317,7 @@ class Project:
         mix = MusicMix(track.path, gain, start=start, duck=settings.music.ducking)
         return mix, {"id": track.id, "name": track.name, "volume": settings.music.volume,
                      "ducking": settings.music.ducking, "start": settings.music.start,
-                     "gain_db": round(gain, 1)}
+                     "gain_db": round(gain, 1), "credit": music.credit(track)}
 
     def _voice_at(self, start: float):
         """Pemilih pembicara dari suara untuk rentang yang dimulai di `start` (waktu sumber), atau None.
@@ -503,6 +503,9 @@ class Project:
 
         # --- musik latar (#111): bergiliran dari pustaka, atau lagu pilihan klip ini ---------------------
         music_mix, music_info = self._music(clip, settings, info, parts, title_start, total, loudness, spec)
+        # kredit lagu CC BY untuk caption (#116); di luar music_track supaya render lama tanpa kolom ini
+        # tidak dihitung "musik berubah" di versi render
+        music_credit = music_info.pop("credit", None) if music_info else None
 
         out = self.clips_dir / f"{stem}.mp4"
         # render ke file sementara lalu diganti sekaligus: selama render, web app dan pemutar tidak melihat
@@ -528,6 +531,7 @@ class Project:
                                                  "gain_db": round(gain_db, 1)},
                                     # lagu yang dipakai (perubahan = "musik" di versi render); None = tanpa
                                     "music_track": music_info,
+                                    "music_credit": music_credit,
                                     "trims": trims, "reframe": "+".join(modes),
                                     # bagian kamera render ini (editor: kartu "Kamera per bagian")
                                     "parts": [{k: (round(x[k], 2) if k in ("start", "end") else x[k])

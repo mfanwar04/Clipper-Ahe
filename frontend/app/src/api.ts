@@ -33,6 +33,7 @@ export interface ClipRender {
   shots?: number | null;    // jumlah bagian (teaser + klip utama)
   trims?: unknown;
   warnings?: string[] | null;
+  music_credit?: string | null; // lagu CC BY: baris kredit untuk caption (#116)
   loudness?: unknown;
   version?: number | null; // versi render yang sedang dipakai (issue #35)
   parts?: RenderPart[] | null; // bagian kamera render ini (issue #37)
@@ -85,6 +86,7 @@ export interface PresetList { presets: Preset[]; active: string }
 // musik latar (issue #111)
 export interface MusicTrack { id: string; name: string; builtin: boolean; duration: number; author: string; source: string; license: string; mood: string; in_rotation: boolean }
 export interface MusicSettings { enabled: boolean; volume: number; ducking: boolean; start: "all" | "main"; tracks: string[] }
+export interface OnlineMusic { id: string; title: string; creator: string; license: string; duration: number; source: string; page: string; preview: string; isrc: boolean }
 export interface MusicLibrary { tracks: MusicTrack[]; settings: MusicSettings; auto?: Record<string, { id: string; name: string } | null> }
 
 export interface ProjectDetail extends ProjectSummary {
@@ -329,6 +331,9 @@ export const api = {
   music: (project = "") => call<MusicLibrary>("GET", `/api/music${project ? `?project=${encodeURIComponent(project)}` : ""}`),
   pickMusic: () => call<MusicLibrary & { picked: boolean; track?: MusicTrack }>("POST", "/api/music/pick"),
   deleteMusic: (id: string) => call<MusicLibrary>("DELETE", `/api/music?id=${encodeURIComponent(id)}`),
+  searchMusic: (q: string, page = 1, full = false) =>
+    call<{ page: number; pages: number; total: number; results: OnlineMusic[] }>("GET", `/api/music/online?q=${encodeURIComponent(q)}&page=${page}&full=${full}`),
+  addOnlineMusic: (id: string, project = "") => call<MusicLibrary & { picked: boolean; track?: MusicTrack }>("POST", "/api/music/online", { id, project }),
   musicUrl: (id: string) => `/api/music/file?id=${encodeURIComponent(id)}`,
   pickLogo: () => call<{ picked: boolean; settings: Settings }>("POST", "/api/brand/logo/pick"),
   deleteLogo: () => call<Settings>("DELETE", "/api/brand/logo"),

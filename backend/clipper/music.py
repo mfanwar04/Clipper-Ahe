@@ -82,7 +82,8 @@ def _track(row: dict, folder: Path, prefix: str, builtin: bool) -> Track | None:
         return None
     return Track(id=prefix + row["file"], name=row.get("name") or path.stem, path=path, builtin=builtin,
                  duration=float(row.get("duration") or 0), lufs=row.get("lufs"), author=row.get("author", ""),
-                 source=row.get("source", ""), license=row.get("license", ""), mood=row.get("mood", ""))
+                 source=row.get("source", ""), license=row.get("license", ""), mood=row.get("mood", ""),
+                 extra={"openverse": row["openverse"]} if row.get("openverse") else {})
 
 
 def library(data_dir: Path, assets: Path | None = None) -> list[Track]:
@@ -103,8 +104,10 @@ def _safe_name(name: str) -> str:
     return stem + Path(name).suffix.lower()
 
 
-def import_track(data_dir: Path, src: Path) -> Track:
-    """Salin lagu ke data/music/ (nama sama = diberi nomor), ukur durasi dan kerasnya."""
+def import_track(data_dir: Path, src: Path, meta: dict | None = None, move: bool = False) -> Track:
+    """Salin lagu ke data/music/ (nama sama = diberi nomor), ukur durasi dan kerasnya. `meta` = kolom
+    tambahan pustaka (name, author, source, license; dari pencarian internet #116); `move` = pindahkan file
+    (unduhan sementara) alih-alih menyalin."""
     from .media import MediaError, measure_loudness, probe_audio_duration
 
     src = Path(src)
@@ -129,13 +132,27 @@ def import_track(data_dir: Path, src: Path) -> Track:
     while dest.exists():
         dest = folder / f"{Path(name).stem}-{n}{Path(name).suffix}"
         n += 1
-    shutil.copy2(src, dest)
+    if move:
+        shutil.move(str(src), dest)
+    else:
+        shutil.copy2(src, dest)
     lufs = measure_loudness(dest, [(0.0, min(duration, MEASURE_SECONDS))])
     row = {"file": dest.name, "name": src.stem, "duration": round(duration, 2),
            "lufs": None if lufs is None else round(lufs, 1), "added": int(time.time())}
+    for key in ("name", "author", "source", "license", "openverse"):
+        if meta and meta.get(key):
+            row[key] = meta[key]
     index = folder / "music.json"
     _write_index(index, _read_index(index) + [row])
     return _track(row, folder, USER_PREFIX, False)  # type: ignore[return-value]
+
+
+def credit(track: Track | None) -> str | None:
+    """Baris kredit untuk caption bila lisensinya mewajibkan nama pembuat (CC BY, #116); CC0 = None."""
+    if track is None or not track.license.upper().startswith("CC BY"):
+        return None
+    by = f" - {track.author}" if track.author else ""
+    return f"Musik: {track.name}{by} ({track.license})"
 
 
 def delete_track(data_dir: Path, track_id: str) -> None:

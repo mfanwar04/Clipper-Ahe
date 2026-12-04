@@ -234,7 +234,8 @@ def test_project_render_uses_rotating_track_and_records_it(tmp_path, monkeypatch
     proj = Project.create(str(src), "uji", data)
     (proj.path / "transcript.json").write_text(make_transcript().model_dump_json(), encoding="utf-8")
     a = music.import_track(data, _sine(tmp_path / "satu.wav", freq=1000))
-    b = music.import_track(data, _sine(tmp_path / "dua.wav", freq=2000))
+    b = music.import_track(data, _sine(tmp_path / "dua.wav", freq=2000),
+                           meta={"name": "Dua", "author": "Pembuat", "license": "CC BY 4.0"})  # dari internet (#116)
     clips = [ClipCandidate(id="clip01", start=0.5, end=4.0), ClipCandidate(id="clip02", start=5.0, end=9.0)]
     proj.save_candidates(clips)
     s = Settings()
@@ -245,10 +246,15 @@ def test_project_render_uses_rotating_track_and_records_it(tmp_path, monkeypatch
     proj.render(clips[1], s)
     meta = json.loads((proj.clips_dir / "clip02.json").read_text(encoding="utf-8"))
     assert meta["music_track"]["id"] == b.id and meta["music_track"]["start"] == "main"
+    # lagu CC BY: kredit untuk caption, di luar music_track (render lama tanpa kolom ini tidak "berubah")
+    assert meta["music_credit"] == "Musik: Dua - Pembuat (CC BY 4.0)" and "credit" not in meta["music_track"]
     # klip memilih lagu sendiri di editor: render ulang = versi baru dengan perubahan "music"
     proj.render(clips[1].model_copy(update={"music": a.id}), s)
     meta = json.loads((proj.clips_dir / "clip02.json").read_text(encoding="utf-8"))
-    assert meta["music_track"]["id"] == a.id and "music" in meta["changes"]
+    assert meta["music_track"]["id"] == a.id and "music" in meta["changes"] and meta["music_credit"] is None
+    from clipper.server.app import _clip_view
+
+    assert _clip_view(proj, clips[1])["render"]["music_credit"] is None
     # tanpa musik untuk klip ini
     proj.render(clips[1].model_copy(update={"music": "none"}), s)
     assert json.loads((proj.clips_dir / "clip02.json").read_text(encoding="utf-8"))["music_track"] is None

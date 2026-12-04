@@ -5,7 +5,8 @@ import { useApp } from "../state";
 import { copyText, fmt, fmtSize } from "../util";
 import type { StepProps } from "./Project";
 
-const postText = (c: Clip) => [c.caption, c.hashtags.join(" ")].filter(Boolean).join("\n\n");
+// lagu CC BY wajib menyebut pembuatnya: barisnya ikut caption (#116)
+const postText = (c: Clip) => [c.caption, c.render?.music_credit, c.hashtags.join(" ")].filter(Boolean).join("\n\n");
 
 export function Results({ p, jobs }: StepProps) {
   const { go, toast } = useApp();
