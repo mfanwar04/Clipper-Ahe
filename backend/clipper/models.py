@@ -76,6 +76,8 @@ class ClipCandidate(BaseModel):
     hook_note: str = ""    # catatan juri / alasan tanpa teaser
     # kamera per bagian (editor); kosong = semua otomatis
     camera: list[CameraChoice] = Field(default_factory=list)
+    # musik latar (#111): "" = otomatis (bergiliran dari pustaka), "none" = tanpa musik, lainnya = id lagu
+    music: str = ""
 
     @property
     def has_teaser(self) -> bool:

@@ -13,6 +13,7 @@ from pathlib import Path
 
 VIDEO_TYPES = "*.mp4 *.mov *.mkv *.avi *.webm *.m4v *.mts *.ts *.wmv *.flv"
 IMAGE_TYPES = "*.png *.jpg *.jpeg *.webp"  # logo/watermark (PNG transparan paling bagus)
+AUDIO_TYPES = "*.mp3 *.wav *.m4a *.aac *.ogg *.flac *.opus"  # musik latar (#111)
 
 _PICK_SCRIPT = r"""
 import sys, tkinter as tk
@@ -53,6 +54,10 @@ def pick_folder(title: str = "Pilih folder") -> str:
 
 def pick_image_file(title: str = "Pilih logo") -> str:
     return _pick(title, IMAGE_TYPES, "Gambar", "")
+
+
+def pick_audio_file(title: str = "Pilih musik") -> str:
+    return _pick(title, AUDIO_TYPES, "Musik", "")
 
 
 def _pick(title: str, types: str, label: str, initial_dir: str) -> str:

@@ -286,6 +286,39 @@ class Project:
             c.id = f"clip{n:02d}"
             used.add(c.id)
 
+    def _music(self, clip: ClipCandidate, settings: Settings, info: VideoInfo, parts: list, title_start: float,
+               total: float, loudness: float | None, spec) -> tuple:
+        """(MusicMix atau None, info lagu untuk clips/<klip>.json). Catatan masuk ke peringatan render."""
+        from . import music
+        from .render import MusicMix
+
+        if clip.music == music.NONE or not (settings.music.enabled or clip.music):
+            return None, None
+        tracks = music.library(self.path.parent.parent)
+        order = [c.id for c in self.load_candidates()]
+        index = order.index(clip.id) if clip.id in order else 0
+        track, note = music.choose(clip, index, settings, tracks)
+        if note:
+            spec.warnings.append(note)
+            log.warning(note)
+        if track is None:
+            return None, None
+        if not info.has_audio:
+            spec.warnings.append("Video sumber tanpa suara; musik latar dilewati.")
+            return None, None
+        if loudness is None:
+            from .media import measure_loudness, merge_ranges
+
+            loudness = measure_loudness(self.source, merge_ranges([(pt.start, pt.end) for pt in parts]))
+        start = title_start if settings.music.start == "main" else 0.0
+        if total - start < 1.0:
+            return None, None
+        gain = music.gain_db(track, loudness, settings.music.volume)
+        mix = MusicMix(track.path, gain, start=start, duck=settings.music.ducking)
+        return mix, {"id": track.id, "name": track.name, "volume": settings.music.volume,
+                     "ducking": settings.music.ducking, "start": settings.music.start,
+                     "gain_db": round(gain, 1)}
+
     def _voice_at(self, start: float):
         """Pemilih pembicara dari suara untuk rentang yang dimulai di `start` (waktu sumber), atau None.
         Analisis suara baru berjalan saat pertama kali ada klip 2 orang yang membutuhkannya."""
@@ -468,6 +501,9 @@ class Project:
             if loudness is not None:
                 gain_db = max(min(settings.export.loudness_target - loudness, 15.0), -12.0)
 
+        # --- musik latar (#111): bergiliran dari pustaka, atau lagu pilihan klip ini ---------------------
+        music_mix, music_info = self._music(clip, settings, info, parts, title_start, total, loudness, spec)
+
         out = self.clips_dir / f"{stem}.mp4"
         # render ke file sementara lalu diganti sekaligus: selama render, web app dan pemutar tidak melihat
         # file setengah jadi, dan hasil lama tetap utuh bila render gagal/dibatalkan
@@ -476,7 +512,7 @@ class Project:
         render_clip(self.source, info, parts, spec, ass_path, settings.watermark, tmp,
                     lambda f: progress(render_lo + (1 - render_lo) * min(f, 0.999), f"{stem} - render video"),
                     transition=settings.hook.transition, flash_duration=settings.hook.flash_duration,
-                    sfx=sfx_inputs, audio_gain_db=gain_db, overlay_path=overlay_path)
+                    sfx=sfx_inputs, audio_gain_db=gain_db, overlay_path=overlay_path, music=music_mix)
         if overlay_path is not None:
             overlay_path.unlink(missing_ok=True)  # lapisan ProRes besar: hanya perlu selama render
         modes = sorted({pt.plan.mode for pt in parts if pt.kind == "main"})
@@ -490,6 +526,8 @@ class Project:
                                     "sfx": [{"name": e.name, "at": round(e.at, 2)} for e in sfx_events],
                                     "loudness": {"source_lufs": None if loudness is None else round(loudness, 1),
                                                  "gain_db": round(gain_db, 1)},
+                                    # lagu yang dipakai (perubahan = "musik" di versi render); None = tanpa
+                                    "music_track": music_info,
                                     "trims": trims, "reframe": "+".join(modes),
                                     # bagian kamera render ini (editor: kartu "Kamera per bagian")
                                     "parts": [{k: (round(x[k], 2) if k in ("start", "end") else x[k])

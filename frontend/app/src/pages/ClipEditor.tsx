@@ -7,13 +7,14 @@ import { Icon } from "../components/Icon";
 import { getLang, t } from "../i18n";
 import { useApp } from "../state";
 import { clsx, fmt, useLoad } from "../util";
+import { useMusicPlayer } from "./MusicTab";
 
 const PAD = 15;        // detik di kiri/kanan klip yang tampil di timeline
 const MIN_CLIP = 3;    // sama dengan clipper/editor.py MIN_CLIP
 const GRAB = 12;       // px: jarak sentuh garis awal/akhir
 
 interface W { i: number; start: number; end: number; text: string }
-interface Draft { start: number; end: number; hook: string; title: string; caption: string; hashtags: string; teaser: [number, number][]; teaserOn: boolean; cams: CameraChoice[] }
+interface Draft { start: number; end: number; hook: string; title: string; caption: string; hashtags: string; teaser: [number, number][]; teaserOn: boolean; cams: CameraChoice[]; music: string }
 
 const fmt1 = (s: number) => `${fmt(s)}${getLang() === "en" ? "." : ","}${Math.floor((Math.max(s, 0) * 10) % 10)}`;
 const secs = (s: number) => `${s.toFixed(1).replace(".", getLang() === "en" ? "." : ",")} ${t("dtk", "s")}`;
@@ -43,6 +44,7 @@ function draftOf(c: Clip): Draft {
     start: c.start, end: c.end, hook: c.hook || c.title, title: c.title, caption: c.caption,
     hashtags: c.hashtags.join(" "), teaser: c.teaser.map(([a, b]) => [a, b] as [number, number]), teaserOn: c.teaser.length > 0,
     cams: (c.render?.parts ?? []).map((pt) => ({ kind: pt.kind, start: pt.start, end: pt.end, mode: camOf(c, pt) })),
+    music: c.music ?? "",
   };
 }
 
@@ -51,7 +53,7 @@ const tags = (s: string) => s.split(/[\s,]+/).filter(Boolean).map((x) => (x.star
 function patchOf(d: Draft): Partial<Clip> {
   return {
     start: r2(d.start), end: r2(d.end), hook: d.hook.trim(), title: d.title.trim(), caption: d.caption.trim(),
-    hashtags: tags(d.hashtags), teaser: d.teaserOn ? d.teaser : [],
+    hashtags: tags(d.hashtags), teaser: d.teaserOn ? d.teaser : [], music: d.music,
     // tanpa bagian dari render (belum dirender): pilihan kamera yang tersimpan tidak disentuh
     ...(d.cams.length ? { camera: d.cams.some((x) => x.mode !== "auto") ? d.cams : [] } : {}),
   };
@@ -91,6 +93,8 @@ function Editor({ p, clip, back, from, jobs, go, addJob, toast, reload }: {
   const awaitingAi = useRef(false);
 
   const { data: tr } = useLoad(() => api.transcript(p.id), [p.id]);
+  const { data: lib } = useLoad(() => api.music(p.id), [p.id]);
+  const player = useMusicPlayer();
   const words: W[] = useMemo(() => {
     let i = 0;
     return (tr?.segments ?? []).flatMap((s) => s.words.map((w) => ({ i: i++, start: w.start, end: w.end, text: w.text })));
@@ -475,6 +479,29 @@ function Editor({ p, clip, back, from, jobs, go, addJob, toast, reload }: {
               <div className="hint">{t("Rentang atau teaser diubah: bagian di atas masih dari render terakhir. Pilihan dicocokkan menurut waktu; bagian baru memakai Otomatis.",
                 "The range or teaser has changed: the sections above are still from the last render. Choices are matched by time; new sections use Automatic.")}</div>
             ) : null}
+          </div>
+
+          <div className="card">
+            <h3 style={{ margin: 0 }}>{t("Musik latar", "Background music")}</h3>
+            <p className="small muted" style={{ margin: "6px 0 8px" }}>
+              {t("Otomatis = lagu berikutnya dari pustaka (bergiliran antar-klip). Volume dan pengaturan lain ada di Pengaturan > Musik.",
+                "Automatic = the next track from the library (rotating between clips). Volume and other options are in Settings > Music.")}
+            </p>
+            <div className="row" style={{ flexWrap: "nowrap", gap: 8 }}>
+              <select value={d.music} onChange={(e) => setD({ ...d, music: e.target.value })} aria-label={t("Musik latar klip ini", "Background music for this clip")}>
+                <option value="">{lib?.auto?.[clip.id]
+                  ? t(`Otomatis: ${lib.auto[clip.id]!.name}`, `Automatic: ${lib.auto[clip.id]!.name}`)
+                  : t("Otomatis (musik latar mati di Pengaturan)", "Automatic (background music is off in Settings)")}</option>
+                <option value="none">{t("Tanpa musik", "No music")}</option>
+                {(lib?.tracks ?? []).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                {d.music && d.music !== "none" && lib && !lib.tracks.some((x) => x.id === d.music)
+                  ? <option value={d.music}>{t("(lagu sudah dihapus)", "(track was deleted)")}</option> : null}
+              </select>
+              {(() => {
+                const id = d.music === "none" ? "" : d.music || lib?.auto?.[clip.id]?.id || "";
+                return id ? <button className="btn sm ghost" onClick={() => player.toggle(id)}>{player.playing === id ? t("Berhenti", "Stop") : t("Dengar", "Listen")}</button> : null;
+              })()}
+            </div>
           </div>
 
           <div className="card">

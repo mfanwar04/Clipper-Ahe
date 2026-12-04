@@ -60,6 +60,9 @@ Pakai proyek lama dengan klip 2 orang yang sudah dirender. Tidak ada cek yang me
 | 33 | Saat pemasangan library, cabut internet | Pesan gagal yang jelas + **Coba lagi**; setelah internet kembali, Coba lagi berhasil |
 | 34 | Proses 1 video pendek di app hasil installer, lalu Update app ke rilis berikutnya (beta) | Proses sampai render berhasil; update cara zip berhasil, app terbuka lagi |
 | 35 | Uninstall dari Settings Windows: jawab **Tidak**, pasang lagi ke folder yang sama; lalu uninstall jawab **Ya** | Tidak = proyek tetap ada dan muncul lagi setelah pasang ulang; Ya = folder data masuk Recycle Bin, folder app hilang |
+| 36 | Installer: tekan **Batal** di langkah library; lalu uninstall dan jawab **No** di "Are you sure" | Halaman akhir tidak menyebut internet; tidak ada pertanyaan hapus data bila uninstall dibatalkan (#108) |
+| 37 | Pengaturan > Musik: nyalakan musik latar, **Dengar** tiap lagu, **Tambah musik...** 1 file MP3 sendiri, hapus centang satu lagu | Lagu bawaan + tambahan tampil dengan durasi; lagu tanpa centang tidak dipakai; render 3 klip = lagu bergiliran, musik mengecil saat orang bicara |
+| 38 | Editor klip > Musik latar: pilih lagu lain, lalu **Tanpa musik**, render ulang tiap kali; Pengaturan > Musik > Musik mulai = saat judul muncul | Versi render baru dengan perubahan "musik"; tanpa musik = hanya suara klip; teaser tanpa musik bila mulai saat judul |
 
 Catat hasilnya di PR rilis (centang per nomor). Satu saja gagal = jangan naikkan ke stabil.
 
