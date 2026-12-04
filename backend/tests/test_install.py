@@ -318,6 +318,46 @@ def test_installer_child_processes_may_follow_uv_python_junction():
     assert re.search(r"^RedirectionGuard=no\s*$", iss, flags=re.M)
 
 
+def _pascal_block(iss: str, header: str) -> str:
+    """Isi satu procedure/function [Code] dari baris judulnya sampai 'end;' di kolom pertama."""
+    start = iss.index(header)
+    return iss[start:iss.index("\nend;", start)]
+
+
+def test_uninstall_asks_about_data_after_windows_confirmation():
+    """#108: InitializeUninstall datang sebelum konfirmasi "Are you sure ... remove"; pertanyaan data
+    harus menunggu sampai langkah usUninstall (sesudah konfirmasi, sebelum file dihapus)."""
+    iss = ISS.read_text(encoding="utf-8")
+    assert "function InitializeUninstall" not in iss or "AskDeleteData" not in _pascal_block(
+        iss, "function InitializeUninstall")
+    step = _pascal_block(iss, "procedure CurUninstallStepChanged")
+    ask = step.index("AskAboutData()")
+    assert "CurUninstallStep = usUninstall" in step[:ask]
+    assert ask < step.index("remove-data")
+    assert "AskDeleteData" in _pascal_block(iss, "procedure AskAboutData")
+
+
+def test_finish_page_after_cancel_does_not_blame_the_internet():
+    """#108: Batal di langkah library bukan masalah internet."""
+    iss = ISS.read_text(encoding="utf-8")
+    msgs = dict(re.findall(r"^(\w\w\.\w+)=(.*)$", iss, flags=re.M))
+    for lang, word in (("en", "internet"), ("id", "internet")):
+        assert word in msgs[f"{lang}.NotFinished"]
+        assert word not in msgs[f"{lang}.NotFinishedCancelled"]
+    page = _pascal_block(iss, "procedure CurPageChanged")
+    assert "LibsCancelled" in page and "NotFinishedCancelled" in page
+    assert "LibsCancelled := True" in _pascal_block(iss, "procedure InstallLibraries")
+
+
+def test_wizard_restores_itself_when_it_opens_minimized():
+    """#108: setelah SmartScreen wizard bisa terbuka minimize; pulihkan sebentar saat baru terbuka."""
+    iss = ISS.read_text(encoding="utf-8")
+    init = _pascal_block(iss, "procedure InitializeWizard")
+    assert "CreateCallback(@RestoreWizard)" in init
+    restore = _pascal_block(iss, "procedure RestoreWizard")
+    assert "WIN_SW_RESTORE" in restore and "WinKillTimer" in restore
+
+
 def test_hold_mutex_never_fails():
     install.hold_mutex()
     install.hold_mutex()
