@@ -163,7 +163,8 @@ video { display: block; background: #000 }
 .copybox { display: flex; gap: 8px; align-items: flex-start }
 .copybox div { flex: 1; font-size: 13px; background: var(--panel2); padding: 8px 10px; border-radius: 8px; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 140px; overflow: auto }
 
-.queue { position: fixed; left: 12px; bottom: 12px; width: 208px; z-index: 20; max-height: calc(100vh - 24px); overflow: auto }
+/* tinggi maksimum: menu + kaki sidebar (+-370 px) tetap terlihat walau antrian panjang (#97) */
+.queue { position: fixed; left: 12px; bottom: 12px; width: 208px; z-index: 20; max-height: max(180px, calc(100vh - 390px)); overflow: auto }
 .queue .card { padding: 12px 14px; border-color: var(--orange) }
 .queue .head { display: flex; justify-content: space-between; align-items: center; cursor: pointer; gap: 6px; width: 100%; border: 0; background: none; padding: 0; text-align: left }
 .qitem { margin-top: 12px }
