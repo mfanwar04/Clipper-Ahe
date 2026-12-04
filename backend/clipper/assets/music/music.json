@@ -1,0 +1,112 @@
+[
+  {
+    "file": "chill-lofi-inspired.mp3",
+    "name": "Chill lofi inspired",
+    "author": "omfgdude",
+    "source": "https://opengameart.org/content/chill-lofi-inspired",
+    "license": "CC0",
+    "mood": "lo-fi jazz piano",
+    "duration": 123.17,
+    "lufs": -16.5
+  },
+  {
+    "file": "lofi-hip-hop.mp3",
+    "name": "lofi hip hop",
+    "author": "omfgdude",
+    "source": "https://opengameart.org/content/lofi-hip-hop",
+    "license": "CC0",
+    "mood": "lo-fi hip hop",
+    "duration": 150.13,
+    "lufs": -23.4
+  },
+  {
+    "file": "lofi-again.mp3",
+    "name": "Lofi again",
+    "author": "omfgdude",
+    "source": "https://opengameart.org/content/lofi-again",
+    "license": "CC0",
+    "mood": "lo-fi",
+    "duration": 87.81,
+    "lufs": -19.9
+  },
+  {
+    "file": "a-cup-of-tea.mp3",
+    "name": "A cup of tea",
+    "author": "TAD",
+    "source": "https://opengameart.org/content/lofi-compilation",
+    "license": "CC0",
+    "mood": "lo-fi santai",
+    "duration": 168.75,
+    "lufs": -14.5
+  },
+  {
+    "file": "cat-caffe.mp3",
+    "name": "Cat caffe",
+    "author": "TAD",
+    "source": "https://opengameart.org/content/lofi-compilation",
+    "license": "CC0",
+    "mood": "lo-fi santai",
+    "duration": 132.95,
+    "lufs": -20.3
+  },
+  {
+    "file": "happy-lofi-day.mp3",
+    "name": "Happy lofi day",
+    "author": "Tarush Singhal",
+    "source": "https://opengameart.org/content/happy-lofi-day",
+    "license": "CC0",
+    "mood": "lo-fi ceria",
+    "duration": 116.4,
+    "lufs": -16.6
+  },
+  {
+    "file": "the-way-it-is.mp3",
+    "name": "The Way It Is",
+    "author": "Zane Little Music",
+    "source": "https://opengameart.org/content/the-way-it-is",
+    "license": "CC0",
+    "mood": "synth pop ceria",
+    "duration": 148.04,
+    "lufs": -13.4
+  },
+  {
+    "file": "happy-ukelele.mp3",
+    "name": "Happy Ukelele",
+    "author": "Tarush Singhal",
+    "source": "https://opengameart.org/content/happy-ukelele-island-surfing-theme",
+    "license": "CC0",
+    "mood": "ukulele ceria",
+    "duration": 135.81,
+    "lufs": -19.0
+  },
+  {
+    "file": "ukulele-forest.mp3",
+    "name": "Ukulele Forest",
+    "author": "StarNinjas",
+    "source": "https://opengameart.org/content/ukulele-forest-beginning-loop-and-end",
+    "license": "CC0",
+    "mood": "ukulele",
+    "duration": 8.43,
+    "lufs": -18.5
+  },
+  {
+    "file": "vaporware.mp3",
+    "name": "Vaporware",
+    "author": "The Cynic Project (cynicmusic)",
+    "source": "https://opengameart.org/content/calm-piano-1-vaporware",
+    "license": "CC0",
+    "mood": "piano tenang",
+    "duration": 164.95,
+    "lufs": -18.9
+  },
+  {
+    "file": "november-snow.mp3",
+    "name": "November Snow",
+    "author": "The Cynic Project (cynicmusic)",
+    "source": "https://opengameart.org/content/november-snow",
+    "license": "CC0",
+    "mood": "ambient piano",
+    "duration": 349.51,
+    "lufs": -17.0
+  }
+]

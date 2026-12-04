@@ -252,3 +252,17 @@ def test_project_render_uses_rotating_track_and_records_it(tmp_path, monkeypatch
     # tanpa musik untuk klip ini
     proj.render(clips[1].model_copy(update={"music": "none"}), s)
     assert json.loads((proj.clips_dir / "clip02.json").read_text(encoding="utf-8"))["music_track"] is None
+
+
+def test_builtin_music_is_complete_cc0_and_measured():
+    """Musik bawaan (#111): tiap lagu ada filenya, CC0 dengan halaman sumber, durasi dan kerasnya tercatat."""
+    rows = json.loads((music.ASSETS / "music.json").read_text(encoding="utf-8"))
+    assert len(rows) >= 10
+    credits = (music.ASSETS / "LICENSE-CC0.txt").read_text(encoding="utf-8")
+    for r in rows:
+        assert (music.ASSETS / r["file"]).stat().st_size > 50_000, r["file"]
+        assert r["license"] == "CC0" and r["source"].startswith("https://opengameart.org/content/")
+        assert r["author"] and r["name"] and r["duration"] > 5 and -40 < r["lufs"] < -5
+        assert r["file"] in credits
+    tracks = music.library(music.ASSETS.parent / "tidak-ada")
+    assert [t.id for t in tracks] == [f"bawaan:{r['file']}" for r in rows] and all(t.builtin for t in tracks)
