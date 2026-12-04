@@ -146,6 +146,51 @@ def test_update_closes_window_and_marks_updating():
     assert c.updating and c.window.calls == ["destroy"]
 
 
+def test_update_forces_the_process_out_when_it_lingers(monkeypatch):
+    """#119: pembaru menunggu proses app berhenti; yang masih hidup sesudah batas dihentikan paksa (75)."""
+    monkeypatch.setattr(desktop, "EXIT_DEADLINE", 0.05)
+    c, _ = control(["done"])
+    exits = []
+    c.hard_exit = exits.append
+    c.request_exit()
+    assert wait_for(lambda: exits == [updater.EXIT_FOR_UPDATE])
+
+
+def test_normal_close_never_forces_exit(monkeypatch):
+    monkeypatch.setattr(desktop, "EXIT_DEADLINE", 0.05)
+    c, _ = control(["done"])
+    exits = []
+    c.hard_exit = exits.append
+    c.quit()
+    time.sleep(0.2)
+    assert exits == [] and c.window.calls == ["destroy"]
+
+
+def test_wait_for_exit_reports_each_second_and_gives_up(monkeypatch):
+    """#119: konsol pembaru menampilkan waktu menunggu; waktu habis = lanjut (False), bukan macet."""
+    import subprocess
+    import sys
+
+    monkeypatch.setattr(updater.time, "sleep", lambda s: None)  # lewati jeda 2 dtk sesudahnya
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        seen = []
+        assert updater.wait_for_exit(child.pid, timeout=2.5, report=seen.append) is False
+        assert len(seen) >= 1 and all(0 < s < 3 for s in seen)
+    finally:
+        child.kill()
+        child.wait()
+    assert updater.wait_for_exit(child.pid, timeout=5) is True  # sudah berhenti = langsung lanjut
+
+
+def test_wait_for_app_prints_ascii_progress(monkeypatch, capsys):
+    monkeypatch.setattr(updater, "wait_for_exit", lambda pid, timeout, report: (report(1.0), report(2.0), True)[-1])
+    assert updater.wait_for_app(123) is True
+    out = capsys.readouterr().out
+    assert "2 dtk (paling lama 60 dtk)" in out and "App sudah berhenti." in out
+    out.encode("ascii")
+
+
 # --- server -------------------------------------------------------------------------------------------
 @pytest.fixture
 def client(tmp_path):

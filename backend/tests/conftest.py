@@ -1,7 +1,7 @@
 """Bersama untuk semua tes."""
 import pytest
 
-from clipper import notify, updater, usage
+from clipper import desktop, notify, updater, usage
 
 
 @pytest.fixture(autouse=True)
@@ -12,6 +12,13 @@ def no_real_notifications(monkeypatch):
     monkeypatch.setattr(notify, "show_toast", lambda title, body: calls.append(("popup", title, body)))
     monkeypatch.setattr(notify, "play_sound", lambda ok: calls.append(("sound", ok)))
     return calls
+
+
+@pytest.fixture(autouse=True)
+def no_forced_exit(monkeypatch):
+    """`WindowControl.request_exit` menghentikan proses paksa sesudah `EXIT_DEADLINE` (#119): tes tidak
+    boleh mematikan pytest. Tes yang memeriksanya memperpendek batas dan mengganti `hard_exit`."""
+    monkeypatch.setattr(desktop, "EXIT_DEADLINE", 3600.0)
 
 
 @pytest.fixture(autouse=True)
