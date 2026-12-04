@@ -97,6 +97,9 @@ var
 function SetEnvironmentVariable(lpName, lpValue: String): BOOL;
   external 'SetEnvironmentVariableW@kernel32.dll stdcall';
 
+function GetTickCount(): DWord;
+  external 'GetTickCount@kernel32.dll stdcall';
+
 function LibsReady(): Boolean;
 begin
   Result := LibsOk;
