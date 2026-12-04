@@ -101,3 +101,33 @@ JUDUL: sisa judul yang tidak dipakai
     reqs, warnings = parse_requests(text, 990)
     assert [(r.start, r.end, r.title, r.name) for r in reqs] == [(70, 125, "Judul satu", ""), (180, 225, "", "")]
     assert warnings == []
+
+def test_empty_title_label_does_not_take_the_next_name():
+    """Issue #79: baris nama setelah "JUDUL:" kosong terbaca sebagai judul blok itu, nama berikutnya salah."""
+    text = """Klip permintaan 1
+MENIT: 00:01:10 - 00:02:05
+JUDUL: Judul satu
+
+Klip permintaan 2
+MENIT: 00:00:00 - 00:00:00
+JUDUL:
+
+Klip permintaan 3
+8.10 - 8.55
+JUDUL: Judul tiga
+
+Klip permintaan 4
+MENIT: 00:10:00 - 00:11:00
+JUDUL:
+
+Klip permintaan 5
+12.00 - 12.40 judul lima
+"""
+    reqs, warnings = parse_requests(text, 990)
+    assert [(r.name, r.title) for r in reqs] == [
+        ("Klip permintaan 1", "Judul satu"),
+        ("Klip permintaan 3", "Judul tiga"),
+        ("Klip permintaan 4", ""),
+        ("Klip permintaan 5", "judul lima"),
+    ]
+    assert warnings == []

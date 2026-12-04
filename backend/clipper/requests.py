@@ -23,7 +23,8 @@ Aturan baca:
     JUDUL: judul klip
 
   Baris "VIDEO:" diabaikan, label "MENIT:"/"JUDUL:" dibuang, dan blok kosong 00:00:00 - 00:00:00 dilewati
-  tanpa peringatan (sisa template yang belum diisi).
+  tanpa peringatan (sisa template yang belum diisi). "JUDUL:" kosong = klip tanpa judul (judul dari AI);
+  baris sesudahnya tidak dianggap judulnya (bisa nama klip berikutnya).
 """
 from __future__ import annotations
 
@@ -39,6 +40,7 @@ RANGE_RE = re.compile(rf"^\s*(?P<a>{_T})\s*(?:-|–|—|s/d|sd|sampai)\s*(?P<b>{
                       re.IGNORECASE)
 
 LABEL_RE = re.compile(r"^(?:MENIT|WAKTU|JUDUL)\s*:\s*", re.IGNORECASE)
+TITLE_LABEL_RE = re.compile(r"^JUDUL\s*:", re.IGNORECASE)
 VIDEO_RE = re.compile(r"^VIDEO\s*:", re.IGNORECASE)
 
 MIN_SECONDS, MAX_SECONDS = 15.0, 180.0
@@ -79,8 +81,11 @@ def parse_requests(text: str, video_duration: float | None = None) -> tuple[list
         line = raw.strip().strip("\t")
         if VIDEO_RE.match(line):
             continue
+        is_title = TITLE_LABEL_RE.match(line) is not None
         line = LABEL_RE.sub("", line)
         if not line:
+            if is_title:  # "JUDUL:" kosong: klip itu memang tanpa judul, baris berikutnya bukan judulnya
+                current = None
             continue
         m = RANGE_RE.match(line)
         if m is None:
