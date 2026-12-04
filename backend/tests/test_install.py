@@ -335,3 +335,42 @@ def test_module_runs_as_script_without_app_libraries(tmp_path):
     r = subprocess.run([__import__("sys").executable, "-I", "-c", code, str(REPO / "backend")],
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_updater_imports_every_app_module_up_front():
+    """Kembali ke versi lama: file app sudah diganti sebelum `uv sync`, jadi pembaru tidak boleh memuat modul
+    clipper di dalam fungsi (v0.5.0-beta.1 gagal kembali ke v0.4.0: No module named 'clipper.install')."""
+    import ast
+
+    tree = ast.parse(Path(updater.__file__).read_text(encoding="utf-8"))
+    late = [f"baris {node.lineno}" for fn in ast.walk(tree) if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef))
+            for node in ast.walk(fn) if isinstance(node, ast.ImportFrom) and node.level > 0]
+    assert late == []
+
+
+def test_library_sync_works_after_the_files_went_back_to_an_older_version(tmp_path, monkeypatch):
+    import builtins
+
+    (tmp_path / "backend").mkdir()
+    real_import = builtins.__import__
+
+    def old_version_on_disk(name, globals=None, locals=None, fromlist=(), level=0):
+        if level > 0 or name.startswith("clipper"):
+            raise ModuleNotFoundError(f"No module named {name!r}")
+        return real_import(name, globals, locals, fromlist, level)
+
+    class FakeProc:
+        returncode = 0
+        stdout = io.StringIO("")
+
+        def __init__(self, cmd, **kw):
+            pass
+
+        def poll(self):
+            return 0
+
+    monkeypatch.setattr(updater.subprocess, "Popen", FakeProc)
+    monkeypatch.setattr(builtins, "__import__", old_version_on_disk)
+    updater.uv_exe()  # tidak boleh mengimpor modul clipper
+    monkeypatch.setattr(updater, "uv_exe", lambda: "uv")
+    updater.sync_libraries(tmp_path)
