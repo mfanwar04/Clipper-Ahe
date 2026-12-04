@@ -56,8 +56,7 @@ Pakai proyek lama dengan klip 2 orang yang sudah dirender. Tidak ada cek yang me
 | 29 | Pengaturan > Update app dari jendela app: update ke rilis ini | Jendela pembaru dengan progres, app terbuka lagi sendiri di jendela app dengan versi baru |
 | 30 | Pengaturan > Laptop ini > Lokasi data: pindah ke drive D:, lalu kembali | Progres + jam selesai, app terbuka lagi, proyek dan klip tetap ada |
 | 31 | Laptop lain/akun Windows lain: unduh `ClipperHebat-Setup.exe` dari Release, pasang ke `D:\ClipperHebat` | "Run anyway" lalu pemasangan tanpa admin; progres langkah library/FFmpeg dengan persen, sisa dan jam selesai; shortcut Desktop + Start Menu; app terbuka di akhir |
-| 32 | Laptop tanpa GPU NVIDIA (atau lihat `pemasangan.json`) | `cuda: false`, folder `backend\.venv\Lib\site-packages
-vidia` tidak ada; transkripsi tetap jalan di CPU |
+| 32 | Laptop tanpa GPU NVIDIA (atau lihat `pemasangan.json`) | `cuda: false`, folder `backend\.venv\Lib\site-packages\nvidia` tidak ada; transkripsi tetap jalan di CPU |
 | 33 | Saat pemasangan library, cabut internet | Pesan gagal yang jelas + **Coba lagi**; setelah internet kembali, Coba lagi berhasil |
 | 34 | Proses 1 video pendek di app hasil installer, lalu Update app ke rilis berikutnya (beta) | Proses sampai render berhasil; update cara zip berhasil, app terbuka lagi |
 | 35 | Uninstall dari Settings Windows: jawab **Tidak**, pasang lagi ke folder yang sama; lalu uninstall jawab **Ya** | Tidak = proyek tetap ada dan muncul lagi setelah pasang ulang; Ya = folder data masuk Recycle Bin, folder app hilang |
