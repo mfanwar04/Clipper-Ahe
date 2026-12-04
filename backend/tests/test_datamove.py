@@ -115,6 +115,38 @@ def test_move_on_same_drive_renames(app_root, tmp_path):
     assert (app_root / "data" / "settings.json").exists() and not datalocation.pointer_file(app_root).exists()
 
 
+def test_same_drive_folder_held_by_another_program_is_copied_instead(app_root, tmp_path, monkeypatch):
+    """#99: Windows menolak ganti nama bila ada folder di dalamnya yang dibuka program lain (mis. Explorer)."""
+    src = make_data(app_root / "data")
+    dest = tmp_path / "lain" / "Clipper Hebat data"
+
+    def refused(a, b):
+        raise PermissionError(5, "Access is denied")
+
+    monkeypatch.setattr(datamove.os, "rename", refused)
+    monkeypatch.setattr(datamove.time, "sleep", lambda s: None)
+    prog = Recorder()
+    r = datamove.move(src, dest, app_root, prog)
+    assert r["same_drive"] and not src.exists() and r["left"] == []
+    assert (dest / "projects" / "p1" / "source.mp4").read_bytes() == b"v" * 300_000
+    a = (dest / "projects" / "p1" / "clips" / "clip01.mp4").stat()
+    assert a.st_nlink == 2  # hard link versi render tetap
+    assert datalocation.resolve(app_root) == dest
+    assert any("dibuka program lain" in label for _, label in prog.calls)
+
+
+def test_same_drive_held_folder_without_space_for_a_copy_keeps_data(app_root, tmp_path, monkeypatch):
+    src = make_data(app_root / "data")
+    dest = tmp_path / "lain" / "Clipper Hebat data"
+    monkeypatch.setattr(datamove.os, "rename", lambda a, b: (_ for _ in ()).throw(PermissionError(5, "denied")))
+    monkeypatch.setattr(datamove.time, "sleep", lambda s: None)
+    Usage = namedtuple("Usage", "total used free")
+    monkeypatch.setattr(datamove.shutil, "disk_usage", lambda p: Usage(10, 10, 1000))
+    with pytest.raises(datamove.MoveError, match="Tutup jendela Explorer"):
+        datamove.move(src, dest, app_root, Recorder())
+    assert (src / "settings.json").exists() and datalocation.resolve(app_root) == app_root / "data"
+
+
 def test_failed_copy_keeps_everything_where_it_was(app_root, tmp_path, monkeypatch):
     monkeypatch.setattr(datamove, "same_drive", lambda a, b: False)
     src = make_data(app_root / "data")
