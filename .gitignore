@@ -24,3 +24,9 @@ node_modules/
 # Lokasi folder data bila dipindah lewat Pengaturan (clipper/datalocation.py)
 lokasi-data.json
 remotion/build/
+
+# Dipasang lewat installer (clipper/install.py, issue #91)
+pemasangan.json
+pasang-log.txt
+installer/Output/
+installer/staging/

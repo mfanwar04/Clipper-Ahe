@@ -46,7 +46,8 @@ ZIP_URL = "https://codeload.github.com/{repo}/zip/refs/tags/{tag}"
 APP_ROOT = Path(__file__).resolve().parents[2]
 MARKER = ".clipper-version.json"  # versi + daftar file app (hanya cara zip; git-ignored)
 PROTECTED = ("data/", "tools/", "backend/.venv/", ".git/", "remotion/node_modules/", "remotion/build/", MARKER,
-             "lokasi-data.json")  # lokasi data pilihan pengguna (issue #88)
+             "lokasi-data.json",  # lokasi data pilihan pengguna (issue #88)
+             "pemasangan.json", "pasang-log.txt")  # dipasang lewat installer (issue #91)
 DEP_FILES = ("backend/uv.lock", "backend/pyproject.toml")
 EXIT_FOR_UPDATE = 75  # kode keluar server: "sedang diperbarui" (buka-clipper.bat menutup jendelanya)
 CHECK_EVERY = 10 * 60  # cek otomatis tiap app dibuka (#42); jeda minimum agar muat ulang halaman tidak
@@ -200,6 +201,11 @@ def refresh_later(data_dir: Path) -> None:
 
 
 def uv_exe() -> str | None:
+    from .install import bundled_uv
+
+    bundled = bundled_uv(APP_ROOT)  # pemasangan installer: uv ada di tools/uv
+    if bundled:
+        return str(bundled)
     found = shutil.which("uv")
     if found:
         return found
@@ -372,9 +378,12 @@ def sync_libraries(root: Path, progress=None, expected: float = 120.0) -> None:
     if not uv:
         raise UpdateError("uv tidak ditemukan. Jalankan setup.bat sekali.")
     t0 = time.time()
-    proc = subprocess.Popen([uv, "sync", "--inexact"], cwd=root / "backend", stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
-                            creationflags=NO_WINDOW)
+    from .install import sync_args, uv_env
+
+    # pemasangan installer: cache/Python uv di tools/, dan paket CUDA tetap dilewati bila tidak ada GPU NVIDIA
+    proc = subprocess.Popen([uv, "sync", "--inexact", *sync_args(root)], cwd=root / "backend",
+                            env=uv_env(root), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                            encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
     lines: list[str] = []
     reader = threading.Thread(target=lambda: lines.extend(proc.stdout), daemon=True)
     reader.start()

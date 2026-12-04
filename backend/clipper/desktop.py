@@ -322,6 +322,9 @@ def run(port: int = PORT, root: Path | None = None) -> int:
         return 0
 
     set_app_id()
+    from .install import hold_mutex
+
+    hold_mutex()  # installer/uninstall meminta app ditutup dulu
     import uvicorn
 
     from .config import Settings

@@ -1,0 +1,135 @@
+# Installer ClipperHebat-Setup.exe (issue #91). Dibuat dan diuji di Windows:
+# - pull request yang menyentuh installer: kompilasi + pasang sungguhan tanpa jendela + uninstall
+# - rilis diterbitkan: sama, lalu ClipperHebat-Setup.exe dilampirkan ke Release itu
+name: Installer
+
+on:
+  pull_request:
+    paths:
+      - "installer/**"
+      - "backend/clipper/install.py"
+      - "backend/clipper/updater.py"
+      - "backend/pyproject.toml"
+      - "backend/uv.lock"
+      - ".github/workflows/installer.yml"
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # versi tetap + checksum resmi (lihat halaman rilisnya di GitHub)
+  UV_VERSION: "0.13.9"
+  UV_SHA256: "edd61f7f5728a56cc62455386661860bdfc7bab65872f39b0c25bdcc1d8e1beb"
+  INNO_VERSION: "6.7.4"
+  INNO_SHA256: "a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write  # melampirkan installer ke Release
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versi
+        id: ver
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "release") { $tag = "${{ github.event.release.tag_name }}" } else { $tag = "" }
+          $ver = if ($tag) { $tag.TrimStart("v") } else { "0.0.0-dev" }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$ver" >> $env:GITHUB_OUTPUT
+
+      - name: Isi installer = isi rilis (sama dengan zip yang dipakai Update app)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory installer\staging | Out-Null
+          git archive --format=zip -o installer\src.zip HEAD
+          Expand-Archive installer\src.zip installer\staging
+          Remove-Item installer\src.zip
+          $tag = "${{ steps.ver.outputs.tag }}"
+          $pyargs = @("-I", "-c", "import sys; sys.path.insert(0, 'backend'); from clipper.install import main; sys.exit(main(sys.argv[1:]))", "marker", "--root", "installer\staging")
+          if ($tag) { $pyargs += @("--tag", $tag) }
+          python @pyargs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Unduh uv ${{ env.UV_VERSION }}
+        shell: pwsh
+        run: |
+          $url = "https://github.com/astral-sh/uv/releases/download/$env:UV_VERSION/uv-x86_64-pc-windows-msvc.zip"
+          Invoke-WebRequest $url -OutFile uv.zip
+          $hash = (Get-FileHash uv.zip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $env:UV_SHA256) { throw "checksum uv salah: $hash" }
+          Expand-Archive uv.zip installer\uv
+
+      - name: Pasang Inno Setup ${{ env.INNO_VERSION }}
+        shell: pwsh
+        run: |
+          $url = "https://github.com/jrsoftware/issrc/releases/download/is-$($env:INNO_VERSION -replace '\.', '_')/innosetup-$env:INNO_VERSION.exe"
+          Invoke-WebRequest $url -OutFile inno.exe
+          $hash = (Get-FileHash inno.exe -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $env:INNO_SHA256) { throw "checksum Inno Setup salah: $hash" }
+          Start-Process inno.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/CURRENTUSER", "/DIR=$env:RUNNER_TEMP\inno" -Wait
+
+      - name: Kompilasi installer
+        shell: pwsh
+        working-directory: installer
+        run: |
+          & "$env:RUNNER_TEMP\inno\ISCC.exe" "/DAppVersion=${{ steps.ver.outputs.version }}" /DSourceDir=staging /DUvDir=uv ClipperHebat.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-Item Output\ClipperHebat-Setup.exe | Format-List Name, Length
+
+      - name: Pasang sungguhan (tanpa jendela)
+        shell: pwsh
+        run: |
+          $app = "$env:RUNNER_TEMP\Clipper Hebat uji"
+          Start-Process installer\Output\ClipperHebat-Setup.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/DIR=`"$app`"", "/LOG=`"$env:RUNNER_TEMP\pasang.log`"" -Wait
+          Get-Content "$app\pasang-log.txt" -ErrorAction SilentlyContinue | Select-Object -Last 30
+          foreach ($f in "backend\.venv\Scripts\pythonw.exe", "tools\ffmpeg\bin\ffmpeg.exe", "tools\uv\uv.exe", "pemasangan.json", ".clipper-version.json") {
+            if (-not (Test-Path "$app\$f")) { throw "tidak ada setelah pasang: $f" }
+          }
+          if (Test-Path "$app\backend\.venv\Lib\site-packages\nvidia") { throw "paket CUDA terpasang padahal tidak ada GPU NVIDIA" }
+          $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Clipper Hebat.lnk'
+          if (-not (Test-Path $lnk)) { throw "shortcut Desktop tidak ada" }
+          & "$app\backend\.venv\Scripts\python.exe" -m clipper check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$app\backend\.venv\Scripts\python.exe" -c "import json; from clipper import updater; v = updater.current_version(updater.APP_ROOT); print(v); assert v['mode'] == 'zip'; assert updater.uv_exe().endswith('tools\\uv\\uv.exe')"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # pemasangan ulang (versi baru di atas versi lama) memakai library yang sudah ada
+          Start-Process installer\Output\ClipperHebat-Setup.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/DIR=`"$app`"" -Wait
+          if (-not (Test-Path "$app\backend\.venv\Scripts\pythonw.exe")) { throw "pasang ulang merusak .venv" }
+
+      - name: Uninstall tanpa jendela menyimpan data (jawaban bawaan "Tidak")
+        shell: pwsh
+        run: |
+          $app = "$env:RUNNER_TEMP\Clipper Hebat uji"
+          New-Item -ItemType Directory "$app\data\projects\uji" -Force | Out-Null
+          Set-Content "$app\data\projects\uji\project.json" "{}"
+          Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES" -Wait
+          # unins000.exe menyalin dirinya ke folder sementara lalu langsung kembali: tunggu sampai selesai
+          for ($i = 0; $i -lt 180 -and ((Test-Path "$app\backend") -or (Test-Path "$app\unins000.exe")); $i++) { Start-Sleep -Seconds 1 }
+          if (-not (Test-Path "$app\data\projects\uji\project.json")) { throw "data ikut terhapus" }
+          foreach ($f in "backend", "tools", "remotion", "setup.bat", "pemasangan.json") {
+            if (Test-Path "$app\$f") { throw "masih ada setelah uninstall: $f" }
+          }
+          Get-ChildItem $app
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClipperHebat-Setup
+          path: installer/Output/ClipperHebat-Setup.exe
+          retention-days: 14
+
+      - name: Lampirkan ke Release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ steps.ver.outputs.tag }}" installer/Output/ClipperHebat-Setup.exe --clobber
