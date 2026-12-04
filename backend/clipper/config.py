@@ -203,7 +203,7 @@ class ExportSettings(BaseModel):
 class MusicSettings(BaseModel):
     # musik latar (issue #111, clipper/music.py): lagu bawaan CC0 + lagu yang diimpor ke data/music/
     enabled: bool = False
-    volume: int = Field(default=30, ge=0, le=100)  # 0-100: kerasnya musik relatif terhadap suara orang
+    volume: int = Field(default=60, ge=0, le=100)  # 0-100: kerasnya musik relatif terhadap suara orang
     ducking: bool = True                           # musik mengecil otomatis saat ada suara orang
     start: Literal["all", "main"] = "all"          # all = sejak teaser; main = mulai di klip utama
     # lagu yang ikut bergiliran (id "bawaan:<nama>" / "saya:<file>"); kosong = semua lagu di pustaka

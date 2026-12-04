@@ -266,3 +266,31 @@ def test_builtin_music_is_complete_cc0_and_measured():
         assert r["file"] in credits
     tracks = music.library(music.ASSETS.parent / "tidak-ada")
     assert [t.id for t in tracks] == [f"bawaan:{r['file']}" for r in rows] and all(t.builtin for t in tracks)
+
+
+def test_default_music_volume_is_60():
+    # #117: pemilik menaikkan volume ke 60 saat uji v0.6.0-beta.1; 30 terlalu pelan
+    assert Settings().music.volume == 60
+
+
+@needs_ffmpeg
+def test_editor_adds_music_and_chooses_it_for_the_clip(tmp_path, builtin, monkeypatch):
+    """#117: editor klip memanggil /api/music/pick, lalu memuat pustaka proyek dan memilih lagu baru
+    untuk klip itu walaupun musik latar mati di Pengaturan."""
+    from test_server import make_project
+
+    from clipper.server import system
+
+    make_project(tmp_path, clips=2)
+    src = _sine(tmp_path / "Lagu Saya.wav")
+    client, app = _client(tmp_path)
+    try:
+        monkeypatch.setattr(system, "pick_audio_file", lambda title="": str(src))
+        r = client.post("/api/music/pick").json()
+        assert r["picked"] is True and r["track"]["id"] == "saya:Lagu Saya.wav"
+        view = client.get("/api/music", params={"project": "20261203-100000-tes"}).json()
+        assert "saya:Lagu Saya.wav" in [t["id"] for t in view["tracks"]]
+        base = "/api/projects/20261203-100000-tes/clips/clip01"
+        assert client.patch(base, json={"music": "saya:Lagu Saya.wav"}).json()["music"] == "saya:Lagu Saya.wav"
+    finally:
+        app.state.jobs.stop()
