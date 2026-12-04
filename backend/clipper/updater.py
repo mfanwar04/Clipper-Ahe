@@ -22,6 +22,10 @@ berhenti sendiri dan pembaru membuka jendela app lagi (`--restart-app`). `update
 
 **Hanya pustaka standar Python** (plus `clipper.progress` yang juga standar): modul ini berjalan sementara
 `uv sync` mengganti library di `.venv`, jadi tidak boleh memuat pydantic/numpy dll. (file .pyd terkunci).
+
+Semua modul clipper yang dipakai diimpor **di atas** (bukan di dalam fungsi): saat kembali ke versi lama, file
+app sudah diganti versi lama sebelum library dipasang, jadi modul yang baru dimuat sesudahnya bisa tidak ada
+(v0.5.0-beta.1: "No module named 'clipper.install'" saat kembali ke v0.4.0).
 """
 from __future__ import annotations
 
@@ -39,6 +43,10 @@ import urllib.request
 import zipfile
 from datetime import datetime
 from pathlib import Path
+
+from . import install as _install  # pustaka standar saja
+from .datalocation import resolve  # pustaka standar saja
+from .progress import ConsoleProgress, fmt_dur  # pustaka standar saja
 
 REPO = "mfanwar04/Clipper-Ahe"
 RELEASES_URL = f"https://api.github.com/repos/{REPO}/releases?per_page=50"
@@ -74,8 +82,6 @@ def parse_version(tag: str | None) -> tuple[int, ...] | None:
 
 
 def data_dir_default() -> Path:
-    from .datalocation import resolve  # pustaka standar saja
-
     return resolve(APP_ROOT)
 
 
@@ -201,9 +207,7 @@ def refresh_later(data_dir: Path) -> None:
 
 
 def uv_exe() -> str | None:
-    from .install import bundled_uv
-
-    bundled = bundled_uv(APP_ROOT)  # pemasangan installer: uv ada di tools/uv
+    bundled = _install.bundled_uv(APP_ROOT)  # pemasangan installer: uv ada di tools/uv
     if bundled:
         return str(bundled)
     found = shutil.which("uv")
@@ -378,11 +382,10 @@ def sync_libraries(root: Path, progress=None, expected: float = 120.0) -> None:
     if not uv:
         raise UpdateError("uv tidak ditemukan. Jalankan setup.bat sekali.")
     t0 = time.time()
-    from .install import sync_args, uv_env
 
     # pemasangan installer: cache/Python uv di tools/, dan paket CUDA tetap dilewati bila tidak ada GPU NVIDIA
-    proc = subprocess.Popen([uv, "sync", "--inexact", *sync_args(root)], cwd=root / "backend",
-                            env=uv_env(root), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+    proc = subprocess.Popen([uv, "sync", "--inexact", *_install.sync_args(root)], cwd=root / "backend",
+                            env=_install.uv_env(root), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                             encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
     lines: list[str] = []
     reader = threading.Thread(target=lambda: lines.extend(proc.stdout), daemon=True)
@@ -524,8 +527,6 @@ def _channel(data_dir: Path) -> str:
 
 
 def _run_apply(root: Path, data_dir: Path, tag: str) -> bool:
-    from .progress import ConsoleProgress, fmt_dur
-
     prog = ConsoleProgress()
     t0 = time.time()
     try:
