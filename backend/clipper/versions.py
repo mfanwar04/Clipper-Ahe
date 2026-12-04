@@ -37,6 +37,7 @@ CHANGE_FIELDS = {
     "teaser": ("teaser",),
     "camera": ("reframe", "shots", "camera"),
     "look": ("width", "height", "encoder", "transition", "style"),
+    "music": ("music_track",),
 }
 
 

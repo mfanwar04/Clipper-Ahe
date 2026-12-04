@@ -33,6 +33,7 @@ function changeText(ch: VersionChange[]): string {
     teaser: t("teaser", "teaser"),
     camera: t("kamera", "camera"),
     look: t("ukuran/encoder/transisi", "size/encoder/transition"),
+    music: t("musik", "music"),
   };
   if (!ch.length) return "";
   if (ch.includes("first") || ch.includes("same")) return name[ch[0]];

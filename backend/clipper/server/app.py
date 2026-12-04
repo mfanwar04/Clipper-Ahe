@@ -30,7 +30,7 @@ from .jobs import JobQueue
 APP_NAME = "Clipper Hebat"
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 # teaser [] = tanpa teaser; start/end/teaser diperiksa clipper.editor (teaser tidak boleh dari dalam klip)
-EDITABLE_CLIP_FIELDS = {"title", "hook", "caption", "hashtags", "teaser", "start", "end", "camera"}
+EDITABLE_CLIP_FIELDS = {"title", "hook", "caption", "hashtags", "teaser", "start", "end", "camera", "music"}
 WAVEFORM_MAX = 600.0  # detik; timeline editor hanya butuh klip +-15 dtk
 STATIC_DIR = Path(__file__).parent / "static"  # hasil build frontend/app (npm run build)
 LOGO_TYPES = {".png", ".jpg", ".jpeg", ".webp"}
@@ -442,6 +442,13 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         if clip is None:
             raise HTTPException(404, tr("Klip tidak ditemukan.", "Clip not found."))
         clip_busy(pid, cid)
+        if "music" in patch:  # musik latar (#111): "" otomatis, "none" tanpa, atau id lagu di pustaka
+            from .. import music as music_lib
+
+            value = patch["music"]
+            if not isinstance(value, str) or (value not in ("", music_lib.NONE)
+                                              and music_lib.find(music_lib.library(data), value) is None):
+                raise HTTPException(422, tr("Musik tidak ada di pustaka.", "This music is not in the library."))
         t = p.load_transcript() if {"teaser", "start", "end"} & set(patch) else None
         try:
             updated = apply_edit(clip, patch, p.info.duration, t.words if t else [])
@@ -814,6 +821,68 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         s.watermark.enabled = False
         s.save(data)
         return settings_view(s)
+
+    # --- musik latar (issue #111) --------------------------------------------------------------------
+    def music_view(project: str = "") -> dict:
+        from .. import music as music_lib
+
+        s = Settings.load(data)
+        tracks = music_lib.library(data)
+        pool = {t.id for t in music_lib.rotation(s, tracks)}
+        out = {"tracks": [t.view() | {"in_rotation": t.id in pool} for t in tracks],
+               "settings": s.music.model_dump()}
+        if project:  # lagu otomatis tiap klip proyek ini (editor: "Otomatis: <lagu>")
+            p = open_project(project)
+            auto = {}
+            for i, c in enumerate(p.load_candidates()):
+                track, _ = music_lib.choose(c.model_copy(update={"music": ""}), i, s, tracks)
+                auto[c.id] = None if track is None else {"id": track.id, "name": track.name}
+            out["auto"] = auto
+        return out
+
+    @app.get("/api/music")
+    def get_music(project: str = "") -> dict:
+        return music_view(project)
+
+    @app.post("/api/music/pick")
+    def pick_music() -> dict:
+        """Jendela pilih-musik Windows; lagu disalin ke data/music/. Batal = `picked: false`."""
+        from .. import music as music_lib
+
+        try:
+            path = system.pick_audio_file(tr("Pilih musik", "Choose music"))
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(500, tr(f"Jendela pilih file gagal dibuka: {exc}", f"The file picker could not open: {exc}"))
+        if not path:
+            return {"picked": False, **music_view()}
+        try:
+            track = music_lib.import_track(data, Path(path))
+        except music_lib.MusicError as exc:
+            raise HTTPException(422, tr(str(exc), exc.en))
+        return {"picked": True, "track": track.view(), **music_view()}
+
+    @app.delete("/api/music")
+    def delete_music(id: str) -> dict:
+        from .. import music as music_lib
+
+        try:
+            music_lib.delete_track(data, id)
+        except music_lib.MusicError as exc:
+            raise HTTPException(422, tr(str(exc), exc.en))
+        s = Settings.load(data)
+        if id in s.music.tracks:
+            s.music.tracks = [x for x in s.music.tracks if x != id]
+            s.save(data)
+        return music_view()
+
+    @app.get("/api/music/file")
+    def music_file(id: str):
+        from .. import music as music_lib
+
+        track = music_lib.find(music_lib.library(data), id)
+        if track is None:
+            raise HTTPException(404, tr("Musik tidak ditemukan.", "Music not found."))
+        return FileResponse(track.path)
 
     # --- pratinjau gaya (issue #66) -----------------------------------------------------------------
     @app.get("/api/preview/look.jpg")

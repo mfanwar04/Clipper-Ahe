@@ -200,6 +200,16 @@ class ExportSettings(BaseModel):
     max_versions: int = Field(default=5, ge=1, le=20)
 
 
+class MusicSettings(BaseModel):
+    # musik latar (issue #111, clipper/music.py): lagu bawaan CC0 + lagu yang diimpor ke data/music/
+    enabled: bool = False
+    volume: int = Field(default=30, ge=0, le=100)  # 0-100: kerasnya musik relatif terhadap suara orang
+    ducking: bool = True                           # musik mengecil otomatis saat ada suara orang
+    start: Literal["all", "main"] = "all"          # all = sejak teaser; main = mulai di klip utama
+    # lagu yang ikut bergiliran (id "bawaan:<nama>" / "saya:<file>"); kosong = semua lagu di pustaka
+    tracks: list[str] = Field(default_factory=list)
+
+
 class BrandSettings(BaseModel):
     # Profil brand (Pengaturan > Profil brand). Nama + keterangan masuk ke prompt AI untuk ejaan dan
     # mengenali sebutan brand, BUKAN untuk menyisipkan promosi. Kosongkan nama = tanpa brand di prompt.
@@ -254,6 +264,7 @@ class Settings(BaseModel):
     hook: HookSettings = Field(default_factory=HookSettings)
     watermark: WatermarkSettings = Field(default_factory=WatermarkSettings)
     export: ExportSettings = Field(default_factory=ExportSettings)
+    music: MusicSettings = Field(default_factory=MusicSettings)
     brand: BrandSettings = Field(default_factory=BrandSettings)
     ui:UiSettings = Field(default_factory=UiSettings)
     notify: NotifySettings = Field(default_factory=NotifySettings)

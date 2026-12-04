@@ -7,15 +7,16 @@ import { openReport } from "../components/Report";
 import { jobText, LangPref, locale, t } from "../i18n";
 import { isActive, useApp } from "../state";
 import { clsx, useLoad } from "../util";
+import { MusicTab } from "./MusicTab";
 import { PresetTab } from "./PresetTab";
 import { SystemTab } from "./SystemTab";
 import { UpdateTab } from "./UpdateTab";
 import { UsageTab } from "./UsageTab";
 
-type Tab = "ai" | "brand" | "pilih" | "judul" | "subtitle" | "preset" | "export" | "transkripsi" | "pemakaian" | "sistem" | "update";
+type Tab = "ai" | "brand" | "pilih" | "judul" | "subtitle" | "preset" | "musik" | "export" | "transkripsi" | "pemakaian" | "sistem" | "update";
 const tabs = (): [Tab, string][] => [
   ["ai", t("AI & kunci API", "AI & API keys")], ["brand", t("Profil brand", "Brand profile")], ["pilih", t("Pilih klip", "Finding clips")], ["judul", t("Judul & teaser", "Title & teaser")],
-  ["subtitle", t("Subtitle", "Subtitles")], ["preset", t("Preset gaya", "Style presets")], ["export", t("Export", "Export")], ["transkripsi", t("Transkripsi & kamus", "Transcription & dictionary")],
+  ["subtitle", t("Subtitle", "Subtitles")], ["preset", t("Preset gaya", "Style presets")], ["musik", t("Musik", "Music")], ["export", t("Export", "Export")], ["transkripsi", t("Transkripsi & kamus", "Transcription & dictionary")],
   ["pemakaian", t("Pemakaian AI", "AI usage")], ["sistem", t("Laptop ini", "This laptop")], ["update", t("Update app", "App updates")],
 ];
 
@@ -26,7 +27,7 @@ const keyList = (): [string, string, string][] => [
   ["groq", t("Groq (transkripsi lewat internet)", "Groq (transcription over the internet)"), "console.groq.com"],
 ];
 
-function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+export function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <div className="setrow">
       <div><b>{label}</b>{hint ? <div className="hint">{hint}</div> : null}</div>
@@ -226,7 +227,7 @@ function Colour({ value, set, label }: { value: string; set: (v: string) => void
   );
 }
 
-function Switch({ on, set, label }: { on: boolean; set: (v: boolean) => void; label: string }) {
+export function Switch({ on, set, label }: { on: boolean; set: (v: boolean) => void; label: string }) {
   return (
     <label className="sw" title={label}>
       <input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} aria-label={label} /><i />
@@ -234,7 +235,7 @@ function Switch({ on, set, label }: { on: boolean; set: (v: boolean) => void; la
   );
 }
 
-function Choice<T extends string>({ value, set, options, label }: { value: T; set: (v: T) => void; options: [T, string][]; label: string }) {
+export function Choice<T extends string>({ value, set, options, label }: { value: T; set: (v: T) => void; options: [T, string][]; label: string }) {
   return (
     <select value={value} onChange={(e) => set(e.target.value as T)} aria-label={label}>
       {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -494,6 +495,7 @@ export function SettingsPage({ tab }: { tab?: string }) {
           </>
         ) : null}
         {cur === "preset" ? <PresetTab onApplied={setData} /> : null}
+        {cur === "musik" ? <MusicTab s={s} save={save} /> : null}
         {cur === "sistem" ? <SystemTab onApplied={reload} /> : null}
         {cur === "pemakaian" ? <UsageTab /> : null}
         {cur === "update" ? <UpdateTab s={s} save={save} /> : null}

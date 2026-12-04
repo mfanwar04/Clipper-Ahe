@@ -44,7 +44,7 @@ export interface RenderPart { kind: "teaser" | "main"; start: number; end: numbe
 export interface CameraChoice { kind: "teaser" | "main"; start: number; end: number; mode: CameraMode }
 
 // kode ringkasan perubahan dibanding versi sebelumnya (clipper/versions.py)
-export type VersionChange = "first" | "same" | "range" | "title" | "teaser" | "camera" | "look";
+export type VersionChange = "first" | "same" | "range" | "title" | "teaser" | "camera" | "look" | "music";
 
 export interface ClipVersion {
   version: number;
@@ -74,12 +74,18 @@ export interface Clip {
   hook_score: number;
   hook_note: string;
   camera: CameraChoice[]; // kosong = semua otomatis
+  music?: string; // musik latar: "" otomatis (bergiliran), "none" tanpa, atau id lagu
   render: ClipRender | null;
   versions: ClipVersion[]; // terbaru dulu; kosong = belum dirender
 }
 
 export interface Preset { id: string; name: string; description: string; builtin: boolean; hook: Record<string, any>; subtitle: Record<string, any> }
 export interface PresetList { presets: Preset[]; active: string }
+
+// musik latar (issue #111)
+export interface MusicTrack { id: string; name: string; builtin: boolean; duration: number; author: string; source: string; license: string; mood: string; in_rotation: boolean }
+export interface MusicSettings { enabled: boolean; volume: number; ducking: boolean; start: "all" | "main"; tracks: string[] }
+export interface MusicLibrary { tracks: MusicTrack[]; settings: MusicSettings; auto?: Record<string, { id: string; name: string } | null> }
 
 export interface ProjectDetail extends ProjectSummary {
   candidates: Clip[];
@@ -320,6 +326,10 @@ export const api = {
   retryJob: (id: string) => call<Job>("POST", `/api/jobs/${id}/retry`),
   settings: () => call<Settings>("GET", "/api/settings"),
   saveSettings: (patch: Settings) => call<Settings>("PATCH", "/api/settings", patch),
+  music: (project = "") => call<MusicLibrary>("GET", `/api/music${project ? `?project=${encodeURIComponent(project)}` : ""}`),
+  pickMusic: () => call<MusicLibrary & { picked: boolean; track?: MusicTrack }>("POST", "/api/music/pick"),
+  deleteMusic: (id: string) => call<MusicLibrary>("DELETE", `/api/music?id=${encodeURIComponent(id)}`),
+  musicUrl: (id: string) => `/api/music/file?id=${encodeURIComponent(id)}`,
   pickLogo: () => call<{ picked: boolean; settings: Settings }>("POST", "/api/brand/logo/pick"),
   deleteLogo: () => call<Settings>("DELETE", "/api/brand/logo"),
   previewVideo: () => call<{ url: string }>("POST", "/api/preview/look-video"),
