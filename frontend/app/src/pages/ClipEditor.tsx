@@ -8,6 +8,7 @@ import { getLang, t } from "../i18n";
 import { useApp } from "../state";
 import { clsx, fmt, useLoad } from "../util";
 import { useMusicPlayer } from "./MusicTab";
+import { MusicSearch } from "../components/MusicSearch";
 
 const PAD = 15;        // detik di kiri/kanan klip yang tampil di timeline
 const MIN_CLIP = 3;    // sama dengan clipper/editor.py MIN_CLIP
@@ -96,6 +97,7 @@ function Editor({ p, clip, back, from, jobs, go, addJob, toast, reload }: {
   const { data: lib, setData: setLib } = useLoad(() => api.music(p.id), [p.id]);
   const player = useMusicPlayer();
   const [addingMusic, setAddingMusic] = useState(false);
+  const [searchingMusic, setSearchingMusic] = useState(false);
   const addMusic = async () => {  // #117: tambah lagu dari laptop langsung di editor, lalu pilih untuk klip ini
     setAddingMusic(true);
     try {
@@ -496,8 +498,8 @@ function Editor({ p, clip, back, from, jobs, go, addJob, toast, reload }: {
           <div className="card">
             <h3 style={{ margin: 0 }}>{t("Musik latar", "Background music")}</h3>
             <p className="small muted" style={{ margin: "6px 0 8px" }}>
-              {t("Otomatis = lagu berikutnya dari pustaka (bergiliran antar-klip). Tambah musik = pilih file musik (MP3, WAV, M4A, dll.) dari laptop; lagunya masuk pustaka dan langsung dipilih untuk klip ini. Volume dan pengaturan lain ada di Pengaturan > Musik.",
-                "Automatic = the next track from the library (rotating between clips). Add music = choose a music file (MP3, WAV, M4A, etc.) from this laptop; it joins the library and is chosen for this clip. Volume and other options are in Settings > Music.")}
+              {t("Otomatis = lagu berikutnya dari pustaka (bergiliran antar-klip). Tambah musik = pilih file musik (MP3, WAV, M4A, dll.) dari laptop; Cari di internet = lagu bebas pakai (CC0 / CC BY) dari Openverse. Lagunya masuk pustaka dan langsung dipilih untuk klip ini. Volume dan pengaturan lain ada di Pengaturan > Musik.",
+                "Automatic = the next track from the library (rotating between clips). Add music = choose a music file (MP3, WAV, M4A, etc.) from this laptop; Find online = free-to-use tracks (CC0 / CC BY) from Openverse. The track joins the library and is chosen for this clip. Volume and other options are in Settings > Music.")}
             </p>
             <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
               <select style={{ flex: "1 1 220px", minWidth: 0 }} value={d.music} onChange={(e) => setD({ ...d, music: e.target.value })} aria-label={t("Musik latar klip ini", "Background music for this clip")}>
@@ -515,7 +517,11 @@ function Editor({ p, clip, back, from, jobs, go, addJob, toast, reload }: {
               })()}
               <button className="btn sm" disabled={addingMusic} onClick={addMusic} style={{ whiteSpace: "nowrap" }}>
                 {addingMusic ? t("Membuka...", "Opening...") : t("Tambah musik...", "Add music...")}</button>
+              <button className="btn sm" onClick={() => setSearchingMusic(true)} style={{ whiteSpace: "nowrap" }}>{t("Cari di internet...", "Find online...")}</button>
             </div>
+            {searchingMusic ? <MusicSearch project={p.id} onClose={() => setSearchingMusic(false)} onAdded={(r, track) => {
+              setLib(r); setD((x) => ({ ...x, music: track.id })); setSearchingMusic(false);
+            }} /> : null}
           </div>
 
           <div className="card">

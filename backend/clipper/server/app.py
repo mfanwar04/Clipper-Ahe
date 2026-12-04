@@ -198,7 +198,8 @@ def _clip_view(p: Project, clip) -> dict:
             "updated": video.stat().st_mtime,
             "size": video.stat().st_size,
             **{k: meta.get(k) for k in ("duration", "teaser_seconds", "encoder", "width", "height",
-                                        "reframe", "shots", "trims", "warnings", "loudness")},
+                                        "reframe", "shots", "trims", "warnings", "loudness",
+                                        "music_credit")},
             "version": versions.active(p.clips_dir, clip.id),
             "parts": meta.get("parts") or _reframe_parts(p, clip.id),
         }
@@ -860,6 +861,29 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         except music_lib.MusicError as exc:
             raise HTTPException(422, tr(str(exc), exc.en))
         return {"picked": True, "track": track.view(), **music_view()}
+
+    @app.get("/api/music/online")
+    def search_music(q: str = "", page: int = 1, full: bool = False) -> dict:
+        """Cari musik CC0 / CC BY di Openverse (#116)."""
+        from .. import music_online
+
+        try:
+            return music_online.search(q, page, full)
+        except music_online.OnlineError as exc:
+            raise HTTPException(exc.status, tr(str(exc), exc.en))
+
+    @app.post("/api/music/online")
+    def add_online_music(body: dict) -> dict:
+        """Unduh lagu Openverse ke pustaka; kembalian seperti /api/music/pick (`track` = lagu baru)."""
+        from .. import music as music_lib, music_online
+
+        try:
+            track = music_online.add(data, str(body.get("id") or ""))
+        except music_online.OnlineError as exc:
+            raise HTTPException(exc.status, tr(str(exc), exc.en))
+        except music_lib.MusicError as exc:
+            raise HTTPException(422, tr(str(exc), exc.en))
+        return {"picked": True, "track": track.view(), **music_view(str(body.get("project") or ""))}
 
     @app.delete("/api/music")
     def delete_music(id: str) -> dict:
