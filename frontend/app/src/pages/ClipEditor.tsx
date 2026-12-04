@@ -93,8 +93,20 @@ function Editor({ p, clip, back, from, jobs, go, addJob, toast, reload }: {
   const awaitingAi = useRef(false);
 
   const { data: tr } = useLoad(() => api.transcript(p.id), [p.id]);
-  const { data: lib } = useLoad(() => api.music(p.id), [p.id]);
+  const { data: lib, setData: setLib } = useLoad(() => api.music(p.id), [p.id]);
   const player = useMusicPlayer();
+  const [addingMusic, setAddingMusic] = useState(false);
+  const addMusic = async () => {  // #117: tambah lagu dari laptop langsung di editor, lalu pilih untuk klip ini
+    setAddingMusic(true);
+    try {
+      const r = await api.pickMusic();
+      if (r.picked && r.track) {
+        setLib(await api.music(p.id));
+        setD((x) => ({ ...x, music: r.track!.id }));
+        toast(t(`"${r.track.name}" ditambahkan dan dipilih untuk klip ini`, `"${r.track.name}" added and chosen for this clip`));
+      }
+    } catch (e: any) { toast(e.message); } finally { setAddingMusic(false); }
+  };
   const words: W[] = useMemo(() => {
     let i = 0;
     return (tr?.segments ?? []).flatMap((s) => s.words.map((w) => ({ i: i++, start: w.start, end: w.end, text: w.text })));
@@ -484,11 +496,11 @@ function Editor({ p, clip, back, from, jobs, go, addJob, toast, reload }: {
           <div className="card">
             <h3 style={{ margin: 0 }}>{t("Musik latar", "Background music")}</h3>
             <p className="small muted" style={{ margin: "6px 0 8px" }}>
-              {t("Otomatis = lagu berikutnya dari pustaka (bergiliran antar-klip). Volume dan pengaturan lain ada di Pengaturan > Musik.",
-                "Automatic = the next track from the library (rotating between clips). Volume and other options are in Settings > Music.")}
+              {t("Otomatis = lagu berikutnya dari pustaka (bergiliran antar-klip). Tambah musik = pilih file musik (MP3, WAV, M4A, dll.) dari laptop; lagunya masuk pustaka dan langsung dipilih untuk klip ini. Volume dan pengaturan lain ada di Pengaturan > Musik.",
+                "Automatic = the next track from the library (rotating between clips). Add music = choose a music file (MP3, WAV, M4A, etc.) from this laptop; it joins the library and is chosen for this clip. Volume and other options are in Settings > Music.")}
             </p>
-            <div className="row" style={{ flexWrap: "nowrap", gap: 8 }}>
-              <select value={d.music} onChange={(e) => setD({ ...d, music: e.target.value })} aria-label={t("Musik latar klip ini", "Background music for this clip")}>
+            <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+              <select style={{ flex: "1 1 220px", minWidth: 0 }} value={d.music} onChange={(e) => setD({ ...d, music: e.target.value })} aria-label={t("Musik latar klip ini", "Background music for this clip")}>
                 <option value="">{lib?.auto?.[clip.id]
                   ? t(`Otomatis: ${lib.auto[clip.id]!.name}`, `Automatic: ${lib.auto[clip.id]!.name}`)
                   : t("Otomatis (musik latar mati di Pengaturan)", "Automatic (background music is off in Settings)")}</option>
@@ -501,6 +513,8 @@ function Editor({ p, clip, back, from, jobs, go, addJob, toast, reload }: {
                 const id = d.music === "none" ? "" : d.music || lib?.auto?.[clip.id]?.id || "";
                 return id ? <button className="btn sm ghost" onClick={() => player.toggle(id)}>{player.playing === id ? t("Berhenti", "Stop") : t("Dengar", "Listen")}</button> : null;
               })()}
+              <button className="btn sm" disabled={addingMusic} onClick={addMusic} style={{ whiteSpace: "nowrap" }}>
+                {addingMusic ? t("Membuka...", "Opening...") : t("Tambah musik...", "Add music...")}</button>
             </div>
           </div>
 

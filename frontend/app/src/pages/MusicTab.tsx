@@ -67,7 +67,7 @@ export function MusicTab({ s, save }: { s: S; save: (patch: S, msg?: string) => 
         "Quiet music under the clip's sound. Each clip uses the next track from the library (in rotation); in the clip editor you can change it or turn it off for that clip.")}>
         <Switch label={t("Musik latar", "Background music")} on={m.enabled} set={set("enabled")} />
       </Row>
-      <Row label={t("Volume musik", "Music volume")} hint={t("Dibanding suara orang. Bawaan 30.", "Compared with the speech. Default 30.")}>
+      <Row label={t("Volume musik", "Music volume")} hint={t("Dibanding suara orang. Bawaan 60.", "Compared with the speech. Default 60.")}>
         <div className="row" style={{ flexWrap: "nowrap", gap: 8 }}>
           <input type="range" min={0} max={100} step={5} value={volume} aria-label={t("Volume musik", "Music volume")}
             onChange={(e) => setVolume(Number(e.target.value))}
