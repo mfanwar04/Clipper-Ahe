@@ -17,7 +17,8 @@ Gagal di langkah mana pun = kembali otomatis ke versi sebelumnya.
 Alur dari web app: server memanggil `spawn_apply` (jendela konsol baru yang menampilkan langkahnya), lalu
 server berhenti dengan kode `EXIT_FOR_UPDATE` (buka-clipper.bat lalu menutup jendelanya). Pembaru menunggu
 proses server selesai, memasang, lalu membuka `buka-clipper.bat diam` (server tanpa jendela Edge baru;
-jendela app yang masih terbuka memuat ulang sendiri). `update-app.bat` memakai modul yang sama (menu teks).
+jendela app yang masih terbuka memuat ulang sendiri). Dari jendela app (`clipper app`, issue #86) prosesnya
+berhenti sendiri dan pembaru membuka jendela app lagi (`--restart-app`). `update-app.bat` memakai modul yang sama (menu teks).
 
 **Hanya pustaka standar Python** (plus `clipper.progress` yang juga standar): modul ini berjalan sementara
 `uv sync` mengganti library di `.venv`, jadi tidak boleh memuat pydantic/numpy dll. (file .pyd terkunci).
@@ -53,6 +54,7 @@ SERVER_PORT = 8765
 TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)(?:-beta\.?(\d+))?$")
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 NEW_CONSOLE = 0x00000010 if sys.platform == "win32" else 0
+DETACHED = 0x00000008 if sys.platform == "win32" else 0  # pythonw tanpa konsol, lepas dari pembaru
 
 
 class UpdateError(Exception):
@@ -453,10 +455,12 @@ def venv_python(root: Path) -> str:
     return str(p) if p.exists() else sys.executable
 
 
-def spawn_apply(root: Path, data_dir: Path, tag: str, wait_pid: int) -> None:
-    """Jalankan pembaru di jendela konsol baru (tetap hidup setelah server berhenti)."""
+def spawn_apply(root: Path, data_dir: Path, tag: str, wait_pid: int, app_window: bool = False) -> None:
+    """Jalankan pembaru di jendela konsol baru (tetap hidup setelah server berhenti).
+    `app_window` = app dibuka di jendela app sendiri: buka jendela itu lagi setelah selesai."""
     subprocess.Popen([venv_python(root), "-m", "clipper.updater", "apply", tag, "--data-dir", str(data_dir),
-                      "--wait-pid", str(wait_pid), "--restart"], cwd=root, creationflags=NEW_CONSOLE)
+                      "--wait-pid", str(wait_pid), "--restart-app" if app_window else "--restart"],
+                     cwd=root, creationflags=NEW_CONSOLE)
 
 
 def wait_for_exit(pid: int, timeout: float = 60.0) -> None:
@@ -487,8 +491,15 @@ def server_running(port: int = SERVER_PORT) -> bool:
         return False
 
 
-def restart_app(root: Path) -> None:
-    subprocess.Popen(["cmd.exe", "/c", str(root / "buka-clipper.bat"), "diam"], cwd=root,
+def restart_app(root: Path, window: bool = False) -> None:
+    """Buka app lagi setelah update. `window` = jendela app sendiri (pythonw, tanpa konsol); versi yang
+    terpasang belum punya jendela app (kembali ke versi lama) = buka-clipper.bat biasa (server + Edge)."""
+    pythonw = root / "backend" / ".venv" / "Scripts" / "pythonw.exe"
+    if window and pythonw.exists() and (root / "backend" / "clipper" / "desktop.py").exists():
+        subprocess.Popen([str(pythonw), "-m", "clipper", "app"], cwd=root, creationflags=DETACHED)
+        return
+    args = [] if window else ["diam"]  # "diam" = jendela Edge lama yang masih terbuka memuat ulang sendiri
+    subprocess.Popen(["cmd.exe", "/c", str(root / "buka-clipper.bat"), *args], cwd=root,
                      creationflags=NEW_CONSOLE)
 
 
@@ -536,9 +547,9 @@ def cmd_apply(args) -> int:
         print("  Menunggu app berhenti...")
         wait_for_exit(args.wait_pid)
     ok = _run_apply(root, data_dir, args.tag)
-    if args.restart:
+    if args.restart or args.restart_app:
         print("Membuka Clipper Hebat lagi...")
-        restart_app(root)
+        restart_app(root, window=args.restart_app)
     if not ok:
         input("\nTekan Enter untuk menutup jendela ini.")
     else:
@@ -563,7 +574,7 @@ def cmd_menu(args) -> int:
         print(f"  Tidak bisa memeriksa GitHub ({st['check_error']}). Cek internet lalu coba lagi.")
     if server_running():
         print("\nClipper Hebat sedang terbuka. Pakai tombol Update di Pengaturan app,")
-        print("atau tutup jendela hitam server dulu lalu jalankan file ini lagi.")
+        print("atau tutup Clipper Hebat dulu (juga ikonnya di pojok kanan bawah), lalu jalankan file ini lagi.")
         input("\nTekan Enter untuk menutup.")
         return 1
     if st["blocked"]:
@@ -606,6 +617,7 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--data-dir")
     a.add_argument("--wait-pid", type=int)
     a.add_argument("--restart", action="store_true")
+    a.add_argument("--restart-app", action="store_true", help="buka jendela app lagi (clipper app)")
     s = sub.add_parser("status", help="tampilkan status update (JSON)")
     s.add_argument("--data-dir")
     args = ap.parse_args(argv)

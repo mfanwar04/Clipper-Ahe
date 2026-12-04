@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "./components/Icon";
 import { Modal } from "./components/Modal";
 import { Queue } from "./components/Queue";
@@ -59,6 +59,39 @@ function UpdateNotice({ data }: { data: UpdateStatus | null }) {
   );
 }
 
+/** Jendela app ditutup saat antrian masih bekerja (#86): lanjut di latar, hentikan & tutup, atau batal.
+ * Pertanyaan ini dipicu oleh jendela app (clipper/desktop.py) lewat event `clipper-close-request`. */
+function CloseAsk() {
+  const { jobs } = useApp();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const ask = () => { setBusy(false); setOpen(true); };
+    window.addEventListener("clipper-close-request", ask);
+    return () => window.removeEventListener("clipper-close-request", ask);
+  }, []);
+  if (!open) return null;
+  const running = jobs.filter((j) => j.status === "running").length;
+  const waiting = jobs.filter((j) => j.status === "queued").length;
+  const answer = (action: "background" | "quit") => {
+    setBusy(true);
+    api.windowClose(action).then(() => setOpen(false)).catch(() => setBusy(false));
+  };
+  return (
+    <Modal title={t("Antrian masih bekerja", "The queue is still working")} onClose={() => setOpen(false)}>
+      <p className="muted small" style={{ marginTop: 0 }}>
+        {t(`${running} pekerjaan sedang berjalan dan ${waiting} menunggu. Mau dilanjutkan di latar? Jendela ini disembunyikan dan ikon Clipper Hebat muncul di pojok kanan bawah dekat jam (klik tanda ^ bila tidak terlihat); klik dua kali ikon itu, atau buka Clipper Hebat lagi, untuk memunculkan jendela. Anda tetap diberi tahu saat pekerjaan selesai.`,
+          `${running} job(s) running and ${waiting} waiting. Carry on in the background? This window is hidden and the Clipper Hebat icon appears in the bottom-right corner near the clock (click the ^ arrow if you cannot see it); double-click it, or open Clipper Hebat again, to bring the window back. You are still told when a job finishes.`)}
+      </p>
+      <div className="row" style={{ justifyContent: "flex-end", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+        <button className="btn" disabled={busy} onClick={() => setOpen(false)}>{t("Batal", "Cancel")}</button>
+        <button className="btn" disabled={busy} onClick={() => answer("quit")}>{t("Hentikan & tutup", "Stop and close")}</button>
+        <button className="btn pri" disabled={busy} onClick={() => answer("background")}>{t("Lanjut di latar", "Carry on in the background")}</button>
+      </div>
+    </Modal>
+  );
+}
+
 function Nav({ bottom }: { bottom?: boolean }) {
   const { path, go } = useApp();
   const on = (to: string) => (to === "/" ? path === "/" : path.startsWith(to));
@@ -94,6 +127,7 @@ export function App() {
 function Shell() {
   // tiap app dibuka server memeriksa rilis di GitHub (#42; halaman tidak menunggu, offline = daftar terakhir)
   const { data: update } = useLoad(() => api.updateStatus(false, true).catch(() => null), []);
+  const { data: health } = useLoad(() => api.health().catch(() => null), []);
   return (
     <>
       <div className="app">
@@ -102,7 +136,9 @@ function Shell() {
           <Nav />
           <div className="foot">
             {t("Berjalan di laptop ini saja.", "Runs on this laptop only.")}<br />
-            {t("Tutup jendela server untuk berhenti.", "Close the server window to stop.")}
+            {health?.window
+              ? t("Tutup jendela ini untuk berhenti.", "Close this window to stop.")
+              : t("Tutup jendela server untuk berhenti.", "Close the server window to stop.")}
             <VersionInfo data={update} />
             <button className="linkbtn" onClick={() => openReport()}><Icon name="warn" size={13} />{t("Laporkan masalah", "Report a problem")}</button>
           </div>
@@ -113,6 +149,7 @@ function Shell() {
       <Queue />
       <ReportHost />
       <UpdateNotice data={update} />
+      <CloseAsk />
     </>
   );
 }

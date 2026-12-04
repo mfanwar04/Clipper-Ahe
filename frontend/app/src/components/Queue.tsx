@@ -4,7 +4,7 @@ import { api, Job } from "../api";
 import { dec, jobText, t } from "../i18n";
 import { isActive, useApp } from "../state";
 import { openReport } from "./Report";
-import { clsx, fmt } from "../util";
+import { clsx, fmt, useLoad } from "../util";
 
 const HIDE_DONE_AFTER = 60; // detik: pekerjaan selesai tetap tampil sebentar
 const NARROW = "(max-width: 760px)"; // sama dengan batas layar sempit di styles.css
@@ -31,6 +31,7 @@ export function Queue() {
   const [open, setOpen] = useState(!window.matchMedia(NARROW).matches);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [fullError, setFullError] = useState<Set<string>>(new Set());
+  const appWindow = useLoad(() => api.health().then((h) => h.window).catch(() => false), []).data;
   useEffect(() => {
     // jendela dikecilkan: panel diciutkan agar tidak menutupi halaman (issue #80); dilebarkan: dibuka lagi
     const mq = window.matchMedia(NARROW);
@@ -98,7 +99,9 @@ export function Queue() {
                 </div>
               );
             })}
-            <div className="hint">{t(
+            <div className="hint">{appWindow ? t(
+              "Satu per satu. Menutup jendela saat masih bekerja: Anda ditanya apakah dilanjutkan di latar. Bila laptop mati, pekerjaan yang terputus bisa dicoba lagi.",
+              "One at a time. Closing the window while work is running asks whether to carry on in the background. If the laptop shuts down, interrupted jobs can be tried again.") : t(
               "Satu per satu. Jendela app boleh ditutup selama jendela server tetap terbuka. Bila laptop mati, pekerjaan yang terputus bisa dicoba lagi.",
               "One at a time. You can close the app window as long as the server window stays open. If the laptop shuts down, interrupted jobs can be tried again.")}</div>
           </>
