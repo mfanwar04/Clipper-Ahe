@@ -33,6 +33,7 @@ ICON_PNG = notify.ICON
 TITLE = notify.APP_NAME
 CLOSE_EVENT = "clipper-close-request"  # didengar UI (CloseAsk di App.tsx)
 QUIT_WAIT = 15.0  # detik menunggu pekerjaan yang dibatalkan berhenti sebelum app ditutup
+EXIT_DEADLINE = 6.0  # #119: detik setelah Update/pindah data; proses yang belum keluar dihentikan paksa
 WEBVIEW2_KEY = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"  # Microsoft Edge WebView2 Runtime
 
 CREATE_NO_WINDOW = 0x08000000
@@ -156,6 +157,7 @@ class WindowControl:
         self.tray_factory = tray_factory or make_tray
         self.allow_close = False
         self.updating = False
+        self.hard_exit: Callable[[int], Any] = os._exit  # tes menggantinya
         self.hidden = False
         self.hwnd = 0  # pegangan jendela Windows (diisi saat jendela tampil), untuk memunculkannya ke depan
         self.lock = threading.RLock()
@@ -243,9 +245,22 @@ class WindowControl:
         self.close_now()
 
     def request_exit(self) -> None:
-        """Tombol Update app: tutup app, pembaru di jendela lain mengambil alih lalu membuka app lagi."""
+        """Tombol Update app / pindah data: tutup app, pembaru di jendela lain mengambil alih lalu membuka
+        app lagi. Pembaru menunggu proses ini berhenti, jadi proses dihentikan paksa bila masih hidup
+        `EXIT_DEADLINE` detik kemudian (#119: video/musik yang diputar di halaman, sisa thread, server yang
+        menunggu koneksi, atau jendela yang lambat ditutup pernah membuat pembaru menunggu +-1 menit)."""
         self.updating = True
+        threading.Thread(target=self._force_exit, args=(EXIT_DEADLINE,), name="clipper-exit-deadline",
+                         daemon=True).start()
         self.close_now()
+
+    def _force_exit(self, after: float) -> None:
+        time.sleep(after)
+        from .updater import EXIT_FOR_UPDATE
+
+        log.warning("app belum berhenti %.0f dtk setelah diminta keluar untuk update; dihentikan paksa", after)
+        logging.shutdown()  # tulis log harian sebelum proses berhenti
+        self.hard_exit(EXIT_FOR_UPDATE)
 
     def close_now(self) -> None:
         with self.lock:
@@ -355,7 +370,7 @@ def run(port: int = PORT, root: Path | None = None) -> int:
     finally:
         control._stop_tray()
         server.should_exit = True
-        thread.join(15)
+        thread.join(3 if control.updating else 15)  # pembaru sedang menunggu proses ini berhenti
     return updater.EXIT_FOR_UPDATE if control.updating else 0
 
 

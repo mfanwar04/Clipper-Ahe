@@ -293,7 +293,7 @@ def spawn_move(root: Path, src: Path, dest: Path, wait_pid: int, app_window: boo
 
 def main(argv: list[str] | None = None) -> int:
     from .progress import ConsoleProgress, fmt_dur
-    from .updater import _title, restart_app, wait_for_exit
+    from .updater import _title, restart_app, wait_for_app
 
     ap = argparse.ArgumentParser(prog="python -m clipper.datamove", description="Pindah folder data Clipper Hebat")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -311,8 +311,7 @@ def main(argv: list[str] | None = None) -> int:
     _title("Clipper Hebat - memindahkan data")
     print(f"Clipper Hebat: memindahkan data.\n  dari : {src}\n  ke   : {dest}\nJangan tutup jendela ini.\n")
     if args.wait_pid:
-        print("  Menunggu app berhenti...")
-        wait_for_exit(args.wait_pid)
+        wait_for_app(args.wait_pid)
     prog = ConsoleProgress()
     ok = True
     try:

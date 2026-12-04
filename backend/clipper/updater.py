@@ -43,6 +43,7 @@ import urllib.request
 import zipfile
 from datetime import datetime
 from pathlib import Path
+from typing import Callable
 
 from . import install as _install  # pustaka standar saja
 from .datalocation import resolve  # pustaka standar saja
@@ -477,24 +478,53 @@ def spawn_apply(root: Path, data_dir: Path, tag: str, wait_pid: int, app_window:
                      cwd=root, creationflags=NEW_CONSOLE)
 
 
-def wait_for_exit(pid: int, timeout: float = 60.0) -> None:
+def wait_for_exit(pid: int, timeout: float = 60.0, report: Callable[[float], None] | None = None) -> bool:
+    """Tunggu proses `pid` berhenti, paling lama `timeout` detik. `report(detik_berjalan)` dipanggil tiap
+    detik selama menunggu. Kembalian = proses sudah berhenti (False = waktu habis, lanjut saja)."""
+    start = time.time()
+    gone = True
     if sys.platform == "win32":
         import ctypes
 
         k32 = ctypes.windll.kernel32
         handle = k32.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
         if handle:
-            k32.WaitForSingleObject(handle, int(timeout * 1000))
-            k32.CloseHandle(handle)
+            try:
+                while k32.WaitForSingleObject(handle, 1000) != 0:  # 0 = WAIT_OBJECT_0 (proses selesai)
+                    if time.time() - start >= timeout:
+                        gone = False
+                        break
+                    if report:
+                        report(time.time() - start)
+            finally:
+                k32.CloseHandle(handle)
     else:
-        end = time.time() + timeout
-        while time.time() < end:
+        while True:
             try:
                 os.kill(pid, 0)
             except OSError:
                 break
-            time.sleep(0.5)
+            if time.time() - start >= timeout:
+                gone = False
+                break
+            if report:
+                report(time.time() - start)
+            time.sleep(1.0)
     time.sleep(2.0)  # buka-clipper.bat membaca baris "keluar" sebelum file .bat ditimpa
+    return gone
+
+
+def wait_for_app(pid: int, timeout: float = 60.0) -> bool:
+    """Seperti `wait_for_exit`, dengan baris progres di konsol (waktu berjalan + batas, ASCII)."""
+    print("  Menunggu app berhenti...", end="", flush=True)
+
+    def report(elapsed: float) -> None:
+        print(f"\r  Menunggu app berhenti... {elapsed:3.0f} dtk (paling lama {timeout:.0f} dtk)", end="", flush=True)
+
+    gone = wait_for_exit(pid, timeout, report)
+    print("\r  " + ("App sudah berhenti." if gone else
+                    f"App belum berhenti setelah {timeout:.0f} dtk; pemasangan tetap dilanjutkan.") + " " * 30)
+    return gone
 
 
 def server_running(port: int = SERVER_PORT) -> bool:
@@ -556,8 +586,7 @@ def cmd_apply(args) -> int:
     _title(f"Clipper Hebat - memperbarui ke {args.tag}")
     print(f"Clipper Hebat: memasang versi {args.tag}. Jangan tutup jendela ini.\n")
     if args.wait_pid:
-        print("  Menunggu app berhenti...")
-        wait_for_exit(args.wait_pid)
+        wait_for_app(args.wait_pid)
     ok = _run_apply(root, data_dir, args.tag)
     if args.restart or args.restart_app:
         print("Membuka Clipper Hebat lagi...")
