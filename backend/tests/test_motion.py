@@ -87,6 +87,46 @@ def test_render_overlay_not_installed_raises(monkeypatch, tmp_path):
         motion.render_overlay({}, tmp_path / "o.mov")
 
 
+def test_render_overlay_failure_keeps_error_line_before_long_stack(tmp_path, monkeypatch):
+    """Issue #77: kutipan kode + stack Remotion mendorong baris "Error: ..." keluar dari 15 baris terakhir."""
+    monkeypatch.setattr(motion, "available", lambda: True)
+    monkeypatch.setattr(motion, "node_exe", lambda: "node")
+    log = ["Bundling", "\x1b[31m\x1b[0mError: inputRange must be strictly monotonically increasing but got "
+                       "[1,1.12,1.05,1.17]\x1b[0m\x1b[39m"]
+    log += [f"{n} | kode baris {n}" for n in range(120, 135)] + [f"at fungsi{n} (react-dom.js:{n})" for n in range(20)]
+
+    class FakeProc:
+        def __init__(self, cmd, **kw):
+            self.stdout = io.StringIO("\n".join(log) + "\n")
+
+        def wait(self):
+            return 1
+
+        def kill(self):
+            pass
+
+    monkeypatch.setattr(motion.subprocess, "Popen", FakeProc)
+    with pytest.raises(motion.MotionError) as err:
+        motion.render_overlay({"phrases": []}, tmp_path / "o.mov")
+    assert "inputRange must be strictly monotonically increasing" in str(err.value)
+    assert "fungsi19" in str(err.value)  # ekor tetap ada
+    assert "\x1b" not in str(err.value) and "[31m" not in str(err.value)  # tanpa kode warna terminal
+
+
+@pytest.mark.skipif(not motion.available(), reason="Remotion belum terpasang di folder ini")
+@pytest.mark.parametrize("template", ["pill", "spring", "sweep", "bigword", "underline", "card"])
+def test_real_remotion_renders_every_template_with_very_short_words(tmp_path, template):
+    """Issue #77: kata < 0,12 dtk (umum di podcast) membuat 'underline' melempar error di Remotion sungguhan.
+    Hanya jalan di laptop yang sudah memasang Remotion (CI GitHub melewatinya)."""
+    words = [Word(start=0.10, end=0.15, text="ya"), Word(start=0.15, end=0.20, text="mas"),
+             Word(start=0.20, end=0.50, text="bener"), Word(start=0.50, end=0.55, text="ya")]
+    style = SubtitleStyle(engine="remotion", motion_template=template, words_per_line=4)
+    phrases = motion.layout_phrases(words, 1.0, style, "", HookSettings(enabled=False), 384)
+    props = motion.build_props(phrases, 1.0, style, 216, 384, 10)
+    out = motion.render_overlay(props, tmp_path / "o.mov")
+    assert out.exists() and out.stat().st_size > 0
+
+
 def test_pipeline_falls_back_to_ass_when_remotion_missing(tmp_path, monkeypatch):
     """Render dengan mesin Remotion yang belum terpasang: tetap jadi (ASS) + peringatan, tidak gagal."""
     from clipper.pipeline import Project

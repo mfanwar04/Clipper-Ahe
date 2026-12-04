@@ -127,7 +127,9 @@ const UnderWord: React.FC<WP> = ({ w, activeEnd, p, text }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const t = frame / fps;
-  const on = interpolate(t, [w.start, w.start + 0.12, activeEnd, activeEnd + 0.12], [0, 1, 1, 0],
+  // kata < 0,12 dtk: rentang interpolate wajib naik terus, jadi akhir aktif diberi batas bawah (issue #77)
+  const end = Math.max(activeEnd, w.start + 0.13);
+  const on = interpolate(t, [w.start, w.start + 0.12, end, end + 0.12], [0, 1, 1, 0],
     { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   const pad = `0 ${Math.round(p.fontSize * 0.14)}px`;
   return (
