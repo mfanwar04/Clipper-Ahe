@@ -217,3 +217,46 @@ def test_price_changes_replace_whole_list(client):
     assert s.usage.prices == {"gpt-5": {"input": 1.0, "output": 1.0}}  # opus kembali ke harga bawaan
     opus = next(p for p in c.get("/api/usage").json()["prices"] if p["model"] == "claude-opus-5-5")
     assert opus["input"] == 4.0 and not opus["changed"]
+
+
+# --- kurs dari Google Finance (#124) -------------------------------------------------------------------
+REAL_FETCH_RATE = usage._fetch_rate  # conftest memalsukannya per tes; ini fungsi aslinya
+
+
+def test_google_rate_is_read_from_the_quote_page():
+    page = ('<div class="gO24Ff">United States Dollar / Indonesian Rupiah</div></div><div class="LhDNu">'
+            '<span jsname="Pdsbrc" class=""><span>18,410.9847</span></span><span>-389.30</span>')
+    assert usage.parse_google_rate(page) == 18410.9847
+    assert usage.parse_google_rate('<div data-last-price="18411.0" data-x="1">') == 18411.0  # format lama
+    assert usage.parse_google_rate("<html>halaman lain</html>") is None
+    # angka tidak wajar = salah baca
+    assert usage.parse_google_rate("United States Dollar / Indonesian Rupiah <b>1,234.5</b>") is None
+
+
+def test_rate_prefers_google_then_falls_back(monkeypatch):
+    monkeypatch.setattr(usage, "_google_rate", lambda: 18420.15)
+    rate, day, source = REAL_FETCH_RATE()
+    assert (rate, source) == (18420.15, "google.com/finance") and len(day) == 10
+
+    class Resp:
+        def __init__(self, body):
+            self.body = body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return self.body
+
+    def blocked():
+        raise OSError("429 diblokir")
+
+    monkeypatch.setattr(usage, "_google_rate", blocked)
+    monkeypatch.setattr(usage.urllib.request, "urlopen",
+                        lambda req, timeout: Resp(b'{"date": "2026-12-03", "rates": {"IDR": 18405.0}}'))
+    assert REAL_FETCH_RATE() == (18405.0, "2026-12-03", "frankfurter.dev")
+    monkeypatch.setattr(usage, "_google_rate", lambda: None)  # format halaman berubah
+    assert REAL_FETCH_RATE()[2] == "frankfurter.dev"

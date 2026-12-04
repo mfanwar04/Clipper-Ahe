@@ -16,6 +16,7 @@ import csv
 import io
 import json
 import logging
+import re
 import threading
 import time
 import urllib.request
@@ -69,6 +70,12 @@ FX_SOURCES = (
      lambda d: d["rates"]["IDR"]),
     ("open.er-api.com", "https://open.er-api.com/v6/latest/USD", lambda d: d["rates"]["IDR"]),
 )
+# #124: patokan utama = kurs di Google Finance (pilihan pemilik). Google tidak punya API kurs resmi, jadi
+# halamannya dibaca; format berubah / diblokir / offline = sumber JSON di atas seperti sebelumnya.
+GOOGLE_URL = "https://www.google.com/finance/quote/USD-IDR?hl=en"
+GOOGLE_NAME = "google.com/finance"
+GOOGLE_LABEL = "United States Dollar / Indonesian Rupiah"
+RATE_RANGE = (5_000.0, 50_000.0)  # angka di luar ini = salah baca, bukan kurs
 
 _scope: contextvars.ContextVar[dict] = contextvars.ContextVar("clipper_usage_scope", default={})
 _lock = threading.Lock()
@@ -130,8 +137,40 @@ def load_rate(data_dir: Path | None = None) -> dict:
     return {"rate": DEFAULT_RATE, "date": None, "fetched": None, "source": "default"}
 
 
+def parse_google_rate(html: str) -> float | None:
+    """Kurs USD-IDR dari halaman Google Finance: angka pertama sesudah nama pasangan mata uang (format
+    "18,410.9847"), atau atribut `data-last-price` (format lama). None = tidak ketemu / tidak wajar."""
+    found = re.search(r'data-last-price="([0-9.]+)"', html)
+    text = found.group(1) if found else None
+    if text is None:
+        at = html.find(GOOGLE_LABEL)
+        found = re.search(r">\s*([0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?)\s*<", html[at:at + 3000]) if at >= 0 else None
+        text = found.group(1).replace(",", "") if found else None
+    try:
+        rate = float(text) if text else None
+    except ValueError:
+        return None
+    return rate if rate and RATE_RANGE[0] <= rate <= RATE_RANGE[1] else None
+
+
+def _google_rate() -> float | None:
+    req = urllib.request.Request(GOOGLE_URL, headers={
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                      "Chrome/120.0 Safari/537.36", "Accept-Language": "en"})
+    with urllib.request.urlopen(req, timeout=10) as resp:  # noqa: S310 (alamat https tetap)
+        return parse_google_rate(resp.read().decode("utf-8", "replace"))
+
+
 def _fetch_rate() -> tuple[float, str, str] | None:
-    """(kurs, tanggal kurs, sumber) dari layanan kurs gratis pertama yang menjawab; None bila offline."""
+    """(kurs, tanggal kurs, sumber): Google Finance dulu (#124), lalu layanan kurs gratis pertama yang
+    menjawab; None bila offline."""
+    try:
+        rate = _google_rate()
+        if rate:
+            return rate, date.today().isoformat(), GOOGLE_NAME
+        log.info("Kurs dari %s tidak terbaca (format halaman berubah?); memakai sumber cadangan", GOOGLE_NAME)
+    except Exception as exc:  # noqa: BLE001 - offline, diblokir, dll.
+        log.info("Kurs dari %s gagal: %s", GOOGLE_NAME, exc)
     for name, url, pick in FX_SOURCES:
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "ClipperHebat"})
