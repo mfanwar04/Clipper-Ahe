@@ -29,7 +29,8 @@ from pathlib import Path
 
 APP_ROOT = Path(__file__).resolve().parents[2]
 INSTALL_FILE = "pemasangan.json"
-CUDA_PACKAGES = ("nvidia-cublas-cu12", "nvidia-cudnn-cu12")
+# nvrtc ikut terpasang sebagai dependensi cublas, jadi harus dilewati juga
+CUDA_PACKAGES = ("nvidia-cublas-cu12", "nvidia-cudnn-cu12", "nvidia-cuda-nvrtc-cu12")
 MUTEX = "ClipperHebatApp"  # AppMutex installer: pasang/uninstall menunggu sampai app ditutup
 PYTHON = "3.12"
 FFMPEG_URLS = ("https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-gpl-8.1.zip",

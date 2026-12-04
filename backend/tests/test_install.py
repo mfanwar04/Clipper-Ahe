@@ -43,16 +43,17 @@ def test_installer_install_keeps_uv_cache_and_python_in_app_folder_and_skips_cud
     assert env["UV_PYTHON_INSTALL_DIR"] == str(tmp_path / "tools" / "python")
     assert env["UV_PYTHON_PREFERENCE"] == "only-managed"
     assert install.sync_args(tmp_path) == ["--no-install-package", "nvidia-cublas-cu12",
-                                           "--no-install-package", "nvidia-cudnn-cu12"]
+                                           "--no-install-package", "nvidia-cudnn-cu12",
+                                           "--no-install-package", "nvidia-cuda-nvrtc-cu12"]
     install.write_info(tmp_path, cuda=True)
     assert install.sync_args(tmp_path) == []
     assert json.loads((tmp_path / "pemasangan.json").read_text())["cuda"] is True
 
 
-def test_cuda_package_names_match_pyproject():
-    deps = (REPO / "backend" / "pyproject.toml").read_text(encoding="utf-8")
-    for pkg in install.CUDA_PACKAGES:
-        assert f'"{pkg}' in deps
+def test_every_nvidia_package_in_the_lock_is_skipped_without_gpu():
+    """Paket nvidia turunan (mis. nvrtc dari cublas) juga harus dilewati, kalau tidak +-180 MB ikut terunduh."""
+    lock = (REPO / "backend" / "uv.lock").read_text(encoding="utf-8")
+    assert set(re.findall(r'^name = "(nvidia-[^"]+)"', lock, flags=re.M)) == set(install.CUDA_PACKAGES)
 
 
 def test_app_update_does_not_bring_cuda_back(tmp_path, monkeypatch):
