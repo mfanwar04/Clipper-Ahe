@@ -78,6 +78,8 @@ en.Unknown=The installer step stopped unexpectedly.
 id.Unknown=Langkah pemasangan berhenti tanpa pesan.
 en.NotFinished=Clipper Hebat is not ready yet: the libraries were not installed. Run ClipperHebat-Setup.exe again (with internet) to finish.
 id.NotFinished=Clipper Hebat belum siap dipakai: library belum terpasang. Jalankan ClipperHebat-Setup.exe lagi (dengan internet) untuk menyelesaikannya.
+en.NotFinishedCancelled=Installing was stopped, so Clipper Hebat is not ready yet. Run ClipperHebat-Setup.exe again to finish.
+id.NotFinishedCancelled=Pemasangan dihentikan, jadi Clipper Hebat belum siap dipakai. Jalankan ClipperHebat-Setup.exe lagi untuk menyelesaikannya.
 en.AskDeleteData=Also delete your projects, clips and settings?%n%nYes = they go to the Recycle Bin.%nNo = they stay on this laptop and are used again if you reinstall Clipper Hebat.
 id.AskDeleteData=Hapus juga proyek, klip dan pengaturan Anda?%n%nYa = dipindah ke Recycle Bin.%nTidak = tetap tersimpan di laptop ini dan dipakai lagi bila Clipper Hebat dipasang ulang.
 
@@ -95,14 +97,63 @@ Filename: "{app}\backend\.venv\Scripts\pythonw.exe"; Parameters: "-m clipper app
 [Code]
 var
   LibsOk: Boolean;
+  LibsCancelled: Boolean;
   CancelAsked: Boolean;
   DeleteData: Boolean;
+  RestoreTimer: LongWord;
+  RestoreTicks: Integer;
 
 function SetEnvironmentVariable(lpName, lpValue: String): BOOL;
   external 'SetEnvironmentVariableW@kernel32.dll stdcall';
 
 function GetTickCount(): DWord;
   external 'GetTickCount@kernel32.dll stdcall';
+
+function WinSetTimer(hWnd: HWND; nIDEvent, uElapse: LongWord; lpTimerFunc: LongWord): LongWord;
+  external 'SetTimer@user32.dll stdcall';
+
+function WinKillTimer(hWnd: HWND; uIDEvent: LongWord): BOOL;
+  external 'KillTimer@user32.dll stdcall';
+
+function WinIsIconic(hWnd: HWND): BOOL;
+  external 'IsIconic@user32.dll stdcall';
+
+function WinShowWindow(hWnd: HWND; nCmdShow: Integer): BOOL;
+  external 'ShowWindow@user32.dll stdcall';
+
+function WinSetForegroundWindow(hWnd: HWND): BOOL;
+  external 'SetForegroundWindow@user32.dll stdcall';
+
+function WinGetWindow(hWnd: HWND; uCmd: LongWord): HWND;
+  external 'GetWindow@user32.dll stdcall';
+
+const
+  WIN_SW_RESTORE = 9;
+  WIN_GW_OWNER = 4;
+  RESTORE_TICKS = 10;  { 10 x 300 ms: hanya saat wizard baru terbuka, bukan bila pengguna sendiri meminimize }
+
+{ Setelah SmartScreen ("Run anyway") wizard kadang terbuka minimize di taskbar (#108): pulihkan
+  jendelanya (dan jendela pemiliknya, yang memegang tombol taskbar) lalu bawa ke depan. }
+procedure RestoreWizard(H: LongWord; Msg: LongWord; IdEvent: LongWord; Time: LongWord);
+var Owner: HWND;
+begin
+  RestoreTicks := RestoreTicks + 1;
+  Owner := WinGetWindow(WizardForm.Handle, WIN_GW_OWNER);
+  if (Owner <> 0) and WinIsIconic(Owner) then WinShowWindow(Owner, WIN_SW_RESTORE);
+  if WinIsIconic(WizardForm.Handle) then
+  begin
+    WinShowWindow(WizardForm.Handle, WIN_SW_RESTORE);
+    WinSetForegroundWindow(WizardForm.Handle);
+  end;
+  if RestoreTicks >= RESTORE_TICKS then
+    WinKillTimer(0, RestoreTimer);
+end;
+
+procedure InitializeWizard();
+begin
+  RestoreTicks := 0;
+  RestoreTimer := WinSetTimer(0, 0, 300, CreateCallback(@RestoreWizard));
+end;
 
 function LibsReady(): Boolean;
 begin
@@ -248,7 +299,11 @@ begin
         LibsOk := True;
         Break;
       end;
-      if State = 'cancelled' then Break;
+      if State = 'cancelled' then
+      begin
+        LibsCancelled := True;
+        Break;
+      end;
       if ErrorText = '' then ErrorText := CustomMessage('Unknown');
       Log('Langkah library gagal: ' + ErrorText);
       if SuppressibleMsgBox(FmtMessage(CustomMessage('Failed'), [ErrorText, ExpandConstant('{app}\pasang-log.txt')]),
@@ -269,14 +324,19 @@ end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
+  { Batal = bukan masalah internet, jadi pesannya lain (#108) }
   if (CurPageID = wpFinished) and not LibsOk then
-    WizardForm.FinishedLabel.Caption := CustomMessage('NotFinished');
+    if LibsCancelled then
+      WizardForm.FinishedLabel.Caption := CustomMessage('NotFinishedCancelled')
+    else
+      WizardForm.FinishedLabel.Caption := CustomMessage('NotFinished');
 end;
 
 { --- uninstall --- }
-function InitializeUninstall(): Boolean;
+{ Soal data ditanyakan sesudah konfirmasi "Are you sure ... remove" (InitializeUninstall datang sebelum
+  konfirmasi itu, #108), tepat sebelum file dihapus. }
+procedure AskAboutData();
 begin
-  Result := True;
   DeleteData := SuppressibleMsgBox(CustomMessage('AskDeleteData'), mbConfirmation,
                                    MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
 end;
@@ -294,6 +354,8 @@ var
   F: TFindRec;
 begin
   App := ExpandConstant('{app}');
+  if CurUninstallStep = usUninstall then
+    AskAboutData();
   if (CurUninstallStep = usUninstall) and DeleteData then
   begin
     { juga data yang sudah dipindah ke drive lain (lokasi-data.json); ke Recycle Bin }
