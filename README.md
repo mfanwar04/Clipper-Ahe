@@ -7,7 +7,23 @@ untuk TikTok, Reels, dan Shorts. Rencana lengkap ada di [PLAN.md](PLAN.md).
 > **`buka-clipper.bat`** (setelah `setup.bat`). Jendela hitam = server (biarkan terbuka); jendela app
 > terbuka sendiri. Semua di laptop ini saja. File `.bat` lama tetap bisa dipakai.
 
-## Cara mencoba (Windows)
+## Cara memasang (Windows, disarankan)
+
+1. Buka halaman **Releases** repo ini di GitHub, unduh **`ClipperHebat-Setup.exe`** dari rilis terbaru.
+2. Klik dua kali. Windows bisa memperingatkan "Windows protected your PC" (installer tidak bersertifikat):
+   klik **More info → Run anyway**. Tidak perlu admin.
+3. Pilih folder pemasangan. Bawaannya di drive C:; pilih drive lain (mis. `D:\ClipperHebat`) bila C: hampir
+   penuh. Butuh ±1 GB (laptop tanpa GPU NVIDIA) sampai ±3,5 GB (dengan GPU NVIDIA).
+4. Installer mengunduh Python, library dan FFmpeg (5–30 menit, tergantung internet), lengkap dengan persen,
+   sisa waktu dan jam selesai. Gagal karena internet putus = tekan **Coba lagi**.
+5. Buka **Clipper Hebat** dari ikon di Desktop atau Start Menu, lalu isi API key di Pengaturan > AI.
+
+Update berikutnya cukup dari app (Pengaturan > Update app). Menghapus app: Settings Windows > Apps >
+Clipper Hebat > Uninstall; Anda ditanya apakah proyek & pengaturan ikut dihapus (bawaannya tidak).
+
+## Cara mencoba dari kode (Windows, cara lama)
+
+Untuk folder yang dipasang dengan `setup.bat`, `buat-shortcut.bat` membuat ikon Desktop + Start Menu yang sama.
 
 1. **Unduh proyek ini.** Di halaman GitHub repo, klik **Code → Download ZIP**, lalu ekstrak
    ke folder yang mudah, misalnya `D:\ClipperAhe`.
@@ -26,6 +42,7 @@ File `.bat` lain:
 | File | Gunanya |
 |---|---|
 | `buka-clipper.bat` | Buka web app Clipper Hebat (video baru, pilih klip, review, render, pengaturan, antrian). |
+| `buat-shortcut.bat` | Buat ikon Clipper Hebat di Desktop dan Start Menu (folder yang dipasang dengan `setup.bat`). |
 | `pilih-ulang.bat` | AI memilih ulang klip dari proyek terakhir, lalu render. Tanpa transkripsi ulang. |
 | `render-ulang.bat` | Render ulang klip proyek terakhir dengan pengaturan terbaru. Tanpa AI (gratis). |
 | `bandingkan-transisi.bat` | Render 1 klip dengan 3 gaya transisi hook (dip, flash, cut) untuk dipilih. |

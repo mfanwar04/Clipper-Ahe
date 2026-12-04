@@ -36,7 +36,8 @@ def _forget_loaded() -> None:
 
 def update(progress: Callable | None = None) -> dict:
     """`{"before", "after", "updated"}`; YtdlpError bila uv tidak ada atau pemasangan gagal."""
-    from .updater import uv_exe
+    from .install import uv_env
+    from .updater import APP_ROOT, uv_exe
 
     uv = uv_exe()
     if not uv:
@@ -47,7 +48,7 @@ def update(progress: Callable | None = None) -> dict:
     def run() -> subprocess.CompletedProcess:
         try:
             return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                  timeout=TIMEOUT, creationflags=_NO_WINDOW)
+                                  timeout=TIMEOUT, creationflags=_NO_WINDOW, env=uv_env(APP_ROOT))
         except subprocess.TimeoutExpired as exc:
             raise YtdlpError("Memperbarui yt-dlp terlalu lama (lebih dari 10 menit). "
                              "Periksa internet, lalu coba lagi.") from exc

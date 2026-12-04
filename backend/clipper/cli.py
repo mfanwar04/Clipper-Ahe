@@ -596,6 +596,9 @@ def cmd_serve(args: argparse.Namespace) -> None:
     if missing_text():  # data dipindah ke drive yang sekarang tidak ada: jangan mulai dengan data kosong
         print(missing_text())
         sys.exit(1)
+    from .install import hold_mutex
+
+    hold_mutex()  # installer/uninstall meminta app ditutup dulu
     print(f"Clipper Hebat berjalan di http://127.0.0.1:{args.port}  (tutup jendela ini untuk berhenti)")
     app = create_app()
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=args.port, log_level="warning"))
