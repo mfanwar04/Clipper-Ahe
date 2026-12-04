@@ -607,6 +607,13 @@ def cmd_serve(args: argparse.Namespace) -> None:
         sys.exit(EXIT_FOR_UPDATE)
 
 
+def cmd_app(args: argparse.Namespace) -> None:
+    """Jendela app sendiri: server + jendela WebView2, tanpa konsol (issue #86)."""
+    from .desktop import run
+
+    sys.exit(run(port=args.port))
+
+
 def _print_clips(clips) -> None:
     for c in clips:
         print(f"   [{c.id}] {fmt_time(c.start)}-{fmt_time(c.end)} ({c.duration:.0f}s) "
@@ -698,6 +705,10 @@ def main(argv: list[str] | None = None) -> None:
     sv = sub.add_parser("serve", help="jalankan server web app (hanya laptop ini)")
     sv.add_argument("--port", type=int, default=8765)
     sv.set_defaults(func=cmd_serve)
+
+    ap = sub.add_parser("app", help="buka Clipper Hebat di jendela app sendiri (tanpa konsol; pakai pythonw)")
+    ap.add_argument("--port", type=int, default=8765)
+    ap.set_defaults(func=cmd_app)
 
     sub.add_parser("bundle", help="kumpulkan data diagnosis untuk Claude").set_defaults(func=cmd_bundle)
 

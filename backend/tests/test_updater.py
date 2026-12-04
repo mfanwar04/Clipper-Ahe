@@ -244,7 +244,7 @@ def server(tmp_path, no_network_releases, monkeypatch):
     app.state.app_root = tmp_path / "app"
     (tmp_path / "app").mkdir()
     spawned, exits = [], []
-    monkeypatch.setattr(updater, "spawn_apply", lambda root, d, tag, pid: spawned.append(tag))
+    monkeypatch.setattr(updater, "spawn_apply", lambda root, d, tag, pid, app_window=False: spawned.append(tag))
     client = TestClient(app, base_url="http://127.0.0.1:8765")
     return client, app, spawned, exits
 

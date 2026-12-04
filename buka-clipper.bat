@@ -5,6 +5,16 @@ title Clipper Hebat - server (jangan tutup jendela ini selama app dipakai)
 set URL=http://127.0.0.1:8765/
 if not exist backend\.venv\Scripts\python.exe goto belum_setup
 
+rem Jendela app sendiri tanpa konsol (issue #86). "diam" = dibuka lagi oleh pembaru versi lama,
+rem "konsol" = cara lama (server di jendela ini + Edge), juga dipakai bila jendela app tidak bisa dibuka.
+if "%~1"=="diam" goto konsol
+if "%~1"=="konsol" goto konsol
+if not exist backend\.venv\Scripts\pythonw.exe goto konsol
+start "" backend\.venv\Scripts\pythonw.exe -m clipper app
+exit /b 0
+
+:konsol
+
 rem Sudah berjalan? Cukup buka jendela app-nya.
 powershell -NoProfile -Command "try { Invoke-WebRequest -UseBasicParsing %URL%api/health -TimeoutSec 2 | Out-Null; exit 0 } catch { exit 1 }"
 if not errorlevel 1 goto buka_saja

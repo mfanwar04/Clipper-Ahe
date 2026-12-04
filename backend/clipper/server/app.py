@@ -108,6 +108,10 @@ class UpdateApplyBody(BaseModel):
     tag: str  # rilis yang dipasang (lebih baru = update, lebih lama = kembali ke versi itu)
 
 
+class WindowCloseBody(BaseModel):
+    action: Literal["background", "quit"]  # lanjut di latar (tray) / hentikan pekerjaan & tutup
+
+
 class ReportBody(BaseModel):
     description: str = ""
     project_id: str = ""  # kosong = tanpa data proyek (atau proyek dari job_id)
@@ -221,6 +225,7 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
     app.state.data_dir, app.state.jobs = data, jobs
     # folder app yang diperbarui, dan cara menghentikan server untuk update (diisi `clipper serve`)
     app.state.app_root, app.state.request_exit = updater.APP_ROOT, None
+    app.state.window = None  # jendela app (`clipper app`, clipper/desktop.py); None = server saja
     app.state.hardware = None  # ciri hardware, dibaca sekali saat pertama dibutuhkan (issue #41)
 
     @app.middleware("http")
@@ -258,7 +263,33 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
     @app.get("/api/health")
     def health() -> dict:
         return {"app": APP_NAME, "version": app.version, "data_dir": str(data),
-                "release": updater.current_version(app.state.app_root)["version"]}
+                "release": updater.current_version(app.state.app_root)["version"],
+                "window": app.state.window is not None}
+
+    # --- jendela app (issue #86) -------------------------------------------------------------------
+    def window_control():
+        if app.state.window is None:
+            raise HTTPException(409, tr("App ini dibuka tanpa jendela app (cara lama).",
+                                        "This app was opened without the app window (old way)."))
+        return app.state.window
+
+    @app.post("/api/window/show")
+    def window_show() -> dict:
+        """App dibuka lagi saat sudah berjalan: munculkan jendela yang ada (juga dari tray)."""
+        window_control().show()
+        return {"ok": True}
+
+    @app.post("/api/window/close")
+    def window_close(body: WindowCloseBody) -> dict:
+        """Jawaban pertanyaan saat jendela ditutup padahal antrian masih bekerja."""
+        import threading
+
+        control = window_control()
+        if body.action == "background":
+            control.hide()
+        else:  # setelah jawaban ini terkirim: batalkan pekerjaan, tunggu sebentar, tutup
+            threading.Thread(target=control.quit, daemon=True).start()
+        return {"ok": True}
 
     # --- proyek ------------------------------------------------------------------------------------
     @app.get("/api/projects")
@@ -975,7 +1006,8 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
         import os
         import threading
 
-        updater.spawn_apply(app.state.app_root, data, body.tag, os.getpid())
+        updater.spawn_apply(app.state.app_root, data, body.tag, os.getpid(),
+                            app_window=app.state.window is not None)
         threading.Timer(0.5, app.state.request_exit).start()  # setelah jawaban ini terkirim
         return {"tag": body.tag, "from": st["current"]["version"]}
 
