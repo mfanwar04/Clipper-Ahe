@@ -591,6 +591,11 @@ def cmd_serve(args: argparse.Namespace) -> None:
         lambda r: not (r.exc_info and isinstance(r.exc_info[1], ConnectionResetError)))
     from .updater import EXIT_FOR_UPDATE
 
+    from .datalocation import missing_text
+
+    if missing_text():  # data dipindah ke drive yang sekarang tidak ada: jangan mulai dengan data kosong
+        print(missing_text())
+        sys.exit(1)
     print(f"Clipper Hebat berjalan di http://127.0.0.1:{args.port}  (tutup jendela ini untuk berhenti)")
     app = create_app()
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=args.port, log_level="warning"))
@@ -603,7 +608,7 @@ def cmd_serve(args: argparse.Namespace) -> None:
     app.state.request_exit = request_exit
     server.run()
     if updating:
-        print("Clipper Hebat sedang diperbarui di jendela lain; jendela ini menutup sendiri.")
+        print("Clipper Hebat dilanjutkan di jendela lain (update atau pindah data); jendela ini menutup sendiri.")
         sys.exit(EXIT_FOR_UPDATE)
 
 
@@ -734,9 +739,11 @@ def main(argv: list[str] | None = None) -> None:
                         format="%(levelname)s %(name)s: %(message)s")
     try:  # log harian data/logs/ (dilampirkan ke "Laporkan masalah")
         from .config import default_data_dir
+        from .datalocation import missing_text
         from .report import setup_daily_log
 
-        setup_daily_log(default_data_dir())
+        if not missing_text():  # folder data hilang (drive dicabut): jangan buat folder kosong di sana
+            setup_daily_log(default_data_dir())
     except Exception:  # noqa: BLE001 - log tidak boleh mencegah app berjalan
         pass
     try:

@@ -1,5 +1,6 @@
 // Pengaturan > Laptop ini: hasil scan sistem + benchmark (clipper/sysbench.py) dan pengaturan pilihannya.
 import { api, SettingChange, SystemStatus } from "../api";
+import { DataLocation } from "../components/DataLocation";
 import { Icon } from "../components/Icon";
 import { line } from "../components/Queue";
 import { dec, jobText, locale, t } from "../i18n";
@@ -180,6 +181,7 @@ export function SystemTab({ onApplied }: { onApplied: () => void }) {
           ) : null}
         </>
       )}
+      <DataLocation />
     </>
   );
 }

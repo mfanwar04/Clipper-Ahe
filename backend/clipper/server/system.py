@@ -30,6 +30,27 @@ def pick_video_file(initial_dir: str = "", title: str = "Pilih video") -> str:
     return _pick(title, VIDEO_TYPES, "Video", initial_dir)
 
 
+_FOLDER_SCRIPT = r"""
+import sys, tkinter as tk
+from tkinter import filedialog
+root = tk.Tk(); root.withdraw(); root.attributes("-topmost", True); root.update()
+path = filedialog.askdirectory(parent=root, title=sys.argv[1], mustexist=True)
+root.destroy()
+sys.stdout.write(path or "")
+"""
+
+
+def pick_folder(title: str = "Pilih folder") -> str:
+    """Jendela pilih-folder Windows; "" bila dibatalkan (pindah lokasi data, issue #88)."""
+    flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+    out = subprocess.run([sys.executable, "-c", _FOLDER_SCRIPT, title], capture_output=True, text=True,
+                         encoding="utf-8", creationflags=flags, timeout=3600)
+    if out.returncode != 0:
+        raise RuntimeError((out.stderr or "Jendela pilih folder gagal dibuka.").strip().splitlines()[-1])
+    path = out.stdout.strip()
+    return str(Path(path)) if path else ""
+
+
 def pick_image_file(title: str = "Pilih logo") -> str:
     return _pick(title, IMAGE_TYPES, "Gambar", "")
 

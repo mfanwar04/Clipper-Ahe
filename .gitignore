@@ -21,4 +21,6 @@ node_modules/
 
 # Versi terpasang + daftar file app (update dari zip rilis, clipper/updater.py)
 .clipper-version.json
+# Lokasi folder data bila dipindah lewat Pengaturan (clipper/datalocation.py)
+lokasi-data.json
 remotion/build/

@@ -270,6 +270,15 @@ const P = (pid: string) => `/api/projects/${encodeURIComponent(pid)}`;
 /** Hasil "Laporkan masalah" (clipper/report.py): zip di data/laporan/. */
 export interface ReportInfo { name: string; size: number; files: string[]; project: string; folder: string; created: number }
 
+export type DataLocationInfo = {
+  path: string; source: "env" | "pointer" | "default"; builtin: string; is_builtin: boolean;
+  bytes: number; files: number; free: number | null; can_restart: boolean; busy: number;
+};
+export type DataCheck = {
+  dest: string; problems: string[]; messages: string[]; bytes: number; free: number | null; same_drive: boolean;
+  reset?: boolean; path?: string;
+};
+
 export const api = {
   projects: () => call<ProjectSummary[]>("GET", "/api/projects"),
   project: (pid: string) => call<ProjectDetail>("GET", P(pid)),
@@ -331,6 +340,10 @@ export const api = {
   usage: (month = "") => call<UsageReport>("GET", `/api/usage?month=${encodeURIComponent(month)}`),
   usageCsvUrl: (month = "") => `/api/usage.csv?month=${encodeURIComponent(month)}`,
   health: () => call<{ app: string; version: string; release: string | null; window: boolean }>("GET", "/api/health"),
+  dataLocation: () => call<DataLocationInfo>("GET", "/api/data/location"),
+  dataPick: () => call<{ path: string; dest: string }>("POST", "/api/data/location/pick", {}),
+  dataCheck: (body: { path?: string; reset?: boolean }) => call<DataCheck>("POST", "/api/data/location/check", body),
+  dataMove: (body: { path?: string; reset?: boolean }) => call<{ dest: string; bytes: number; same_drive: boolean }>("POST", "/api/data/move", body),
   windowClose: (action: "background" | "quit") => call<{ ok: boolean }>("POST", "/api/window/close", { action }),
   updateStatus: (refresh = false, auto = false) => call<UpdateStatus>("GET", `/api/update${refresh ? "?refresh=true" : auto ? "?auto=true" : ""}`),
   updateNotified: (tag: string) => call<{ ok: boolean }>("POST", "/api/update/notified", { tag }),

@@ -309,6 +309,12 @@ def run(port: int = PORT, root: Path | None = None) -> int:
         os.startfile(f"http://127.0.0.1:{port}/")  # noqa: S606
         return 0
 
+    from .datalocation import missing_text
+
+    if missing_text(root):  # data dipindah ke drive yang sekarang tidak ada (issue #88)
+        message_box(missing_text(root))
+        return 1
+
     reason = can_open_window()
     if reason:
         log.warning("jendela app tidak bisa dibuka (%s); memakai cara lama", reason)

@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 from ..config import Settings, default_data_dir
 from ..pipeline import Project
 from ..select.sentences import parse_time
-from .. import notify, project_remove, report, sysbench, updater, usage
+from .. import datalocation, datamove, notify, project_remove, report, sysbench, updater, usage
 from . import system
 from .handlers import make_handlers
 from .i18n import parse_lang, reset_lang, set_lang, tr
@@ -106,6 +106,11 @@ class NotifyTestBody(BaseModel):
 
 class UpdateApplyBody(BaseModel):
     tag: str  # rilis yang dipasang (lebih baru = update, lebih lama = kembali ke versi itu)
+
+
+class DataMoveBody(BaseModel):
+    path: str = ""  # folder pilihan pengguna (subfolder "Clipper Hebat data" ditambahkan)
+    reset: bool = False  # kembali ke folder data bawaan (<folder app>/data)
 
 
 class WindowCloseBody(BaseModel):
@@ -1010,6 +1015,70 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
                             app_window=app.state.window is not None)
         threading.Timer(0.5, app.state.request_exit).start()  # setelah jawaban ini terkirim
         return {"tag": body.tag, "from": st["current"]["version"]}
+
+    # --- lokasi data (issue #88) ---------------------------------------------------------------------
+    def move_target(body: DataMoveBody) -> Path:
+        if body.reset:
+            return datalocation.builtin_dir(app.state.app_root)
+        if not body.path.strip():
+            raise HTTPException(422, tr("Pilih folder tujuan dulu.", "Choose a destination folder first."))
+        return datamove.target_for(body.path.strip().strip('"'))
+
+    def move_check(body: DataMoveBody) -> dict:
+        info = datamove.check(data, move_target(body))
+        if datalocation.source(app.state.app_root) == "env":
+            info["problems"] = ["env", *info["problems"]]
+        info["messages"] = [tr(*datamove.PROBLEM_TEXT[p]) for p in info["problems"]]
+        return info
+
+    @app.get("/api/data/location")
+    def data_location() -> dict:
+        """Folder data sekarang, ukurannya, ruang kosong drive-nya, dan apakah bisa dipindah."""
+        import shutil
+
+        root = app.state.app_root
+        try:
+            free = shutil.disk_usage(data).free
+        except OSError:
+            free = None
+        return {"path": str(data), "source": datalocation.source(root),
+                "builtin": str(datalocation.builtin_dir(root)),
+                "is_builtin": datalocation.same_path(data, datalocation.builtin_dir(root)),
+                **datamove.scan(data), "free": free, "can_restart": app.state.request_exit is not None,
+                "busy": busy_jobs()}
+
+    @app.post("/api/data/location/pick")
+    def data_location_pick() -> dict:
+        try:
+            path = system.pick_folder(tr("Pilih drive atau folder untuk data Clipper Hebat",
+                                         "Choose a drive or folder for the Clipper Hebat data"))
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(500, str(e))
+        return {"path": path, "dest": str(datamove.target_for(path)) if path else ""}
+
+    @app.post("/api/data/location/check")
+    def data_location_check(body: DataMoveBody) -> dict:
+        return move_check(body)
+
+    @app.post("/api/data/move", status_code=202)
+    def data_move(body: DataMoveBody) -> dict:
+        """Tutup app, pindahkan data di jendela pemindah (progres), lalu buka app lagi."""
+        info = move_check(body)
+        if info["problems"]:
+            raise HTTPException(422, info["messages"][0])
+        if busy_jobs():
+            raise HTTPException(409, tr("Antrian masih berjalan. Tunggu selesai atau batalkan dulu, lalu pindahkan data.",
+                                        "The queue is still working. Wait for it to finish or cancel it, then move the data."))
+        if app.state.request_exit is None:
+            raise HTTPException(409, tr("Server ini tidak bisa menutup dirinya sendiri. Buka app lewat buka-clipper.bat.",
+                                        "This server cannot close itself. Open the app with buka-clipper.bat."))
+        import os
+        import threading
+
+        datamove.spawn_move(app.state.app_root, data, Path(info["dest"]), os.getpid(),
+                            app_window=app.state.window is not None)
+        threading.Timer(0.5, app.state.request_exit).start()  # setelah jawaban ini terkirim
+        return {"dest": info["dest"], "bytes": info["bytes"], "same_drive": info["same_drive"]}
 
     # --- hapus proyek (issue #38) ---------------------------------------------------------------------
     def project_busy(pid: str) -> None:
