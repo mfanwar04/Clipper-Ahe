@@ -106,6 +106,8 @@ def build_props(phrases: list[dict], duration: float, style: SubtitleStyle, out_
 
 
 _RENDERED = re.compile(r"Rendered (\d+)/(\d+)")
+_ERROR_LINE = re.compile(r"\b\w*Error\b:")
+_ANSI = re.compile(r"\x1b\[[0-9;]*m|\[(?:\d{1,3};)*\d{1,3}m")
 
 
 def render_overlay(props: dict, out_path: Path, progress: Callable[[float], None] | None = None) -> Path:
@@ -123,9 +125,13 @@ def render_overlay(props: dict, out_path: Path, progress: Callable[[float], None
                             encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
     assert proc.stdout is not None
     tail: list[str] = []
+    first_error = ""  # baris "Error: ..." sering tergeser keluar ekor oleh kutipan kode + stack (issue #77)
     try:
         for line in proc.stdout:
+            line = _ANSI.sub("", line)  # kode warna terminal tampil sebagai sampah di peringatan app
             tail = (tail + [line.rstrip()])[-15:]
+            if not first_error and _ERROR_LINE.search(line):
+                first_error = line.strip()
             m = _RENDERED.search(line)
             if m and progress:
                 progress(int(m.group(1)) / max(int(m.group(2)), 1))
@@ -137,5 +143,6 @@ def render_overlay(props: dict, out_path: Path, progress: Callable[[float], None
     finally:
         props_path.unlink(missing_ok=True)
     if proc.wait() != 0 or not out_path.exists():
-        raise MotionError("Render Remotion gagal:\n" + "\n".join(tail))
+        head = [first_error] if first_error and first_error not in tail else []
+        raise MotionError("Render Remotion gagal:\n" + "\n".join(head + tail))
     return out_path
