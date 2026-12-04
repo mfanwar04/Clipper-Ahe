@@ -4,7 +4,8 @@ Dijalankan saat app tertutup, seperti pembaru: server memanggil `spawn_move` (je
 progres standar), lalu berhenti; pemindah menunggu proses app selesai, memindahkan, menulis penunjuk lokasi
 (`datalocation`), lalu membuka app lagi. Tidak ada file yang terkunci karena app sudah tertutup.
 
-- Drive yang sama: folder diganti nama (seketika).
+- Drive yang sama: folder diganti nama (seketika). Bila Windows menolak karena ada folder di dalamnya yang
+  masih dibuka program lain (mis. jendela Explorer di folder klip), data disalin seperti ke drive lain (#99).
 - Drive lain: semua file disalin (hard link versi render tetap hard link), ukuran tiap file dicek, penunjuk
   ditulis, baru folder lama dihapus. Gagal sebelum penunjuk ditulis = salinan dihapus, data lama utuh.
 """
@@ -188,6 +189,9 @@ def verify(src: Path, dest: Path) -> list[str]:
     return bad
 
 
+RENAME_TRIES = 10  # +-10 dtk: app (WebView2) melepas folder sesudah tertutup
+
+
 def _retry(fn, tries: int = 20, wait: float = 1.0):
     """File bisa masih dipegang sebentar setelah app ditutup (mis. WebView2): coba lagi."""
     for i in range(tries):
@@ -238,13 +242,20 @@ def move(src: Path, dest: Path, root: Path, progress: Progress) -> dict:
         if dest.exists():
             dest.rmdir()  # kosong (sudah dicek)
         try:
-            _retry(lambda: os.rename(src, dest))
+            _retry(lambda: os.rename(src, dest), tries=RENAME_TRIES)
         except OSError as e:
-            raise MoveError(f"Folder data tidak bisa dipindah: {e}") from e
-        datalocation.write_pointer(root, dest)
-        progress(1.0, "selesai")
-        return {"dest": str(dest), "bytes": info["bytes"], "seconds": round(time.time() - t0, 1),
-                "same_drive": True, "left": []}
+            # folder (atau subfolder) masih dibuka program lain: salin saja, seperti ke drive lain (#99)
+            if info["free"] is not None and info["bytes"] + MARGIN > info["free"]:
+                raise MoveError(f"Folder data sedang dibuka program lain ({e}) dan ruang kosong tidak cukup untuk "
+                                "menyalinnya. Tutup jendela Explorer atau pemutar video yang membuka folder Clipper "
+                                "Hebat, lalu coba lagi.") from e
+            progress(None, "folder sedang dibuka program lain; menyalin")
+            created = True
+        else:
+            datalocation.write_pointer(root, dest)
+            progress(1.0, "selesai")
+            return {"dest": str(dest), "bytes": info["bytes"], "seconds": round(time.time() - t0, 1),
+                    "same_drive": True, "left": []}
     try:
         dest.mkdir(parents=True, exist_ok=True)
         copy_tree(src, dest, progress, info["bytes"])
@@ -268,7 +279,7 @@ def move(src: Path, dest: Path, root: Path, progress: Progress) -> dict:
     left = remove_tree(src)
     progress(1.0, "selesai")
     return {"dest": str(dest), "bytes": info["bytes"], "seconds": round(time.time() - t0, 1),
-            "same_drive": False, "left": left}
+            "same_drive": info["same_drive"], "left": left}
 
 
 # --- dari web app -------------------------------------------------------------------------------------
