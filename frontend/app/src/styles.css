@@ -170,6 +170,8 @@ video { display: block; background: #000 }
 .qitem .lbl { display: flex; justify-content: space-between; gap: 6px; font-size: 12.5px; font-weight: 600; margin-bottom: 5px; overflow-wrap: anywhere }
 .qitem .x { border: 0; background: none; cursor: pointer; color: var(--muted); padding: 0 2px; font-size: 17px; line-height: 1 }
 .qerr { font-size: 12px; color: var(--warn); margin-top: 4px; overflow-wrap: anywhere }
+.qerr .cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden }
+.qmore { padding: 0; border: 0; background: none; color: var(--muted); font-size: 12px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px }
 
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 18px; overflow-x: auto }
 .tab { padding: 10px 14px; border: 0; background: none; cursor: pointer; font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap }
@@ -230,7 +232,7 @@ th { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spa
   .grid2 { grid-template-columns: 1fr }
   .bnav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; background: var(--panel); border-top: 1px solid var(--line); z-index: 30; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)) }
   .bnav .nav { flex-direction: column; gap: 2px; font-size: 11px; padding: 6px 2px; align-items: center }
-  .queue { left: 8px; right: 8px; width: auto; top: 8px; bottom: auto; max-height: 50vh }
+  .queue { left: 8px; right: 8px; width: auto; top: 8px; bottom: auto; max-height: 40vh }
   .queue .card { padding: 8px 12px }
   .sticky { bottom: 76px }
   .sticky .card { padding: 10px 12px }
