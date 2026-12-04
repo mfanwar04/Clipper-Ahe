@@ -311,6 +311,13 @@ def test_installer_script_matches_the_app():
     assert (REPO / "installer" / "Indonesian.isl").exists()
 
 
+def test_installer_child_processes_may_follow_uv_python_junction():
+    """#104: Inno 6.7+ RedirectionGuard (bawaan yes) terwarisi ke Exec saat PrivilegesRequired=lowest;
+    uv lalu gagal melewati junction cpython-3.12-... (os error 448) di Windows 11 baru."""
+    iss = ISS.read_text(encoding="utf-8")
+    assert re.search(r"^RedirectionGuard=no\s*$", iss, flags=re.M)
+
+
 def test_hold_mutex_never_fails():
     install.hold_mutex()
     install.hold_mutex()

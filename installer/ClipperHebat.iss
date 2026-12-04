@@ -48,6 +48,10 @@ WizardStyle=modern
 LanguageDetectionMethod=uilanguage
 ShowLanguageDialog=no
 CloseApplications=no
+; Inno 6.7+ menyalakan RedirectionGuard secara bawaan; dengan PrivilegesRequired=lowest pengaman itu
+; terwarisi ke proses anak (Exec), sehingga uv tidak boleh melewati junction versi minor Python yang
+; dibuatnya sendiri ("untrusted mount point", os error 448) di Windows 11 baru (#104).
+RedirectionGuard=no
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
