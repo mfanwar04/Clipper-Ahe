@@ -1,6 +1,7 @@
 // Pengaturan dasar. Hanya nilai yang diubah yang dikirim ke server (server menyimpan perubahan saja).
 import { useState } from "react";
 import { api, RemotionStatus, Settings as S, YtdlpStatus } from "../api";
+import { FontPicker } from "../components/FontPicker";
 import { Later } from "../components/Modal";
 import { line } from "../components/Queue";
 import { openReport } from "../components/Report";
@@ -425,8 +426,7 @@ export function SettingsPage({ tab }: { tab?: string }) {
                     options={[["headline", t("Headline (garis tepi tebal)", "Headline (thick outline)")], ["box", t("Kotak warna", "Colour box")], ["dim", t("Layar digelapkan", "Darkened screen")], ["accent", t("Dua warna", "Two colours")], ["clean", t("Bersih (bayangan lembut)", "Clean (soft shadow)")]]} />
                 </Row>
                 <Row label={t("Huruf judul", "Title font")}>
-                  <Choice label={t("Huruf judul", "Title font")} value={s.hook.font} set={set("hook", "font")}
-                    options={[["Anton", "Anton"], ["Bebas Neue", "Bebas Neue"], ["Poppins Black", "Poppins Black"], ["Poppins ExtraBold", "Poppins ExtraBold"]]} />
+                  <FontPicker label={t("Huruf judul", "Title font")} value={s.hook.font} set={set("hook", "font")} sample={t("Kenapa atlet kena jantung?", "Why do athletes get heart attacks?")} />
                 </Row>
                 <Row label={t("Posisi judul", "Title position")} hint={t("Judul tetap bergeser bila menutupi wajah.", "The title still moves if it would cover a face.")}>
                   <Choice label={t("Posisi judul", "Title position")} value={s.hook.position ?? "center"} set={set("hook", "position")}
@@ -461,6 +461,9 @@ export function SettingsPage({ tab }: { tab?: string }) {
             <Row label={t("Gaya", "Style")} hint={s.subtitle.engine === "remotion" ? t("Untuk mesin biasa (dan cadangan bila Remotion gagal).", "For the standard engine (and the fallback if Remotion fails).") : undefined}>
               <Choice label={t("Gaya subtitle", "Subtitle style")} value={s.subtitle.template} set={set("subtitle", "template")}
                 options={[["pop", "Pop"], ["karaoke", "Karaoke"], ["highlight", t("Sorot kata", "Word highlight")], ["minimal", "Minimal"], ["slide", t("Geser", "Slide")], ["bounce", t("Muncul per kata", "Word by word")], ["box", t("Kotak", "Box")], ["word", t("Satu kata", "One word")]]} />
+            </Row>
+            <Row label={t("Huruf subtitle", "Subtitle font")}>
+              <FontPicker label={t("Huruf subtitle", "Subtitle font")} value={s.subtitle.font} set={set("subtitle", "font")} sample={t("kita mulai dari sini", "let us start here")} />
             </Row>
             <Row label={t("Posisi", "Position")} hint={t("Subtitle otomatis menghindari wajah.", "Subtitles automatically avoid faces.")}>
               <Choice label={t("Posisi", "Position")} value={s.subtitle.position} set={set("subtitle", "position")}

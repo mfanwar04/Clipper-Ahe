@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from .. import fonts
 from ..config import HookSettings, SubtitleStyle
 from ..models import Word
 from .placement import Obstacle, choose_band
@@ -177,30 +178,31 @@ class AssEngine:
         align, margin_v = self._layout(style, out_h)
         margin_lr = int(out_w * 0.08)
         size = int(style.font_size * scale)
-        bold = -1 if style.bold else 0
+        bold = fonts.ass_bold(style.font, style.bold)
+        sub_font, hook_font = fonts.get(style.font).family, fonts.get(hook.font).family
         primary = ass_color(style.primary_color)
         outline = ass_color(style.outline_color)
         shadow_col = ass_color("#000000", 0x80)
-        hook_size = int(hook.font_size * scale)
+        hook_size = int(fonts.title_size(hook.font, hook.font_size) * scale)
         # judul gaya headline: dibungkus ±85% lebar layar menjadi 2-4 baris besar
         title_lr = int(out_w * 0.075)
         fields = ("Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
                   "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
                   "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding")
-        sub = (f"Style: Sub,{style.font},{size},{primary},{primary},{outline},{shadow_col},{bold},0,0,0,"
+        sub = (f"Style: Sub,{sub_font},{size},{primary},{primary},{outline},{shadow_col},{bold},0,0,0,"
                f"100,100,0,0,1,{style.outline_width * scale:.1f},{style.shadow * scale:.1f},{align},"
                f"{margin_lr},{margin_lr},{margin_v},1")
-        hook_style = (f"Style: Hook,{hook.font},{hook_size},{ass_color(hook.color)},"
+        hook_style = (f"Style: Hook,{hook_font},{hook_size},{ass_color(hook.color)},"
                       f"{ass_color(hook.color)},{ass_color(hook.outline_color)},{ass_color('#000000', 0x90)},"
                       f"0,0,0,0,100,100,1,0,1,{10 * scale:.1f},{3 * scale:.1f},5,{title_lr},{title_lr},"
                       f"0,1")
         # kotak gelap untuk template "box" (BorderStyle 3: kotak di belakang tiap baris)
         pad = max(style.outline_width, 6.0) * 2.2 * scale
         box_col = ass_color("#000000", 0x50)
-        box = (f"Style: SubBox,{style.font},{size},{primary},{primary},{box_col},{box_col},{bold},0,0,0,"
+        box = (f"Style: SubBox,{sub_font},{size},{primary},{primary},{box_col},{box_col},{bold},0,0,0,"
                f"100,100,0,0,3,{pad:.1f},0,{align},{margin_lr},{margin_lr},{margin_v},1")
         # gaya judul "box": tiap baris di atas kotak berwarna (BorderStyle 3, warna kotak = OutlineColour)
-        hook_box = (f"Style: HookBox,{hook.font},{hook_size},{ass_color(hook.color)},"
+        hook_box = (f"Style: HookBox,{hook_font},{hook_size},{ass_color(hook.color)},"
                     f"{ass_color(hook.color)},{ass_color(hook.box_color)},{ass_color(hook.box_color)},"
                     f"0,0,0,0,100,100,1,0,3,{18 * scale:.1f},0,5,{title_lr},{title_lr},0,1")
         return "\n".join([

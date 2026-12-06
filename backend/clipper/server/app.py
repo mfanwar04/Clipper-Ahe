@@ -938,6 +938,22 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
             raise HTTPException(500, tr(f"Pratinjau gagal dibuat: {exc}", f"The preview could not be made: {exc}"))
         return {"url": f"/api/preview/look.mp4?v={int(out.stat().st_mtime * 1000)}"}
 
+    @app.get("/api/fonts")
+    def fonts_list() -> dict:
+        """Font yang dibawa app (issue #126): untuk pemilih font di Pengaturan."""
+        from .. import fonts as fontlist
+
+        return {"fonts": fontlist.listing()}
+
+    @app.get("/api/fonts/file/{name}")
+    def fonts_file(name: str):
+        from .. import fonts as fontlist
+
+        found = next((f for f in fontlist.FONTS if f.file == name), None)
+        if found is None or not found.path.is_file():
+            raise HTTPException(404, tr("Font tidak ditemukan.", "Font not found."))
+        return FileResponse(found.path, media_type="font/ttf", headers={"Cache-Control": "public, max-age=86400"})
+
     @app.get("/api/preview/sfx.wav")
     def preview_sfx(set: str = "classic") -> Response:  # noqa: A002 (nama parameter = query ?set=)
         """Contoh satu set efek suara (issue #70): swish, swish, whoosh, hit."""
