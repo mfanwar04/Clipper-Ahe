@@ -23,21 +23,28 @@ const NAMES = (): Record<string, [string, string]> => ({
   "remotion:card": [t("Kartu gradasi", "Gradient card"), t("Kartu ungu-oranye di belakang teks", "A purple-orange card behind the text")],
 });
 
-function Card({ item, on, locked, pick }: { item: GalleryItem; on: boolean; locked: boolean; pick: () => void }) {
+export function GalleryCard({ name, desc, image, video, show, on, locked, lockedText, pick }: {
+  name: string; desc: string; image: string; video: string; show: boolean; on: boolean; locked?: boolean;
+  lockedText?: string; pick: () => void;
+}) {
   const [hover, setHover] = useState(false);
-  const [name, desc] = NAMES()[`${item.engine}:${item.template}`] ?? [item.template, ""];
-  const show = item.ready || item.engine === "ass";
   return (
     <button type="button" className={`gal-card${on ? " on" : ""}`} disabled={locked} aria-pressed={on} onClick={pick}
       onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} onFocus={() => setHover(true)} onBlur={() => setHover(false)}>
       <span className="gal-frame">
-        {show ? <img src={item.image} alt={name} loading="lazy" /> : <span className="gal-empty">{locked ? t("Belum terpasang", "Not set up") : t("Contoh belum dibuat", "Sample not made yet")}</span>}
-        {show && hover ? <video src={item.video} autoPlay muted loop playsInline /> : null}
+        {show ? <img src={image} alt={name} loading="lazy" /> : <span className="gal-empty">{locked ? (lockedText ?? t("Belum terpasang", "Not set up")) : t("Contoh belum dibuat", "Sample not made yet")}</span>}
+        {show && hover ? <video src={video} autoPlay muted loop playsInline /> : null}
       </span>
       <span className="gal-name">{name}{on ? <span className="pill ok">{t("dipakai", "in use")}</span> : null}</span>
       <span className="gal-desc">{desc}</span>
     </button>
   );
+}
+
+function Card({ item, on, locked, pick }: { item: GalleryItem; on: boolean; locked: boolean; pick: () => void }) {
+  const [name, desc] = NAMES()[`${item.engine}:${item.template}`] ?? [item.template, ""];
+  return <GalleryCard name={name} desc={desc} image={item.image} video={item.video} show={item.ready || item.engine === "ass"}
+    on={on} locked={locked} pick={pick} />;
 }
 
 export function SubtitleGallery({ engine, template, motionTemplate, onPick }: {

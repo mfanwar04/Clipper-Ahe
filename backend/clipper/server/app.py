@@ -978,22 +978,37 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
                 "remotion_available": motion.available(), "items": items, "job": job}
 
     def gallery_file(engine: str, template: str, ext: str):
-        gallery, settings, sample, k = gallery_state()
+        gallery, settings, sample, _ = gallery_state()
         if not gallery.valid(engine, template):
             raise HTTPException(404, tr("Gaya tidak dikenal.", "Unknown style."))
+        k = gallery.key_for(engine, settings, sample)
         if not gallery.ready(data, engine, template, k):
             if engine == "remotion":
                 raise HTTPException(404, tr("Contoh Remotion belum dibuat.", "The Remotion sample has not been made yet."))
             from ..preview import PreviewError
 
             try:
-                gallery.make_ass(settings, data, sample, template)
+                if engine in gallery.TITLE_KINDS:
+                    gallery.make_title(settings, data, sample, engine, template)
+                else:
+                    gallery.make_ass(settings, data, sample, template)
             except PreviewError as exc:
                 raise HTTPException(500, tr(f"Contoh gaya gagal dibuat: {exc}", f"The style sample could not be made: {exc}"))
         img, vid = gallery.files(data, engine, template, k)
         if ext == "jpg":
             return FileResponse(img, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
         return FileResponse(vid, media_type="video/mp4", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/api/gallery/title")
+    def gallery_title_list() -> dict:
+        """Kartu gaya dan animasi judul (issue #128); gambar dibuat saat diminta."""
+        gallery, settings, sample, _ = gallery_state()
+        out = {}
+        for kind, (_field, names) in gallery.TITLE_KINDS.items():
+            k = gallery.title_key(kind, settings, sample)
+            out[kind.split("-", 1)[1]] = [{"name": n, "image": f"/api/gallery/{kind}/{n}.jpg?v={k}",
+                                           "video": f"/api/gallery/{kind}/{n}.mp4?v={k}"} for n in names]
+        return {"has_project": sample.source is not None, "aspect": settings.export.aspect, **out}
 
     @app.get("/api/gallery/{engine}/{template}.jpg")
     def gallery_image(engine: str, template: str):

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api, RemotionStatus, Settings as S, YtdlpStatus } from "../api";
 import { FontPicker } from "../components/FontPicker";
 import { SubtitleGallery } from "../components/SubtitleGallery";
+import { TitleGallery } from "../components/TitleGallery";
 import { Later } from "../components/Modal";
 import { line } from "../components/Queue";
 import { openReport } from "../components/Report";
@@ -398,21 +399,15 @@ export function SettingsPage({ tab }: { tab?: string }) {
             {s.hook.enabled ? (
               <>
                 <Row label={t("Pratinjau judul", "Title preview")}><LookPreview s={s} part="title" /></Row>
-                <Row label={t("Animasi judul", "Title animation")}>
-                  <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
-                    <Choice label={t("Animasi masuk", "Entrance")} value={s.hook.title_in ?? "pop"} set={set("hook", "title_in")}
-                      options={[["pop", t("Masuk: menghentak", "In: punch")], ["slide", t("Masuk: naik dari bawah", "In: rise from below")], ["zoom", t("Masuk: membesar", "In: zoom")], ["type", t("Masuk: per kata", "In: word by word")], ["drop", t("Masuk: jatuh", "In: drop")], ["fade", t("Masuk: memudar", "In: fade")]]} />
-                    <Choice label={t("Animasi keluar", "Exit")} value={s.hook.title_out ?? "fade"} set={set("hook", "title_out")}
-                      options={[["fade", t("Keluar: memudar", "Out: fade")], ["zoom", t("Keluar: membesar", "Out: zoom")], ["shrink", t("Keluar: mengecil", "Out: shrink")], ["none", t("Keluar: langsung hilang", "Out: cut")]]} />
-                  </div>
-                </Row>
                 <Row label={t("Contoh bergerak", "Moving sample")} hint={t("Teaser, transisi, judul dan efek suara seperti hasil render (±2 detik untuk membuat).", "Teaser, transition, title and sound effects as rendered (about 2 seconds to make).")}>
                   <VideoPreview />
                 </Row>
-                <Row label={t("Gaya judul", "Title style")}>
-                  <Choice label={t("Gaya judul", "Title style")} value={s.hook.style ?? "headline"} set={set("hook", "style")}
-                    options={[["headline", t("Headline (garis tepi tebal)", "Headline (thick outline)")], ["box", t("Kotak warna", "Colour box")], ["dim", t("Layar digelapkan", "Darkened screen")], ["accent", t("Dua warna", "Two colours")], ["clean", t("Bersih (bayangan lembut)", "Clean (soft shadow)")]]} />
+                <Row label={t("Gaya dan animasi judul", "Title style and animation")}>
+                  <span className="muted small">{t("Pilih salah satu kartu di bawah.", "Pick one of the cards below.")}</span>
                 </Row>
+                <TitleGallery look={JSON.stringify([s.hook.font, s.hook.font_size, s.hook.color, s.hook.outline_color, s.hook.box_color, s.hook.accent_color, s.hook.position, s.hook.uppercase, s.export.aspect, s.hook.style, s.hook.title_in, s.hook.title_out])}
+                  style={s.hook.style ?? "headline"} titleIn={s.hook.title_in ?? "pop"} titleOut={s.hook.title_out ?? "fade"}
+                  onPick={(field, value) => set("hook", field)(value)} />
                 <Row label={t("Huruf judul", "Title font")}>
                   <FontPicker label={t("Huruf judul", "Title font")} value={s.hook.font} set={set("hook", "font")} sample={t("Kenapa atlet kena jantung?", "Why do athletes get heart attacks?")} />
                 </Row>

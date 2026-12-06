@@ -150,6 +150,8 @@ export interface HardwareChange { what: "cpu" | "gpu" | "ram"; before: string; n
 export interface SystemStatus { result: SystemResult | null; changes: SettingChange[]; job: Job | null; auto_start: boolean; notes: string; hardware_changed: HardwareChange[] }
 export interface GalleryItem { engine: "ass" | "remotion"; template: string; ready: boolean; image: string; video: string }
 export interface Gallery { key: string; aspect: string; has_project: boolean; remotion_available: boolean; items: GalleryItem[]; job: Job | null }
+export interface TitleCard { name: string; image: string; video: string }
+export interface TitleGallery { has_project: boolean; aspect: string; style: TitleCard[]; in: TitleCard[]; out: TitleCard[] }
 export interface FontInfo { name: string; family: string; file: string; kind: string; license: string }
 export interface RemotionStatus { installed: boolean; node: string | null; node_version: string | null; needs_update: boolean; project: boolean; job: Job | null; last: Job | null }
 export interface YtdlpStatus { version: string | null; job: Job | null; last: Job | null }
@@ -348,6 +350,7 @@ export const api = {
   ytdlp: () => call<YtdlpStatus>("GET", "/api/system/ytdlp"),
   updateYtdlp: () => call<Job>("POST", "/api/system/ytdlp", {}),
   gallery: () => call<Gallery>("GET", "/api/gallery"),
+  titleGallery: () => call<TitleGallery>("GET", "/api/gallery/title"),
   makeRemotionGallery: () => call<Job>("POST", "/api/gallery/remotion", {}),
   fonts: () => call<{ fonts: FontInfo[] }>("GET", "/api/fonts"),
   remotion: () => call<RemotionStatus>("GET", "/api/system/remotion"),
