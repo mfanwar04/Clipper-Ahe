@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { api, RemotionStatus, Settings as S, YtdlpStatus } from "../api";
 import { FontPicker } from "../components/FontPicker";
+import { SubtitleGallery } from "../components/SubtitleGallery";
 import { Later } from "../components/Modal";
 import { line } from "../components/Queue";
 import { openReport } from "../components/Report";
@@ -75,11 +76,8 @@ function YtdlpRow() {
 }
 
 // Pengaturan > Subtitle > Mesin: ASS (cepat) atau Remotion (motion graphics, perlu dipasang sekali).
-type MotionTemplate = "pill" | "spring" | "sweep" | "bigword" | "underline" | "card";
-
-function RemotionRow({ engine, setEngine, template, setTemplate }: {
+function RemotionRow({ engine, setEngine }: {
   engine: "ass" | "remotion"; setEngine: (v: "ass" | "remotion") => void;
-  template: MotionTemplate; setTemplate: (v: MotionTemplate) => void;
 }) {
   const { jobs, addJob, toast, version } = useApp();
   const { data, reload } = useLoad<RemotionStatus>(api.remotion, [version("")]);
@@ -100,16 +98,6 @@ function RemotionRow({ engine, setEngine, template, setTemplate }: {
         <Choice label={t("Mesin subtitle", "Subtitle engine")} value={engine} set={setEngine}
           options={[["ass", t("Biasa (cepat)", "Standard (fast)")], ["remotion", t("Motion graphics (Remotion)", "Motion graphics (Remotion)")]]} />
       </Row>
-      {engine === "remotion" ? (
-        <Row label={t("Gaya Remotion", "Remotion style")} hint={t(
-          "Pil = kotak sorot di kata yang diucapkan. Pegas = kata memantul. Sapuan karaoke = warna mengisi kata. Kata besar = satu kata besar bergantian warna. Garis bawah neon = garis menyala. Kartu gradasi = kartu ungu-oranye.",
-          "Pill = highlight box on the spoken word. Spring = words bounce. Karaoke sweep = colour fills the word. Big word = one large word in alternating colours. Neon underline = glowing line. Gradient card = purple-orange card.")}>
-          <Choice label={t("Gaya Remotion", "Remotion style")} value={template} set={setTemplate}
-            options={[["pill", t("Pil", "Pill")], ["spring", t("Pegas", "Spring")], ["sweep", t("Sapuan karaoke", "Karaoke sweep")],
-              ["bigword", t("Kata besar", "Big word")], ["underline", t("Garis bawah neon", "Neon underline")],
-              ["card", t("Kartu gradasi", "Gradient card")]]} />
-        </Row>
-      ) : null}
       {engine === "remotion" ? (
         <div className="setrow">
           <div>
@@ -456,12 +444,12 @@ export function SettingsPage({ tab }: { tab?: string }) {
                 <LookPreview s={s} part="subtitle" />
               </Row>
             ) : null}
-            <RemotionRow engine={s.subtitle.engine ?? "ass"} setEngine={set("subtitle", "engine")}
-              template={s.subtitle.motion_template ?? "pill"} setTemplate={set("subtitle", "motion_template")} />
-            <Row label={t("Gaya", "Style")} hint={s.subtitle.engine === "remotion" ? t("Untuk mesin biasa (dan cadangan bila Remotion gagal).", "For the standard engine (and the fallback if Remotion fails).") : undefined}>
-              <Choice label={t("Gaya subtitle", "Subtitle style")} value={s.subtitle.template} set={set("subtitle", "template")}
-                options={[["pop", "Pop"], ["karaoke", "Karaoke"], ["highlight", t("Sorot kata", "Word highlight")], ["minimal", "Minimal"], ["slide", t("Geser", "Slide")], ["bounce", t("Muncul per kata", "Word by word")], ["box", t("Kotak", "Box")], ["word", t("Satu kata", "One word")]]} />
+            <Row label={t("Gaya subtitle", "Subtitle style")}>
+              <span className="muted small">{t("Pilih salah satu kartu di bawah.", "Pick one of the cards below.")}</span>
             </Row>
+            <SubtitleGallery engine={s.subtitle.engine ?? "ass"} template={s.subtitle.template} motionTemplate={s.subtitle.motion_template ?? "pill"}
+              onPick={(engine, template) => save({ subtitle: engine === "ass" ? { engine, template } : { engine, motion_template: template } })} />
+            <RemotionRow engine={s.subtitle.engine ?? "ass"} setEngine={set("subtitle", "engine")} />
             <Row label={t("Huruf subtitle", "Subtitle font")}>
               <FontPicker label={t("Huruf subtitle", "Subtitle font")} value={s.subtitle.font} set={set("subtitle", "font")} sample={t("kita mulai dari sini", "let us start here")} />
             </Row>

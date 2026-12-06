@@ -117,7 +117,21 @@ def make_handlers(data_dir: Path) -> dict:
 
         return install(rep, data_dir)
 
+    def galeri(job: Job, rep: Reporter) -> dict:
+        from .. import gallery
+        from ..config import Settings
+        from ..preview import find_sample
+
+        settings, sample = Settings.load(data_dir), find_sample(data_dir)
+        todo = gallery.missing_remotion(settings, data_dir, sample)
+        for i, template in enumerate(todo):
+            rep.check()
+            sub = rep.part(i / len(todo), (i + 1) / len(todo))
+            sub(0.0, f"Contoh gaya {template}")
+            gallery.make_remotion(settings, data_dir, sample, template, lambda f, s=sub, t=template: s(f, f"Contoh gaya {t}"))
+        return {"made": todo}
+
     return {"import": import_video, "transcribe": transcribe, "select": select, "manual": manual,
             "requests": requests, "rehook": rehook, "render": render, "fix_transcript": fix_transcript,
             "benchmark": system_benchmark, "ytdlp": update_ytdlp,
-            "remotion": remotion_setup}
+            "remotion": remotion_setup, "galeri": galeri}
