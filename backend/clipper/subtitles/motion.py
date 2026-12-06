@@ -19,6 +19,7 @@ import sys
 from pathlib import Path
 from typing import Callable
 
+from .. import fonts
 from ..config import HookSettings, SubtitleStyle
 from ..models import Word
 from .ass import AssEngine, group_phrases, title_band
@@ -28,8 +29,6 @@ APP_ROOT = Path(__file__).resolve().parents[3]
 REMOTION_DIR = APP_ROOT / "remotion"
 NODE_DIR = APP_ROOT / "tools" / "node"
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
-# font subtitle (nama di pengaturan) -> file di assets/fonts
-FONT_FILES = {"poppins": "Poppins-ExtraBold.ttf", "anton": "Anton-Regular.ttf", "bebas neue": "BebasNeue-Regular.ttf"}
 
 
 # gradasi kartu gaya "card": Ungu Ahe -> Oranye (warna brand)
@@ -96,7 +95,7 @@ def build_props(phrases: list[dict], duration: float, style: SubtitleStyle, out_
     return {
         "width": out_w, "height": out_h, "fps": round(fps, 3), "duration": round(duration, 3),
         "template": style.motion_template,
-        "font": FONT_FILES.get(style.font.lower(), FONT_FILES["poppins"]),
+        "font": fonts.get(style.font).remotion,
         # ukuran ASS = tinggi baris; di CSS = tinggi huruf: 0,96 menyamakan kesan ukurannya
         "fontSize": round(style.font_size * scale * 0.96),
         "color": style.primary_color, "highlight": style.highlight_color, "outline": style.outline_color,
