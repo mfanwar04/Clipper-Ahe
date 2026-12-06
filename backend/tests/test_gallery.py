@@ -128,3 +128,52 @@ def test_api_list_files_and_job(tmp_path, monkeypatch):
         assert all(i["ready"] for i in client.get("/api/gallery").json()["items"])
     finally:
         app.state.jobs.stop()
+
+
+def test_title_kinds_cover_every_style_and_animation():
+    from clipper.config import HookSettings
+
+    fields = HookSettings.model_fields
+    for kind, (field, names) in gallery.TITLE_KINDS.items():
+        assert set(names) == set(fields[field].annotation.__args__), kind
+        assert all(gallery.valid(kind, n) for n in names) and not gallery.valid(kind, "../x")
+    assert not gallery.valid("title-style", "pop")
+
+
+def test_title_key_follows_title_look_and_the_other_choices(tmp_path):
+    sample, s = find_sample(tmp_path), Settings()
+    k = gallery.title_key("title-style", s, sample)
+    s2 = s.model_copy(deep=True)
+    s2.hook.style = "box"  # kartu gaya memilih gayanya sendiri
+    assert gallery.title_key("title-style", s2, sample) == k
+    assert gallery.title_key("title-in", s2, sample) != gallery.title_key("title-in", s, sample)  # gaya terlihat di kartu animasi
+    for change in ({"font": "Bangers"}, {"color": "#00FF00"}, {"font_size": 120}, {"position": "upper"}, {"title_in": "fade"}):
+        s3 = s.model_copy(deep=True)
+        for name, value in change.items():
+            setattr(s3.hook, name, value)
+        assert gallery.title_key("title-style", s3, sample) != k, change
+    s4 = s.model_copy(deep=True)
+    s4.hook.sfx_volume, s4.hook.transition = 0.3, "cut"  # tidak terlihat di gambar
+    assert gallery.title_key("title-style", s4, sample) == k
+
+
+@needs_ffmpeg
+def test_make_title_renders_each_kind_and_api_lists_cards(tmp_path):
+    s, sample = Settings(), find_sample(tmp_path)
+    gallery.make_title(s, tmp_path, sample, "title-in", "type")
+    k = gallery.title_key("title-in", s, sample)
+    img, vid = gallery.files(tmp_path, "title-in", "type", k)
+    assert gallery.ready(tmp_path, "title-in", "type", k) and img.stat().st_size > 1000
+    app = create_app(tmp_path)
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+    try:
+        data = client.get("/api/gallery/title").json()
+        assert [c["name"] for c in data["style"]] == gallery.TITLE_KINDS["title-style"][1]
+        assert [c["name"] for c in data["in"]] == gallery.TITLE_KINDS["title-in"][1]
+        assert [c["name"] for c in data["out"]] == gallery.TITLE_KINDS["title-out"][1] and not data["has_project"]
+        r = client.get(data["style"][1]["image"])  # dibuat saat diminta
+        assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+        assert client.get(data["out"][3]["video"]).headers["content-type"] == "video/mp4"
+        assert client.get("/api/gallery/title-style/pop.jpg").status_code == 404
+    finally:
+        app.state.jobs.stop()
