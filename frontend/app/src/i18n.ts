@@ -89,6 +89,8 @@ const JOB_TEXT: [RegExp, string][] = [
   [/^Membatalkan\.\.\.$/, "Cancelling..."],
   // pasang Remotion (clipper/remotion_setup.py) + render dengan Remotion
   [/^Pasang Remotion$/, "Set up Remotion"],
+  [/^Contoh gaya Remotion$/, "Remotion style samples"],
+  [/^Contoh gaya (\S+)$/, "Style sample: $1"],
   [/^Mengunduh Node\.js$/, "Downloading Node.js"],
   [/^Memasang paket Remotion$/, "Installing Remotion packages"],
   [/^Mengunduh browser Remotion$/, "Downloading the Remotion browser"],

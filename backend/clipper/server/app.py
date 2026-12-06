@@ -954,6 +954,66 @@ def create_app(data_dir: Path | None = None, queue: JobQueue | None = None) -> F
             raise HTTPException(404, tr("Font tidak ditemukan.", "Font not found."))
         return FileResponse(found.path, media_type="font/ttf", headers={"Cache-Control": "public, max-age=86400"})
 
+    # --- galeri gaya subtitle (issue #127) ------------------------------------------------------------
+    def gallery_state():
+        from .. import gallery
+        from ..preview import find_sample
+
+        settings = Settings.load(data)
+        sample = find_sample(data)
+        return gallery, settings, sample, gallery.key(settings, sample)
+
+    @app.get("/api/gallery")
+    def gallery_list() -> dict:
+        from ..subtitles import motion
+
+        gallery, settings, sample, k = gallery_state()
+        with jobs.lock:
+            active = next((j for j in jobs.jobs if j.kind == "galeri" and j.status in ("queued", "running")), None)
+            job = active.view() if active else None
+        items = [{"engine": e, "template": t, "ready": e == "ass" or gallery.ready(data, e, t, k),
+                  "image": f"/api/gallery/{e}/{t}.jpg?v={k}", "video": f"/api/gallery/{e}/{t}.mp4?v={k}"}
+                 for e, names in gallery.ENGINES.items() for t in names]
+        return {"key": k, "aspect": settings.export.aspect, "has_project": sample.source is not None,
+                "remotion_available": motion.available(), "items": items, "job": job}
+
+    def gallery_file(engine: str, template: str, ext: str):
+        gallery, settings, sample, k = gallery_state()
+        if not gallery.valid(engine, template):
+            raise HTTPException(404, tr("Gaya tidak dikenal.", "Unknown style."))
+        if not gallery.ready(data, engine, template, k):
+            if engine == "remotion":
+                raise HTTPException(404, tr("Contoh Remotion belum dibuat.", "The Remotion sample has not been made yet."))
+            from ..preview import PreviewError
+
+            try:
+                gallery.make_ass(settings, data, sample, template)
+            except PreviewError as exc:
+                raise HTTPException(500, tr(f"Contoh gaya gagal dibuat: {exc}", f"The style sample could not be made: {exc}"))
+        img, vid = gallery.files(data, engine, template, k)
+        if ext == "jpg":
+            return FileResponse(img, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
+        return FileResponse(vid, media_type="video/mp4", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/api/gallery/{engine}/{template}.jpg")
+    def gallery_image(engine: str, template: str):
+        return gallery_file(engine, template, "jpg")
+
+    @app.get("/api/gallery/{engine}/{template}.mp4")
+    def gallery_video(engine: str, template: str):
+        return gallery_file(engine, template, "mp4")
+
+    @app.post("/api/gallery/remotion", status_code=202)
+    def gallery_make_remotion():
+        from ..subtitles import motion
+
+        if not motion.available():
+            raise HTTPException(409, tr("Remotion belum terpasang. Pasang dulu di bagian Mesin subtitle.",
+                                        "Remotion is not set up yet. Set it up first under Subtitle engine."))
+        with jobs.lock:
+            active = next((j for j in jobs.jobs if j.kind == "galeri" and j.status in ("queued", "running")), None)
+        return queued(active or jobs.submit("galeri", "Contoh gaya Remotion"))
+
     @app.get("/api/preview/sfx.wav")
     def preview_sfx(set: str = "classic") -> Response:  # noqa: A002 (nama parameter = query ?set=)
         """Contoh satu set efek suara (issue #70): swish, swish, whoosh, hit."""
